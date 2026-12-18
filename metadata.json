@@ -1,0 +1,8 @@
+{
+  "name": "AHAAR — Fresh Vegetable Delivery",
+  "description": "Morning-harvested fresh vegetables delivered tomorrow evening across Visakhapatnam neighborhoods.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

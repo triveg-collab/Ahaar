@@ -1,0 +1,97 @@
+/**
+ * AHAAR Security Rules Verification Harness (Dirty Dozen Adversarial Suite)
+ * Run with Firebase Emulator (@firebase/rules-unit-testing) when testing rules locally.
+ */
+export const dirtyDozenPayloads = [
+  {
+    name: 'Unauthenticated product write',
+    path: '/products/local-tomato',
+    operation: 'create',
+    auth: null,
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: 'Non-admin price tampering',
+    path: '/products/local-tomato',
+    operation: 'update',
+    auth: { uid: 'customer_1', email: 'shopper@example.com', email_verified: true },
+    payload: { pricePerKg: 1 },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: 'Non-admin delivery area creation',
+    path: '/deliveryAreas/unlisted',
+    operation: 'create',
+    auth: { uid: 'customer_1', email: 'shopper@example.com', email_verified: true },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: 'Non-admin delivery charge override',
+    path: '/settings/delivery',
+    operation: 'update',
+    auth: { uid: 'customer_1', email: 'shopper@example.com', email_verified: true },
+    payload: { baseCharge: 0 },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: 'Cross-customer order PII read',
+    path: '/orders/order_b',
+    operation: 'get',
+    auth: { uid: 'customer_a', email: 'a@example.com', email_verified: true },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: 'Unfiltered customer order list query',
+    path: '/orders',
+    operation: 'list',
+    auth: { uid: 'customer_a', email: 'a@example.com', email_verified: true },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: 'Order userId spoofing',
+    path: '/orders/ord_spoof',
+    operation: 'create',
+    auth: { uid: 'customer_a', email: 'a@example.com', email_verified: true },
+    payload: { userId: 'customer_b' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: 'Shadow field injection on order',
+    path: '/orders/ord_shadow',
+    operation: 'create',
+    auth: { uid: 'customer_a', email: 'a@example.com', email_verified: true },
+    payload: { adminOverride: true },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: 'Client-spoofed timestamp on order',
+    path: '/orders/ord_time',
+    operation: 'create',
+    auth: { uid: 'customer_a', email: 'a@example.com', email_verified: true },
+    payload: { createdAt: '2020-01-01T00:00:00Z' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: 'Customer modifying order status post-checkout',
+    path: '/orders/ord_a',
+    operation: 'update',
+    auth: { uid: 'customer_a', email: 'a@example.com', email_verified: true },
+    payload: { orderStatus: 'delivered' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: 'Cross-customer order item write',
+    path: '/orders/order_b/items/item_1',
+    operation: 'create',
+    auth: { uid: 'customer_a', email: 'a@example.com', email_verified: true },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: 'Self-assigned admin privilege escalation',
+    path: '/admins/customer_a',
+    operation: 'create',
+    auth: { uid: 'customer_a', email: 'a@example.com', email_verified: true },
+    payload: { uid: 'customer_a', email: 'a@example.com' },
+    expected: 'PERMISSION_DENIED',
+  },
+];
