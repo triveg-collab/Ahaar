@@ -3,6 +3,7 @@ import {
   ArrowRight,
   CheckCircle2,
   Clock,
+  LogOut,
   Mail,
   MapPin,
   Phone,
@@ -16,6 +17,7 @@ import {
 import { HERO_IMAGE_PATH } from '../data/seedCatalog.ts';
 import { useStore } from '../context/StoreContext.tsx';
 import { findApprovedDeliveryArea, formatINR } from '../lib/pricing.ts';
+import { GoogleMark } from './AuthModal.tsx';
 import { ProductCard } from './ProductCard.tsx';
 import { ProductImage } from './ProductImage.tsx';
 
@@ -25,9 +27,10 @@ type PolicyTab = 'freshness' | 'delivery' | 'privacy' | null;
 
 interface StorefrontViewProps {
   onOpenAdmin?: () => void;
+  onOpenOrders?: () => void;
 }
 
-export function StorefrontView({ onOpenAdmin }: StorefrontViewProps = {}) {
+export function StorefrontView({ onOpenAdmin, onOpenOrders }: StorefrontViewProps = {}) {
   const {
     categories,
     products,
@@ -37,6 +40,10 @@ export function StorefrontView({ onOpenAdmin }: StorefrontViewProps = {}) {
     catalogError,
     user,
     isAdmin,
+    signingIn,
+    authError,
+    cartCount,
+    setIsAuthModalOpen,
     signIn,
     signOutUser,
   } = useStore();
@@ -151,46 +158,131 @@ export function StorefrontView({ onOpenAdmin }: StorefrontViewProps = {}) {
                 </a>
               </div>
 
-              {/* Quiet account & pricing transparency line */}
-              <div className="mt-8 pt-6 border-t border-[#E2E8DF] flex flex-wrap items-center justify-between gap-4 text-xs text-[#4A5D50]">
-                <span>
+              {/* Pricing line + Attractive AHAAR Member Google Sign-In Card */}
+              <div className="mt-7 pt-5 border-t border-[#E2E8DF] space-y-4">
+                <p className="text-xs text-[#4A5D50]">
                   Delivery from{' '}
                   <strong className="font-mono text-[#142419] tabular-nums">
                     {formatINR(settings.baseCharge)}
                   </strong>{' '}
                   up to {settings.baseWeightLimitKg} kg · Live daily market prices
-                </span>
-                {user ? (
-                  <div className="flex items-center gap-3">
-                    <span className="truncate max-w-[180px]">
-                      Signed in: {user.displayName || user.email}
-                    </span>
-                    {isAdmin && onOpenAdmin && (
-                      <button
-                        type="button"
-                        onClick={onOpenAdmin}
-                        className="text-[#1B6E3A] font-semibold underline underline-offset-4 cursor-pointer"
-                      >
-                        Open Admin Panel
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={signOutUser}
-                      className="text-[#142419] font-medium underline underline-offset-4 cursor-pointer"
-                    >
-                      Sign out
-                    </button>
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={signIn}
-                    className="text-[#1B6E3A] font-semibold hover:underline underline-offset-4 cursor-pointer"
-                  >
-                    Sign in with Google
-                  </button>
-                )}
+                </p>
+
+                <div className="bg-white border border-[#E2E8DF] rounded-xl p-4 shadow-xs">
+                  {user ? (
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex items-center gap-3 min-w-0">
+                        {user.photoURL ? (
+                          <img
+                            src={user.photoURL}
+                            alt={user.displayName || 'Account avatar'}
+                            referrerPolicy="no-referrer"
+                            className="w-9 h-9 rounded-full border border-[#E2E8DF] object-cover shrink-0"
+                          />
+                        ) : (
+                          <div className="w-9 h-9 rounded-full bg-[#1B6E3A] text-white text-xs font-semibold flex items-center justify-center shrink-0">
+                            {(user.displayName || user.email || 'A').charAt(0).toUpperCase()}
+                          </div>
+                        )}
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold text-[#142419] truncate">
+                            {user.displayName || 'AHAAR Member'}
+                          </p>
+                          <p className="text-[11px] text-[#4A5D50] truncate">
+                            {user.email}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        {onOpenOrders && (
+                          <button
+                            type="button"
+                            onClick={onOpenOrders}
+                            className="px-3 py-1.5 text-xs font-semibold text-[#142419] bg-[#FAFBF9] border border-[#E2E8DF] hover:border-[#1B6E3A] rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                          >
+                            My Orders
+                          </button>
+                        )}
+                        {isAdmin && onOpenAdmin && (
+                          <button
+                            type="button"
+                            onClick={onOpenAdmin}
+                            className="px-3 py-1.5 text-xs font-semibold text-[#1B6E3A] bg-[#F2F5F0] border border-[#1B6E3A]/30 hover:border-[#1B6E3A] rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                          >
+                            Open Admin Panel
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={signOutUser}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#993D2D] bg-white border border-[#E2E8DF] hover:border-[#993D2D] rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                        >
+                          <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+                          <span>Sign Out</span>
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="space-y-3">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          <p className="text-xs font-semibold text-[#142419]">
+                            AHAAR Express Member Access
+                          </p>
+                          <p className="text-[11px] text-[#4A5D50] mt-0.5">
+                            Save your address, reorder favorites &amp; track deliveries
+                          </p>
+                        </div>
+
+                        <div className="flex items-center gap-2 shrink-0">
+                          <button
+                            type="button"
+                            disabled={signingIn}
+                            onClick={signIn}
+                            className="inline-flex items-center justify-center gap-2.5 px-4 py-2 bg-[#142419] hover:bg-[#1B6E3A] text-white text-xs font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60 min-h-[38px]"
+                          >
+                            <span className="w-5 h-5 rounded-full bg-white flex items-center justify-center shrink-0">
+                              <GoogleMark />
+                            </span>
+                            <span>
+                              {signingIn ? 'Signing in...' : 'Continue with Google'}
+                            </span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setIsAuthModalOpen(true)}
+                            className="px-2.5 py-2 text-xs font-medium text-[#4A5D50] hover:text-[#142419] underline underline-offset-4 whitespace-nowrap cursor-pointer"
+                          >
+                            Details
+                          </button>
+                        </div>
+                      </div>
+
+                      {authError && (
+                        <div
+                          role="alert"
+                          className="p-2.5 bg-[#FDF4F2] border border-[#993D2D]/30 rounded-lg text-[11px] text-[#7A2B1E] flex items-start gap-2"
+                        >
+                          <AlertCircle className="w-3.5 h-3.5 text-[#993D2D] shrink-0 mt-0.5" />
+                          <div className="space-y-1">
+                            <p>{authError}</p>
+                            {typeof window !== 'undefined' && window.self !== window.top && (
+                              <a
+                                href={window.location.href}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-block font-semibold text-[#1B6E3A] underline underline-offset-4"
+                              >
+                                Open AHAAR in a new tab for Google Sign-In
+                              </a>
+                            )}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
 
@@ -575,7 +667,11 @@ export function StorefrontView({ onOpenAdmin }: StorefrontViewProps = {}) {
         </div>
       </section>
 
-      <footer className="border-t border-[#E2E8DF] bg-white">
+      <footer
+        className={`border-t border-[#E2E8DF] bg-white ${
+          cartCount > 0 ? 'pb-20 sm:pb-20' : ''
+        }`}
+      >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs text-[#4A5D50]">
           <div>
             <span className="font-display text-base font-bold text-[#142419] mr-3">

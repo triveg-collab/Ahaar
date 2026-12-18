@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { AdminDashboard } from './components/AdminDashboard.tsx';
+import { AuthModal } from './components/AuthModal.tsx';
 import { CartDrawer } from './components/CartDrawer.tsx';
+import { CartPopBar } from './components/CartPopBar.tsx';
 import { CheckoutView } from './components/CheckoutView.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import { MyOrdersView } from './components/MyOrdersView.tsx';
@@ -22,7 +24,12 @@ function getInitialViewFromUrl(): AppView {
 
 function AhaarAppShell() {
   const [activeView, setActiveView] = useState<AppView>(getInitialViewFromUrl);
-  const { confirmedOrder, setConfirmedOrder } = useStore();
+  const {
+    confirmedOrder,
+    setConfirmedOrder,
+    isAuthModalOpen,
+    setIsAuthModalOpen,
+  } = useStore();
 
   useEffect(() => {
     const onPopState = () => {
@@ -58,13 +65,19 @@ function AhaarAppShell() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const showFloatingCartBar =
+    activeView !== 'checkout' && activeView !== 'confirmation';
+
   return (
     <div className="min-h-screen bg-[#FAFBF9] text-[#142419] flex flex-col">
       <Navbar activeView={activeView} onNavigate={handleNavigate} />
 
       <main className="flex-1">
         {activeView === 'store' && (
-          <StorefrontView onOpenAdmin={() => handleNavigate('admin')} />
+          <StorefrontView
+            onOpenAdmin={() => handleNavigate('admin')}
+            onOpenOrders={() => handleNavigate('orders')}
+          />
         )}
 
         {activeView === 'checkout' && (
@@ -83,7 +96,10 @@ function AhaarAppShell() {
         )}
 
         {activeView === 'confirmation' && !confirmedOrder && (
-          <StorefrontView onOpenAdmin={() => handleNavigate('admin')} />
+          <StorefrontView
+            onOpenAdmin={() => handleNavigate('admin')}
+            onOpenOrders={() => handleNavigate('orders')}
+          />
         )}
 
         {activeView === 'orders' && (
@@ -93,7 +109,16 @@ function AhaarAppShell() {
         {activeView === 'admin' && <AdminDashboard />}
       </main>
 
+      {showFloatingCartBar && <CartPopBar />}
+
       <CartDrawer onProceedToCheckout={() => handleNavigate('checkout')} />
+
+      <AuthModal
+        isOpen={isAuthModalOpen}
+        onClose={() => setIsAuthModalOpen(false)}
+        onViewOrders={() => handleNavigate('orders')}
+        onOpenAdmin={() => handleNavigate('admin')}
+      />
     </div>
   );
 }

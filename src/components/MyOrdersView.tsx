@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
-import { ChevronDown, ChevronUp, Package } from 'lucide-react';
+import { AlertCircle, ChevronDown, ChevronUp, Package } from 'lucide-react';
 import { useStore } from '../context/StoreContext.tsx';
 import { fetchCustomerOrders, fetchOrderLineItems } from '../lib/firestoreStore.ts';
 import { formatINR } from '../lib/pricing.ts';
 import type { Order, OrderItem } from '../types/ahar.ts';
+import { GoogleMark } from './AuthModal.tsx';
 
 const STATUS_LABELS: Record<string, string> = {
   confirmed: 'Confirmed',
@@ -14,7 +15,7 @@ const STATUS_LABELS: Record<string, string> = {
 };
 
 export function MyOrdersView({ onBackToShop }: { onBackToShop: () => void }) {
-  const { user, signIn } = useStore();
+  const { user, signingIn, authError, signIn } = useStore();
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -52,20 +53,35 @@ export function MyOrdersView({ onBackToShop }: { onBackToShop: () => void }) {
 
   if (!user) {
     return (
-      <div className="max-w-2xl mx-auto px-4 sm:px-6 py-16 text-center">
-        <Package className="w-10 h-10 text-[#1B6E3A] mx-auto mb-3" />
-        <h1 className="font-display text-3xl font-semibold text-[#142419] mb-2">
-          Sign in to view your orders
-        </h1>
-        <p className="text-sm text-[#4A5D50] mb-6">
-          Your order history and delivery receipts are tied securely to your Google account.
-        </p>
+      <div className="max-w-lg mx-auto px-4 sm:px-6 py-16 text-center space-y-5">
+        <Package className="w-10 h-10 text-[#1B6E3A] mx-auto" />
+        <div>
+          <h1 className="font-display text-3xl font-semibold text-[#142419] mb-2">
+            Sign in to view your orders
+          </h1>
+          <p className="text-sm text-[#4A5D50]">
+            Your order history and delivery receipts are tied securely to your Google account.
+          </p>
+        </div>
+        {authError && (
+          <div
+            role="alert"
+            className="p-3.5 bg-[#FDF4F2] border border-[#993D2D]/30 rounded-xl text-xs text-[#7A2B1E] text-left flex items-start gap-2.5"
+          >
+            <AlertCircle className="w-4 h-4 text-[#993D2D] shrink-0 mt-0.5" />
+            <span>{authError}</span>
+          </div>
+        )}
         <button
           type="button"
+          disabled={signingIn}
           onClick={signIn}
-          className="px-6 py-3 bg-[#1B6E3A] text-white text-sm font-semibold rounded-lg hover:bg-[#14532D] cursor-pointer"
+          className="inline-flex items-center justify-center gap-3 px-6 py-3 bg-[#142419] hover:bg-[#1B6E3A] text-white text-sm font-semibold rounded-xl transition-colors cursor-pointer disabled:opacity-60"
         >
-          Sign in with Google
+          <span className="w-5 h-5 rounded-full bg-white flex items-center justify-center shrink-0">
+            <GoogleMark />
+          </span>
+          <span>{signingIn ? 'Opening Google Sign-In...' : 'Continue with Google'}</span>
         </button>
       </div>
     );

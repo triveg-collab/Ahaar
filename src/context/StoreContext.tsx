@@ -18,6 +18,7 @@ import {
 import {
   auth,
   authFetch,
+  formatFirebaseAuthError,
   logOut,
   signInWithGoogle,
   testFirestoreConnection,
@@ -42,11 +43,14 @@ const CART_STORAGE_KEY = 'ahaar_cart_v1';
 interface StoreContextValue {
   user: User | null;
   authReady: boolean;
+  signingIn: boolean;
   isAdmin: boolean;
   adminOtpVerified: boolean;
   adminOtpToken: string | null;
   emailOtpConfigured: boolean;
   authError: string | null;
+  isAuthModalOpen: boolean;
+  setIsAuthModalOpen: (open: boolean) => void;
   categories: Category[];
   products: Product[];
   deliveryAreas: DeliveryArea[];
@@ -99,12 +103,14 @@ function loadPersistedCart(): CartItem[] {
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
+  const [signingIn, setSigningIn] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
   const [adminOtpVerified, setAdminOtpVerified] = useState(false);
   const [adminOtpToken, setAdminOtpToken] = useState<string | null>(null);
   const adminOtpTokenRef = useRef<string | null>(null);
   const [emailOtpConfigured, setEmailOtpConfigured] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
+  const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
 
   const [categories, setCategories] = useState<Category[]>(SEED_CATEGORIES);
   const [products, setProducts] = useState<Product[]>(SEED_PRODUCTS);
@@ -291,19 +297,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const signIn = useCallback(async () => {
     setAuthError(null);
+    setSigningIn(true);
     try {
       await signInWithGoogle();
     } catch (err) {
-      const msg =
-        err instanceof Error
-          ? err.message
-          : 'Google sign-in could not be completed. Please allow popups and try again.';
-      setAuthError(msg);
+      setAuthError(formatFirebaseAuthError(err));
+    } finally {
+      setSigningIn(false);
     }
   }, []);
 
   const retryAccess = useCallback(async () => {
     setAuthError(null);
+    setSigningIn(true);
     try {
       const current = auth.currentUser;
       if (!current) {
@@ -319,9 +325,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         }
       }
     } catch (err) {
-      setAuthError(
-        err instanceof Error ? err.message : 'Unable to refresh access right now.',
-      );
+      setAuthError(formatFirebaseAuthError(err));
+    } finally {
+      setSigningIn(false);
     }
   }, [adminOtpToken, checkServerAdminStatus, refreshCatalog]);
 
@@ -394,11 +400,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const value: StoreContextValue = {
     user,
     authReady,
+    signingIn,
     isAdmin,
     adminOtpVerified,
     adminOtpToken,
     emailOtpConfigured,
     authError,
+    isAuthModalOpen,
+    setIsAuthModalOpen,
     categories,
     products,
     deliveryAreas,
