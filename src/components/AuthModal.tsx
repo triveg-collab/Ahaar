@@ -1,6 +1,17 @@
-import { AlertCircle, CheckCircle2, LogOut, ShieldCheck, Sprout, X } from 'lucide-react';
+import {
+  AlertCircle,
+  Check,
+  CheckCircle2,
+  Copy,
+  ExternalLink,
+  LogOut,
+  ShieldCheck,
+  Sprout,
+  X,
+} from 'lucide-react';
 import { useState } from 'react';
 import { useStore } from '../context/StoreContext.tsx';
+import { FIREBASE_AUTH_SETTINGS_URL } from '../lib/firebase.ts';
 
 interface AuthModalProps {
   isOpen: boolean;
@@ -32,6 +43,86 @@ export function GoogleMark() {
   );
 }
 
+export function AuthErrorAlert({ error }: { error: string | null }) {
+  const [copiedHost, setCopiedHost] = useState(false);
+
+  if (!error) return null;
+
+  const isUnauthorizedDomain = error.toLowerCase().includes('not yet authorized');
+  const isIframePopupBlocked =
+    typeof window !== 'undefined' &&
+    window.self !== window.top &&
+    (error.toLowerCase().includes('popup') ||
+      error.toLowerCase().includes('embedded') ||
+      error.toLowerCase().includes('frame'));
+
+  const hostname =
+    typeof window !== 'undefined' ? window.location.hostname : '';
+
+  const handleCopyHost = () => {
+    if (!hostname || typeof navigator === 'undefined' || !navigator.clipboard) return;
+    navigator.clipboard.writeText(hostname).then(() => {
+      setCopiedHost(true);
+      setTimeout(() => setCopiedHost(false), 2000);
+    }).catch(() => {});
+  };
+
+  return (
+    <div
+      role="alert"
+      className="p-3.5 bg-[#FDF4F2] border border-[#993D2D]/30 rounded-xl text-xs text-[#7A2B1E] text-left flex items-start gap-2.5 leading-relaxed"
+    >
+      <AlertCircle className="w-4 h-4 text-[#993D2D] shrink-0 mt-0.5" />
+      <div className="space-y-2 min-w-0 flex-1">
+        <p>{error}</p>
+
+        {isUnauthorizedDomain && hostname && (
+          <div className="flex flex-wrap items-center gap-2 pt-0.5">
+            <button
+              type="button"
+              onClick={handleCopyHost}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-white border border-[#993D2D]/30 rounded-md text-[11px] font-mono font-semibold text-[#142419] hover:border-[#1B6E3A] cursor-pointer"
+            >
+              {copiedHost ? (
+                <>
+                  <Check className="w-3 h-3 text-[#1B6E3A]" />
+                  <span>Copied {hostname}</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="w-3 h-3 text-[#4A5D50]" />
+                  <span>Copy {hostname}</span>
+                </>
+              )}
+            </button>
+            <a
+              href={FIREBASE_AUTH_SETTINGS_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#1B6E3A] text-white rounded-md text-[11px] font-semibold hover:bg-[#14532D]"
+            >
+              <span>Add Domain in Firebase</span>
+              <ExternalLink className="w-3 h-3" aria-hidden="true" />
+            </a>
+          </div>
+        )}
+
+        {isIframePopupBlocked && typeof window !== 'undefined' && (
+          <a
+            href={window.location.href}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 font-semibold text-[#1B6E3A] underline underline-offset-4"
+          >
+            <span>Open AHAAR in a new tab for Google Sign-In</span>
+            <ExternalLink className="w-3 h-3" aria-hidden="true" />
+          </a>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export function AuthModal({
   isOpen,
   onClose,
@@ -53,14 +144,6 @@ export function AuthModal({
       setLocalSigningIn(false);
     }
   };
-
-  const showNewTabHelper =
-    Boolean(authError) &&
-    typeof window !== 'undefined' &&
-    window.self !== window.top &&
-    (authError!.toLowerCase().includes('popup') ||
-      authError!.toLowerCase().includes('embedded') ||
-      authError!.toLowerCase().includes('frame'));
 
   return (
     <div
@@ -99,27 +182,7 @@ export function AuthModal({
 
         {/* Body */}
         <div className="p-6 space-y-5">
-          {authError && (
-            <div
-              role="alert"
-              className="p-3.5 bg-[#FDF4F2] border border-[#993D2D]/30 rounded-xl text-xs text-[#7A2B1E] flex items-start gap-2.5 leading-relaxed"
-            >
-              <AlertCircle className="w-4 h-4 text-[#993D2D] shrink-0 mt-0.5" />
-              <div className="space-y-1.5">
-                <p>{authError}</p>
-                {showNewTabHelper && (
-                  <a
-                    href={window.location.href}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-block font-semibold text-[#1B6E3A] underline underline-offset-4"
-                  >
-                    Open AHAAR in a new tab for Google Sign-In
-                  </a>
-                )}
-              </div>
-            </div>
-          )}
+          <AuthErrorAlert error={authError} />
 
           {user ? (
             <div className="space-y-4">

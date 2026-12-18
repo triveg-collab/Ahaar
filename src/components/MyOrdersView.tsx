@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
-import { AlertCircle, ChevronDown, ChevronUp, Package } from 'lucide-react';
+import { ChevronDown, ChevronUp, Package } from 'lucide-react';
 import { useStore } from '../context/StoreContext.tsx';
 import { fetchCustomerOrders, fetchOrderLineItems } from '../lib/firestoreStore.ts';
 import { formatINR } from '../lib/pricing.ts';
 import type { Order, OrderItem } from '../types/ahar.ts';
-import { GoogleMark } from './AuthModal.tsx';
+import { AuthErrorAlert, GoogleMark } from './AuthModal.tsx';
 
 const STATUS_LABELS: Record<string, string> = {
   confirmed: 'Confirmed',
@@ -63,15 +63,7 @@ export function MyOrdersView({ onBackToShop }: { onBackToShop: () => void }) {
             Your order history and delivery receipts are tied securely to your Google account.
           </p>
         </div>
-        {authError && (
-          <div
-            role="alert"
-            className="p-3.5 bg-[#FDF4F2] border border-[#993D2D]/30 rounded-xl text-xs text-[#7A2B1E] text-left flex items-start gap-2.5"
-          >
-            <AlertCircle className="w-4 h-4 text-[#993D2D] shrink-0 mt-0.5" />
-            <span>{authError}</span>
-          </div>
-        )}
+        <AuthErrorAlert error={authError} />
         <button
           type="button"
           disabled={signingIn}

@@ -108,6 +108,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [adminOtpVerified, setAdminOtpVerified] = useState(false);
   const [adminOtpToken, setAdminOtpToken] = useState<string | null>(null);
   const adminOtpTokenRef = useRef<string | null>(null);
+  const otpChallengeTokenRef = useRef<string | null>(null);
   const [emailOtpConfigured, setEmailOtpConfigured] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
@@ -337,6 +338,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (!res.ok) {
       throw new Error(data.error || 'Could not send email verification code.');
     }
+    otpChallengeTokenRef.current =
+      typeof data.challengeToken === 'string' ? data.challengeToken : null;
     return data as {
       sent: boolean;
       deliveryMethod: string;
@@ -348,12 +351,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const verifyAdminOtp = useCallback(async (otp: string) => {
     const res = await authFetch('/api/admin/otp/verify', {
       method: 'POST',
-      body: JSON.stringify({ otp }),
+      body: JSON.stringify({
+        otp,
+        challengeToken: otpChallengeTokenRef.current || undefined,
+      }),
     });
     const data = await res.json();
     if (!res.ok || !data.verified || !data.adminOtpToken) {
       throw new Error(data.error || 'Verification failed.');
     }
+    otpChallengeTokenRef.current = null;
     adminOtpTokenRef.current = data.adminOtpToken;
     setAdminOtpToken(data.adminOtpToken);
     setAdminOtpVerified(true);

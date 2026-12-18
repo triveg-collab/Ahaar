@@ -12,7 +12,7 @@ import { authFetch } from '../lib/firebase.ts';
 import { fetchUserProfile, saveUserProfile } from '../lib/firestoreStore.ts';
 import { findApprovedDeliveryArea, formatINR } from '../lib/pricing.ts';
 import type { CheckoutFormInput, Order } from '../types/ahar.ts';
-import { GoogleMark } from './AuthModal.tsx';
+import { AuthErrorAlert, GoogleMark } from './AuthModal.tsx';
 
 declare global {
   interface Window {
@@ -30,6 +30,7 @@ interface CheckoutViewProps {
 
 interface PendingSandboxOrder {
   checkoutSessionId: string;
+  sessionToken?: string;
   orderNumber: string;
   razorpayOrderId: string;
   sandboxNonce: string;
@@ -227,6 +228,7 @@ export function CheckoutView({ onBackToShop, onOrderConfirmed }: CheckoutViewPro
               setSubmitting(true);
               await finalizeVerification({
                 checkoutSessionId: orderPayload.checkoutSessionId,
+                sessionToken: orderPayload.sessionToken,
                 razorpay_order_id: rzpResponse.razorpay_order_id,
                 razorpay_payment_id: rzpResponse.razorpay_payment_id,
                 razorpay_signature: rzpResponse.razorpay_signature,
@@ -256,6 +258,7 @@ export function CheckoutView({ onBackToShop, onOrderConfirmed }: CheckoutViewPro
         // Server-calculated Razorpay Sandbox Preview Flow
         setSandboxModal({
           checkoutSessionId: orderPayload.checkoutSessionId,
+          sessionToken: orderPayload.sessionToken,
           orderNumber: orderPayload.orderNumber,
           razorpayOrderId: orderPayload.razorpayOrderId,
           sandboxNonce: orderPayload.sandboxNonce,
@@ -354,15 +357,7 @@ export function CheckoutView({ onBackToShop, onOrderConfirmed }: CheckoutViewPro
                   <span>{signingIn ? 'Opening Google...' : 'Continue with Google'}</span>
                 </button>
               </div>
-              {authError && (
-                <div
-                  role="alert"
-                  className="p-3 bg-[#FDF4F2] border border-[#993D2D]/30 rounded-lg text-xs text-[#7A2B1E] flex items-start gap-2"
-                >
-                  <AlertCircle className="w-4 h-4 text-[#993D2D] shrink-0 mt-0.5" />
-                  <span>{authError}</span>
-                </div>
-              )}
+              <AuthErrorAlert error={authError} />
             </div>
           )}
 
@@ -701,6 +696,7 @@ export function CheckoutView({ onBackToShop, onOrderConfirmed }: CheckoutViewPro
                   try {
                     await finalizeVerification({
                       checkoutSessionId: sandboxModal.checkoutSessionId,
+                      sessionToken: sandboxModal.sessionToken,
                       sandboxNonce: sandboxModal.sandboxNonce,
                     });
                   } catch (err) {

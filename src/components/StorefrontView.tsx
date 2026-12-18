@@ -17,7 +17,7 @@ import {
 import { HERO_IMAGE_PATH } from '../data/seedCatalog.ts';
 import { useStore } from '../context/StoreContext.tsx';
 import { findApprovedDeliveryArea, formatINR } from '../lib/pricing.ts';
-import { GoogleMark } from './AuthModal.tsx';
+import { AuthErrorAlert, GoogleMark } from './AuthModal.tsx';
 import { ProductCard } from './ProductCard.tsx';
 import { ProductImage } from './ProductImage.tsx';
 
@@ -259,27 +259,7 @@ export function StorefrontView({ onOpenAdmin, onOpenOrders }: StorefrontViewProp
                         </div>
                       </div>
 
-                      {authError && (
-                        <div
-                          role="alert"
-                          className="p-2.5 bg-[#FDF4F2] border border-[#993D2D]/30 rounded-lg text-[11px] text-[#7A2B1E] flex items-start gap-2"
-                        >
-                          <AlertCircle className="w-3.5 h-3.5 text-[#993D2D] shrink-0 mt-0.5" />
-                          <div className="space-y-1">
-                            <p>{authError}</p>
-                            {typeof window !== 'undefined' && window.self !== window.top && (
-                              <a
-                                href={window.location.href}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-block font-semibold text-[#1B6E3A] underline underline-offset-4"
-                              >
-                                Open AHAAR in a new tab for Google Sign-In
-                              </a>
-                            )}
-                          </div>
-                        </div>
-                      )}
+                      <AuthErrorAlert error={authError} />
                     </div>
                   )}
                 </div>

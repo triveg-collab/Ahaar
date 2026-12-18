@@ -37,6 +37,7 @@ import type {
   OrderStatus,
   Product,
 } from '../types/ahar.ts';
+import { AuthErrorAlert, GoogleMark } from './AuthModal.tsx';
 import { ProductImage } from './ProductImage.tsx';
 
 type AdminTab = 'products' | 'categories' | 'orders' | 'areas' | 'settings';
@@ -206,19 +207,18 @@ export function AdminDashboard() {
               ? 'Sign in with your authorized Google account to continue to verification.'
               : 'This account does not have permission to access store administration.'}
           </p>
-          {authError && (
-            <p className="text-xs text-[#993D2D] bg-[#FDF4F2] border border-[#993D2D]/30 rounded-lg p-3">
-              {authError}
-            </p>
-          )}
+          <AuthErrorAlert error={authError} />
           <div className="flex flex-wrap justify-center gap-3">
             {!user ? (
               <button
                 type="button"
                 onClick={signIn}
-                className="px-6 py-3 bg-[#1B6E3A] text-white text-sm font-semibold rounded-lg hover:bg-[#14532D] cursor-pointer"
+                className="inline-flex items-center justify-center gap-2.5 px-6 py-3 bg-[#142419] text-white text-sm font-semibold rounded-xl hover:bg-[#1B6E3A] cursor-pointer"
               >
-                Sign in with Google
+                <span className="w-5 h-5 rounded-full bg-white flex items-center justify-center shrink-0">
+                  <GoogleMark />
+                </span>
+                <span>Continue with Google</span>
               </button>
             ) : (
               <>

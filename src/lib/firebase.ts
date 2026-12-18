@@ -28,6 +28,8 @@ setPersistence(auth, browserLocalPersistence).catch(() =>
   ),
 );
 
+export const FIREBASE_AUTH_SETTINGS_URL = `https://console.firebase.google.com/project/${firebaseConfig.projectId}/authentication/settings`;
+
 export function formatFirebaseAuthError(error: unknown): string {
   const code =
     typeof error === 'object' && error !== null && 'code' in error
