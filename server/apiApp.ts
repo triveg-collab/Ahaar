@@ -103,6 +103,7 @@ interface VerifiedOrderReceipt {
 
 const pendingSessions = new Map<string, PendingCheckoutSession>();
 const processedPayments = new Map<string, VerifiedOrderReceipt>();
+const processedDirectOrders = new Map<string, Record<string, unknown>>();
 
 function signStatelessPayload<T extends object>(purpose: string, payload: T): string {
   const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
@@ -204,23 +205,48 @@ function toFirestoreValue(val: unknown): FirestoreValue {
   return { stringValue: String(val) };
 }
 
-async function fetchFirestoreCollection<T>(collectionName: string): Promise<T[]> {
+async function fetchFirestoreCollection<T>(
+  collectionName: string,
+  bearerToken?: string,
+): Promise<T[]> {
   try {
-    const res = await fetch(`${FIRESTORE_BASE_URL}/${collectionName}?pageSize=200`);
-    if (!res.ok) return [];
-    const data = (await res.json()) as {
-      documents?: { name: string; fields?: Record<string, FirestoreValue> }[];
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
     };
-    if (!data.documents || !Array.isArray(data.documents)) return [];
-    return data.documents.map((docItem) => {
-      const id = docItem.name.split('/').pop() || '';
+    if (bearerToken) {
+      headers.Authorization = `Bearer ${bearerToken}`;
+    }
+    const res = await fetch(`${FIRESTORE_BASE_URL}:runQuery`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        structuredQuery: {
+          from: [{ collectionId: collectionName }],
+          limit: 200,
+        },
+      }),
+    });
+    if (!res.ok) {
+      console.error(`Firestore runQuery failed for ${collectionName} (${res.status})`);
+      return [];
+    }
+    const rows = (await res.json()) as {
+      document?: { name: string; fields?: Record<string, FirestoreValue> };
+    }[];
+    if (!Array.isArray(rows)) return [];
+    const results: T[] = [];
+    for (const row of rows) {
+      if (!row?.document?.name) continue;
+      const id = row.document.name.split('/').pop() || '';
       const parsed: Record<string, unknown> = { id };
-      for (const [k, v] of Object.entries(docItem.fields || {})) {
+      for (const [k, v] of Object.entries(row.document.fields || {})) {
         parsed[k] = fromFirestoreValue(v);
       }
-      return parsed as T;
-    });
-  } catch {
+      results.push(parsed as T);
+    }
+    return results;
+  } catch (err) {
+    console.error(`Firestore runQuery exception for ${collectionName}:`, err);
     return [];
   }
 }
@@ -579,10 +605,21 @@ async function loadAuthoritativeStoreData(): Promise<{
     fetchFirestoreDocument<DeliverySettings>('settings/delivery'),
   ]);
 
+  const resolvedSettings: DeliverySettings = liveSettings
+    ? {
+        ...liveSettings,
+        deliveryWindow:
+          !liveSettings.deliveryWindow ||
+          liveSettings.deliveryWindow.trim() === '5:00 PM – 8:30 PM'
+            ? SEED_DELIVERY_SETTINGS.deliveryWindow
+            : liveSettings.deliveryWindow,
+      }
+    : SEED_DELIVERY_SETTINGS;
+
   return {
     products: liveProducts.length > 0 ? liveProducts : SEED_PRODUCTS,
     areas: liveAreas.length > 0 ? liveAreas : SEED_DELIVERY_AREAS,
-    settings: liveSettings || SEED_DELIVERY_SETTINGS,
+    settings: resolvedSettings,
   };
 }
 
@@ -665,14 +702,15 @@ export function createApiApp(): express.Express {
             challengeToken,
             previewOtp: otp,
             message:
-              'Email delivery secret (RESEND_API_KEY or N8N_OTP_WEBHOOK_URL) is not configured yet. Use this verification code for preview.',
+              'Preview verification mode is active because no email provider (RESEND_API_KEY or N8N_OTP_WEBHOOK_URL) is connected yet. Use the code below to unlock the Admin Panel, or add either key in your environment secrets to send real emails.',
           });
           return;
         }
 
         if (!dispatch.delivered) {
           res.status(502).json({
-            error: 'Unable to send verification email. Please check email provider secrets.',
+            error:
+              'Unable to send verification email. Verify your RESEND_API_KEY (and sender domain) or N8N_OTP_WEBHOOK_URL in environment secrets.',
           });
           return;
         }
@@ -856,7 +894,10 @@ export function createApiApp(): express.Express {
             return;
           }
 
-          const isConfiguredOption = product.quantityOptions.includes(quantityLabel);
+          const configuredOptions = Array.isArray(product.quantityOptions)
+            ? product.quantityOptions
+            : [];
+          const isConfiguredOption = configuredOptions.includes(quantityLabel);
           if (
             !isConfiguredOption &&
             !(product.allowCustomQuantity && quantityLabel.toLowerCase() === 'custom')
@@ -1247,6 +1288,286 @@ export function createApiApp(): express.Express {
             err instanceof Error
               ? err.message
               : 'Payment verification failed on server.',
+        });
+      }
+    },
+  );
+
+  // Direct order placement (payment step deferred per store preference)
+  app.post(
+    '/api/orders/place',
+    requireAuth,
+    async (req: AuthRequest, res: Response) => {
+      try {
+        const body = req.body as {
+          clientRequestId?: string;
+          items?: {
+            productId?: string;
+            quantityLabel?: string;
+            customGrams?: number;
+            units?: number;
+          }[];
+          customer?: Partial<CheckoutFormInput>;
+        };
+
+        const clientRequestId =
+          typeof body.clientRequestId === 'string'
+            ? body.clientRequestId.trim().slice(0, 80)
+            : '';
+        const idempotencyKey = clientRequestId
+          ? `${req.user!.uid}:${clientRequestId}`
+          : '';
+        if (idempotencyKey && processedDirectOrders.has(idempotencyKey)) {
+          res.json({
+            placed: true,
+            duplicatePrevented: true,
+            order: processedDirectOrders.get(idempotencyKey),
+          });
+          return;
+        }
+
+        if (!Array.isArray(body.items) || body.items.length === 0) {
+          res.status(400).json({ error: 'Your cart is empty.' });
+          return;
+        }
+        if (body.items.length > 50) {
+          res.status(400).json({ error: 'Too many line items in a single order.' });
+          return;
+        }
+
+        const customerInput = body.customer || {};
+        const customerName = String(customerInput.customerName || '').trim().slice(0, 120);
+        const rawMobile = String(customerInput.mobileNumber || '').trim();
+        const sanitizedMobile = rawMobile.replace(/[^0-9+\-\s]/g, '').replace(/\s+/g, ' ').trim();
+        const deliveryAreaRaw = String(customerInput.deliveryArea || '').trim().slice(0, 100);
+        const fullAddress = String(customerInput.fullAddress || '').trim().slice(0, 300);
+        const flatNumber = String(customerInput.flatNumber || '').trim().slice(0, 80);
+        const landmark = String(customerInput.landmark || '').trim().slice(0, 120);
+        const deliveryInstructions = String(
+          customerInput.deliveryInstructions || '',
+        ).trim().slice(0, 300);
+
+        if (customerName.length < 2) {
+          res.status(400).json({ error: 'Please enter a valid customer name.' });
+          return;
+        }
+        const digitsOnly = sanitizedMobile.replace(/\D/g, '');
+        if (
+          digitsOnly.length < 10 ||
+          digitsOnly.length > 13 ||
+          !/^[0-9+\-\s]{10,15}$/.test(sanitizedMobile)
+        ) {
+          res.status(400).json({
+            error: 'Please enter a valid 10-digit mobile number (digits, spaces, +, or - only).',
+          });
+          return;
+        }
+        if (fullAddress.length < 5 || flatNumber.length < 1 || landmark.length < 1) {
+          res.status(400).json({
+            error: 'Please complete your flat/house number, full address, and landmark.',
+          });
+          return;
+        }
+        const mobileNumber = sanitizedMobile;
+
+        const { products, areas, settings } = await loadAuthoritativeStoreData();
+
+        const approvedArea = findApprovedDeliveryArea(deliveryAreaRaw, areas);
+        if (!approvedArea) {
+          const activeNames = areas
+            .filter((a) => a.isActive)
+            .map((a) => a.name)
+            .join(', ');
+          res.status(400).json({
+            error: `Sorry, we do not currently deliver to "${deliveryAreaRaw || 'this location'}". Approved AHAAR delivery areas are: ${activeNames}.`,
+          });
+          return;
+        }
+
+        const productMap = new Map(products.map((p) => [p.id, p]));
+        let subtotal = 0;
+        let totalGrams = 0;
+        const verifiedItems: PendingCheckoutSession['items'] = [];
+
+        for (let idx = 0; idx < body.items.length; idx++) {
+          const line = body.items[idx];
+          const productId = String(line.productId || '').trim();
+          const quantityLabel = String(line.quantityLabel || '').trim();
+          const units = Number(line.units || 0);
+
+          const product = productMap.get(productId);
+          if (!product) {
+            res.status(400).json({ error: `Product "${productId}" was not found.` });
+            return;
+          }
+          if (!product.isAvailable || product.stockKg <= 0) {
+            res.status(400).json({
+              error: `${product.name} is currently unavailable. Please remove it from your cart.`,
+            });
+            return;
+          }
+          if (!Number.isInteger(units) || units < 1 || units > 50) {
+            res.status(400).json({ error: `Invalid quantity for ${product.name}.` });
+            return;
+          }
+
+          const configuredOptions = Array.isArray(product.quantityOptions)
+            ? product.quantityOptions
+            : [];
+          const isConfiguredOption = configuredOptions.includes(quantityLabel);
+          if (
+            !isConfiguredOption &&
+            !(product.allowCustomQuantity && quantityLabel.toLowerCase() === 'custom') &&
+            !product.allowCustomQuantity
+          ) {
+            res.status(400).json({
+              error: `Selected pack size "${quantityLabel}" is not enabled for ${product.name}.`,
+            });
+            return;
+          }
+
+          const weightGrams = parseWeightGrams(quantityLabel, line.customGrams);
+          const lineWeightKg = (weightGrams * units) / 1000;
+          if (lineWeightKg > product.stockKg) {
+            res.status(400).json({
+              error: `Only ${product.stockKg} kg of ${product.name} is available right now.`,
+            });
+            return;
+          }
+
+          const unitPrice = computeUnitPrice(product.pricePerKg, weightGrams);
+          const lineTotal = unitPrice * units;
+          subtotal += lineTotal;
+          totalGrams += weightGrams * units;
+
+          verifiedItems.push({
+            id: `item_${idx + 1}_${crypto.randomBytes(3).toString('hex')}`,
+            productId: product.id,
+            productName: product.name,
+            teluguName: product.teluguName || '',
+            quantityLabel:
+              quantityLabel.toLowerCase() === 'custom'
+                ? `${weightGrams} g`
+                : quantityLabel,
+            weightGrams,
+            units,
+            unitPrice,
+            lineTotal,
+          });
+        }
+
+        const totalWeightKg = Number((totalGrams / 1000).toFixed(2));
+        const deliveryCharge = computeDeliveryCharge(totalWeightKg, settings);
+        const finalTotal = Math.round(subtotal + deliveryCharge);
+        const orderId = `ord_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
+        const orderNumber = generateOrderNumber();
+        const deliveryTiming = `${settings.deliveryTimingLabel || 'Tomorrow Evening'} (${settings.deliveryWindow || '5:30 PM – 10:00 PM'})`.slice(0, 60);
+        const itemsSummary = verifiedItems
+          .map((i) => `${i.productName} (${i.quantityLabel} x${i.units})`)
+          .join(', ')
+          .slice(0, 490);
+
+        const n8nStatus = await triggerN8nWhatsAppWebhook({
+          event: 'order.placed',
+          orderId,
+          orderNumber,
+          customerName,
+          mobileNumber,
+          deliveryArea: approvedArea.name,
+          fullAddress,
+          flatNumber,
+          landmark,
+          deliveryInstructions,
+          deliveryTiming,
+          itemsSummary,
+          items: verifiedItems,
+          totalWeightKg,
+          subtotal,
+          deliveryCharge,
+          finalTotal,
+          paymentStatus: 'pending',
+          paymentProvider: 'pay_on_delivery',
+          placedAt: new Date().toISOString(),
+        });
+
+        const orderDocFields: Record<string, unknown> = {
+          id: orderId,
+          orderNumber,
+          userId: req.user!.uid,
+          userEmail: req.user!.email || '',
+          customerName,
+          mobileNumber,
+          deliveryArea: approvedArea.name,
+          fullAddress,
+          flatNumber,
+          landmark,
+          deliveryInstructions,
+          deliveryTiming,
+          itemCount: verifiedItems.length,
+          itemsSummary,
+          totalWeightKg,
+          subtotal,
+          deliveryCharge,
+          finalTotal,
+          paymentStatus: 'pending',
+          paymentProvider: 'pay_on_delivery',
+          razorpayOrderId: 'deferred',
+          razorpayPaymentId: 'pending',
+          orderStatus: 'confirmed',
+          n8nStatus,
+        };
+
+        await commitOrderToFirestore(
+          req.idToken!,
+          orderId,
+          orderDocFields,
+          verifiedItems,
+        );
+
+        const responseOrder = {
+          id: orderId,
+          orderId,
+          orderNumber,
+          razorpayOrderId: 'deferred',
+          razorpayPaymentId: 'pending',
+          paymentStatus: 'pending',
+          paymentProvider: 'pay_on_delivery',
+          orderStatus: 'confirmed',
+          finalTotal,
+          subtotal,
+          deliveryCharge,
+          totalWeightKg,
+          deliveryTiming,
+          deliveryArea: approvedArea.name,
+          customerName,
+          mobileNumber,
+          fullAddress,
+          flatNumber,
+          landmark,
+          deliveryInstructions,
+          itemsSummary,
+          itemCount: verifiedItems.length,
+          n8nStatus,
+          items: verifiedItems,
+        };
+
+        if (idempotencyKey) {
+          processedDirectOrders.set(idempotencyKey, responseOrder);
+          if (processedDirectOrders.size > 200) {
+            const firstKey = processedDirectOrders.keys().next().value;
+            if (firstKey) processedDirectOrders.delete(firstKey);
+          }
+        }
+
+        res.json({
+          placed: true,
+          order: responseOrder,
+        });
+      } catch (err) {
+        console.error('Direct order place error:', err);
+        res.status(500).json({
+          error:
+            err instanceof Error ? err.message : 'Unable to place order right now.',
         });
       }
     },

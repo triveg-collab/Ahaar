@@ -35,6 +35,7 @@ import type {
   Order,
   OrderItem,
   OrderStatus,
+  PaymentStatus,
   Product,
 } from '../types/ahar.ts';
 import { AuthErrorAlert, GoogleMark } from './AuthModal.tsx';
@@ -61,7 +62,7 @@ async function compressImageFileToDataUrl(file: File): Promise<string> {
       const img = new Image();
       img.onerror = () => reject(new Error('Invalid image format.'));
       img.onload = () => {
-        const maxDim = 720;
+        const maxDim = 640;
         let { width, height } = img;
         if (width > maxDim || height > maxDim) {
           const ratio = Math.min(maxDim / width, maxDim / height);
@@ -77,12 +78,15 @@ async function compressImageFileToDataUrl(file: File): Promise<string> {
           return;
         }
         ctx.drawImage(img, 0, 0, width, height);
-        const dataUrl = canvas.toDataURL('image/jpeg', 0.8);
-        if (dataUrl.length > 320000) {
-          resolve(canvas.toDataURL('image/jpeg', 0.6));
-        } else {
-          resolve(dataUrl);
+        const qualities = [0.8, 0.65, 0.5, 0.38];
+        for (const q of qualities) {
+          const dataUrl = canvas.toDataURL('image/jpeg', q);
+          if (dataUrl.length <= 340000) {
+            resolve(dataUrl);
+            return;
+          }
         }
+        reject(new Error('Selected image is too large. Please choose a smaller photo or a studio image.'));
       };
       img.src = String(reader.result);
     };
@@ -96,6 +100,7 @@ export function AdminDashboard() {
     isAdmin,
     adminOtpVerified,
     adminOtpToken,
+    emailOtpConfigured,
     authError,
     signIn,
     retryAccess,
@@ -299,12 +304,24 @@ export function AdminDashboard() {
           )}
 
           {otpMessage && (
-            <div className="p-3.5 bg-[#F2F5F0] border border-[#1B6E3A]/30 rounded-lg text-xs text-[#142419] space-y-1.5">
-              <p>{otpMessage}</p>
+            <div className="p-4 bg-[#F2F5F0] border border-[#1B6E3A]/30 rounded-xl text-xs text-[#142419] space-y-2.5">
+              <p className="font-semibold text-[#1B6E3A]">
+                {otpPreviewCode ? 'Preview Mode — Email Not Connected Yet' : 'Verification Code Sent'}
+              </p>
+              <p className="leading-relaxed text-[#4A5D50]">{otpMessage}</p>
               {otpPreviewCode && (
-                <p className="font-mono font-semibold text-sm text-[#1B6E3A]">
-                  Preview OTP: {otpPreviewCode}
-                </p>
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-[#1B6E3A]/15">
+                  <p className="font-mono font-semibold text-sm text-[#1B6E3A]">
+                    Preview OTP: {otpPreviewCode}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => setOtpInput(otpPreviewCode)}
+                    className="px-3 py-1.5 bg-[#1B6E3A] text-white text-[11px] font-semibold rounded-md hover:bg-[#14532D] cursor-pointer"
+                  >
+                    Fill Code
+                  </button>
+                </div>
               )}
             </div>
           )}
@@ -534,6 +551,25 @@ export function AdminDashboard() {
     }
   };
 
+  const handlePaymentStatusChange = async (
+    orderId: string,
+    nextPaymentStatus: PaymentStatus,
+  ) => {
+    try {
+      await updateOrderStatusAdmin(orderId, { paymentStatus: nextPaymentStatus });
+      setOrders((prev) =>
+        prev.map((o) =>
+          o.id === orderId ? { ...o, paymentStatus: nextPaymentStatus } : o,
+        ),
+      );
+      flashSuccess('Payment status updated.');
+    } catch (err) {
+      setErrorNotice(
+        err instanceof Error ? err.message : 'Failed to update payment status.',
+      );
+    }
+  };
+
   const handleResendWebhook = async (orderId: string) => {
     try {
       const headers: Record<string, string> = {};
@@ -558,8 +594,12 @@ export function AdminDashboard() {
 
   const loadOrderItems = async (orderId: string) => {
     if (orderItemsMap[orderId]) return;
-    const items = await fetchOrderLineItems(orderId);
-    setOrderItemsMap((prev) => ({ ...prev, [orderId]: items }));
+    try {
+      const items = await fetchOrderLineItems(orderId);
+      setOrderItemsMap((prev) => ({ ...prev, [orderId]: items }));
+    } catch (err) {
+      setErrorNotice(err instanceof Error ? err.message : 'Could not load order items.');
+    }
   };
 
   return (
@@ -582,10 +622,15 @@ export function AdminDashboard() {
               disabled={busy}
               onClick={async () => {
                 setBusy(true);
+                setErrorNotice(null);
                 try {
                   await seedFirestoreCatalogIfEmpty();
                   await refreshCatalog();
                   flashSuccess('Initial catalog synced to Firestore database.');
+                } catch (err) {
+                  setErrorNotice(
+                    err instanceof Error ? err.message : 'Failed to sync seed data.',
+                  );
                 } finally {
                   setBusy(false);
                 }
@@ -884,6 +929,10 @@ export function AdminDashboard() {
                     onClick={() => {
                       const val = customOptionInput.trim();
                       if (!val || editingProduct.quantityOptions.includes(val)) return;
+                      if (editingProduct.quantityOptions.length >= 10) {
+                        setErrorNotice('A product can have up to 10 pack options.');
+                        return;
+                      }
                       setEditingProduct({
                         ...editingProduct,
                         quantityOptions: [...editingProduct.quantityOptions, val],
@@ -1177,9 +1226,29 @@ export function AdminDashboard() {
                       <button
                         type="button"
                         onClick={async () => {
-                          await deleteCategoryDoc(cat.id);
-                          await refreshCatalog();
-                          flashSuccess('Category deleted.');
+                          const linkedCount = products.filter(
+                            (p) => p.categoryId === cat.id,
+                          ).length;
+                          if (linkedCount > 0) {
+                            setErrorNotice(
+                              `Cannot delete "${cat.name}" while ${linkedCount} product(s) still use it. Move those products first.`,
+                            );
+                            return;
+                          }
+                          setBusy(true);
+                          try {
+                            await deleteCategoryDoc(cat.id);
+                            await refreshCatalog();
+                            flashSuccess('Category deleted.');
+                          } catch (err) {
+                            setErrorNotice(
+                              err instanceof Error
+                                ? err.message
+                                : 'Failed to delete category.',
+                            );
+                          } finally {
+                            setBusy(false);
+                          }
                         }}
                         className="p-1.5 text-[#4A5D50] hover:text-[#993D2D] cursor-pointer"
                       >
@@ -1271,6 +1340,23 @@ export function AdminDashboard() {
                         <option value="out_for_delivery">Out for Delivery</option>
                         <option value="delivered">Delivered</option>
                         <option value="cancelled">Cancelled</option>
+                      </select>
+
+                      <select
+                        aria-label={`Payment status for ${ord.orderNumber}`}
+                        value={ord.paymentStatus}
+                        onChange={(e) =>
+                          handlePaymentStatusChange(
+                            ord.id,
+                            e.target.value as PaymentStatus,
+                          )
+                        }
+                        className="px-3 py-2 text-xs font-semibold border border-[#E2E8DF] rounded-lg bg-[#FAFBF9]"
+                      >
+                        <option value="pending">Pay: Pending</option>
+                        <option value="paid">Pay: Paid</option>
+                        <option value="failed">Pay: Failed</option>
+                        <option value="refunded">Pay: Refunded</option>
                       </select>
 
                       <button
@@ -1444,9 +1530,20 @@ export function AdminDashboard() {
                       <button
                         type="button"
                         onClick={async () => {
-                          await deleteDeliveryAreaDoc(area.id);
-                          await refreshCatalog();
-                          flashSuccess('Delivery area removed.');
+                          setBusy(true);
+                          try {
+                            await deleteDeliveryAreaDoc(area.id);
+                            await refreshCatalog();
+                            flashSuccess('Delivery area removed.');
+                          } catch (err) {
+                            setErrorNotice(
+                              err instanceof Error
+                                ? err.message
+                                : 'Failed to remove delivery area.',
+                            );
+                          } finally {
+                            setBusy(false);
+                          }
                         }}
                         className="p-1.5 text-[#4A5D50] hover:text-[#993D2D] cursor-pointer"
                       >
@@ -1620,17 +1717,43 @@ export function AdminDashboard() {
 
           <div className="lg:col-span-5 bg-white border border-[#E2E8DF] rounded-2xl p-6 space-y-4">
             <h3 className="font-display text-lg font-semibold text-[#142419]">
-              Payment & Automation Readiness
+              Backend &amp; Security Overview
             </h3>
             <div className="space-y-3 text-sm">
               <div className="p-3.5 bg-[#FAFBF9] border border-[#E2E8DF] rounded-xl">
                 <p className="font-semibold text-[#142419] text-xs mb-1">
-                  Razorpay Payment Gateway
+                  Firestore Database Collections
+                </p>
+                <p className="text-xs font-mono text-[#4A5D50] leading-relaxed">
+                  products · categories · deliveryAreas · settings/delivery · orders (+ items) · users
+                </p>
+              </div>
+              <div className="p-3.5 bg-[#FAFBF9] border border-[#E2E8DF] rounded-xl">
+                <p className="font-semibold text-[#142419] text-xs mb-1">
+                  Server API Safeguards
+                </p>
+                <p className="text-xs text-[#4A5D50] leading-relaxed">
+                  Every order sent to <span className="font-mono">POST /api/orders/place</span> verifies live Firestore prices, pack weights, stock, approved areas, phone format, and duplicate-submit protection before saving.
+                </p>
+              </div>
+              <div className="p-3.5 bg-[#FAFBF9] border border-[#E2E8DF] rounded-xl">
+                <p className="font-semibold text-[#142419] text-xs mb-1">
+                  Admin Access &amp; Email OTP
+                </p>
+                <p className="text-xs text-[#4A5D50]">
+                  {emailOtpConfigured
+                    ? 'Private admin allowlist + live 6-digit email OTP provider active.'
+                    : 'Private admin allowlist active (preview OTP mode until RESEND_API_KEY or N8N_OTP_WEBHOOK_URL is set).'}
+                </p>
+              </div>
+              <div className="p-3.5 bg-[#FAFBF9] border border-[#E2E8DF] rounded-xl">
+                <p className="font-semibold text-[#142419] text-xs mb-1">
+                  Payment Mode (Razorpay Ready)
                 </p>
                 <p className="text-xs text-[#4A5D50]">
                   {integrations.razorpayConfigured
-                    ? 'Live Razorpay keys configured on server.'
-                    : 'Running in verified Sandbox Preview mode. Set RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET in environment secrets for live payments.'}
+                    ? 'Live Razorpay keys are set on the server. Customer checkout is currently set to Pay on Delivery.'
+                    : 'Customer checkout runs in Pay on Delivery mode. Server payment routes stay ready whenever you enable Razorpay later.'}
                 </p>
               </div>
               <div className="p-3.5 bg-[#FAFBF9] border border-[#E2E8DF] rounded-xl">
@@ -1639,7 +1762,7 @@ export function AdminDashboard() {
                 </p>
                 <p className="text-xs text-[#4A5D50]">
                   {integrations.n8nConfigured
-                    ? 'n8n webhook endpoint is active and dispatches automatically after payment verification.'
+                    ? 'n8n webhook endpoint is active and dispatches automatically after order confirmation.'
                     : 'Set N8N_WEBHOOK_URL (and optional N8N_WEBHOOK_SECRET) in environment secrets to send WhatsApp confirmations automatically.'}
                 </p>
               </div>

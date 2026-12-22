@@ -67,6 +67,15 @@ interface StoreContextValue {
   cartFinalTotal: number;
   isCartOpen: boolean;
   setIsCartOpen: (open: boolean) => void;
+  lastAddedItem: {
+    id: string;
+    productName: string;
+    quantityLabel: string;
+    unitPrice: number;
+    imageUrl: string;
+    timestamp: number;
+  } | null;
+  dismissAddedNotice: () => void;
   addToCart: (product: Product, quantityLabel: string, weightGrams: number) => void;
   updateCartUnits: (key: string, delta: number) => void;
   removeFromCart: (key: string) => void;
@@ -129,6 +138,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [cart, setCart] = useState<CartItem[]>(loadPersistedCart);
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [confirmedOrder, setConfirmedOrder] = useState<Order | null>(null);
+  const [lastAddedItem, setLastAddedItem] = useState<StoreContextValue['lastAddedItem']>(null);
+  const addedTimerRef = useRef<number | null>(null);
+
+  const dismissAddedNotice = useCallback(() => {
+    if (addedTimerRef.current) {
+      window.clearTimeout(addedTimerRef.current);
+      addedTimerRef.current = null;
+    }
+    setLastAddedItem(null);
+  }, []);
 
   const refreshCatalog = useCallback(async () => {
     setLoadingCatalog(true);
@@ -274,6 +293,22 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           },
         ];
       });
+
+      if (addedTimerRef.current) {
+        window.clearTimeout(addedTimerRef.current);
+      }
+      setLastAddedItem({
+        id: `${key}-${Date.now()}`,
+        productName: product.name,
+        quantityLabel,
+        unitPrice,
+        imageUrl: product.imageUrl,
+        timestamp: Date.now(),
+      });
+      addedTimerRef.current = window.setTimeout(() => {
+        setLastAddedItem(null);
+        addedTimerRef.current = null;
+      }, 2600);
     },
     [],
   );
@@ -427,6 +462,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     ...totals,
     isCartOpen,
     setIsCartOpen,
+    lastAddedItem,
+    dismissAddedNotice,
     addToCart,
     updateCartUnits,
     removeFromCart,

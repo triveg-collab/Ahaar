@@ -2,12 +2,13 @@ import {
   ChevronDown,
   LogOut,
   Menu,
-  ShoppingBag,
+  Sprout,
   User as UserIcon,
   X,
 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useStore } from '../context/StoreContext.tsx';
+import { useScrollMetrics } from '../hooks/useScrollReveal.tsx';
 import { GoogleMark } from './AuthModal.tsx';
 
 export type AppView = 'store' | 'checkout' | 'confirmation' | 'orders' | 'admin';
@@ -20,8 +21,6 @@ interface NavbarProps {
 export function Navbar({ activeView, onNavigate }: NavbarProps) {
   const {
     user,
-    cartCount,
-    setIsCartOpen,
     setIsAuthModalOpen,
     isAdmin,
     signOutUser,
@@ -29,7 +28,9 @@ export function Navbar({ activeView, onNavigate }: NavbarProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const accountMenuRef = useRef<HTMLDivElement | null>(null);
+  const { progress: scrollProgress, scrollY } = useScrollMetrics();
 
+  const isScrolled = scrollY > 16;
   const showAdminNav = isAdmin;
 
   useEffect(() => {
@@ -57,30 +58,50 @@ export function Navbar({ activeView, onNavigate }: NavbarProps) {
     'Account';
 
   return (
-    <header className="sticky top-0 z-40 bg-[#FAFBF9]/95 backdrop-blur-sm border-b border-[#E2E8DF]">
+    <header
+      className={`sticky top-0 z-40 border-b transition-all duration-200 ${
+        isScrolled
+          ? 'bg-[#FAFBF9]/95 backdrop-blur-md border-[#DCE5D9] shadow-[0_8px_28px_-20px_rgba(20,36,25,0.28)]'
+          : 'bg-[#FAFBF9] border-[#E2E8DF]'
+      }`}
+    >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-6">
-        {/* Zone 1: Brand Wordmark */}
+        {/* Zone 1: Brand Mark + Wordmark */}
         <a
           href="#top"
           onClick={(e) => {
             e.preventDefault();
             handleNav('store', 'top');
           }}
-          className="font-display text-2xl font-bold tracking-tight text-[#142419] whitespace-nowrap shrink-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#1B6E3A]"
+          className="inline-flex items-center gap-2.5 whitespace-nowrap shrink-0 group focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#1B6E3A]"
         >
-          AHAAR
+          <span className="w-8 h-8 rounded-lg bg-[#142419] group-hover:bg-[#1B6E3A] transition-colors flex items-center justify-center shrink-0">
+            <Sprout className="w-4 h-4 text-[#A7E0B8]" aria-hidden="true" />
+          </span>
+          <span className="font-display text-2xl font-bold tracking-tight text-[#142419]">
+            AHAAR
+          </span>
         </a>
 
-        {/* Zone 2: Clean Single-Line Navigation Links (Admin completely hidden from regular users) */}
+        {/* Zone 2: Clean Single-Line Navigation Links (Admin strictly hidden from regular users) */}
         <nav
           aria-label="Primary navigation"
           className="hidden md:flex items-center gap-7 text-sm font-medium text-[#4A5D50]"
         >
           <button
             type="button"
+            onClick={() => handleNav('store', 'collections')}
+            className="relative whitespace-nowrap shrink-0 py-1.5 transition-colors hover:text-[#142419] cursor-pointer"
+          >
+            Collections
+          </button>
+          <button
+            type="button"
             onClick={() => handleNav('store', 'catalog')}
-            className={`whitespace-nowrap shrink-0 py-1 transition-colors hover:text-[#142419] hover:underline underline-offset-4 cursor-pointer ${
-              activeView === 'store' ? 'text-[#142419]' : ''
+            className={`relative whitespace-nowrap shrink-0 py-1.5 transition-colors hover:text-[#142419] cursor-pointer ${
+              activeView === 'store'
+                ? 'text-[#142419] font-semibold after:absolute after:inset-x-0 after:-bottom-0.5 after:h-[2px] after:bg-[#1B6E3A] after:rounded-full'
+                : ''
             }`}
           >
             Shop
@@ -88,15 +109,17 @@ export function Navbar({ activeView, onNavigate }: NavbarProps) {
           <button
             type="button"
             onClick={() => handleNav('store', 'delivery')}
-            className="whitespace-nowrap shrink-0 py-1 transition-colors hover:text-[#142419] hover:underline underline-offset-4 cursor-pointer"
+            className="relative whitespace-nowrap shrink-0 py-1.5 transition-colors hover:text-[#142419] cursor-pointer"
           >
             Delivery
           </button>
           <button
             type="button"
             onClick={() => handleNav('orders')}
-            className={`whitespace-nowrap shrink-0 py-1 transition-colors hover:text-[#142419] hover:underline underline-offset-4 cursor-pointer ${
-              activeView === 'orders' ? 'text-[#142419] underline' : ''
+            className={`relative whitespace-nowrap shrink-0 py-1.5 transition-colors hover:text-[#142419] cursor-pointer ${
+              activeView === 'orders'
+                ? 'text-[#142419] font-semibold after:absolute after:inset-x-0 after:-bottom-0.5 after:h-[2px] after:bg-[#1B6E3A] after:rounded-full'
+                : ''
             }`}
           >
             My Orders
@@ -104,7 +127,7 @@ export function Navbar({ activeView, onNavigate }: NavbarProps) {
           <button
             type="button"
             onClick={() => handleNav('store', 'support')}
-            className="whitespace-nowrap shrink-0 py-1 transition-colors hover:text-[#142419] hover:underline underline-offset-4 cursor-pointer"
+            className="relative whitespace-nowrap shrink-0 py-1.5 transition-colors hover:text-[#142419] cursor-pointer"
           >
             Support
           </button>
@@ -112,8 +135,10 @@ export function Navbar({ activeView, onNavigate }: NavbarProps) {
             <button
               type="button"
               onClick={() => handleNav('admin')}
-              className={`whitespace-nowrap shrink-0 py-1 transition-colors hover:text-[#142419] hover:underline underline-offset-4 cursor-pointer ${
-                activeView === 'admin' ? 'text-[#142419] underline' : ''
+              className={`relative whitespace-nowrap shrink-0 py-1.5 transition-colors hover:text-[#142419] cursor-pointer ${
+                activeView === 'admin'
+                  ? 'text-[#1B6E3A] font-semibold after:absolute after:inset-x-0 after:-bottom-0.5 after:h-[2px] after:bg-[#1B6E3A] after:rounded-full'
+                  : 'text-[#1B6E3A] font-semibold'
               }`}
             >
               Admin
@@ -121,7 +146,7 @@ export function Navbar({ activeView, onNavigate }: NavbarProps) {
           )}
         </nav>
 
-        {/* Zone 3: Login / Account + Cart */}
+        {/* Zone 3: Primary Account Action (Cart now lives in the floating bottom bar) */}
         <div className="flex items-center gap-2.5 shrink-0">
           {user ? (
             <div className="relative" ref={accountMenuRef}>
@@ -215,16 +240,6 @@ export function Navbar({ activeView, onNavigate }: NavbarProps) {
 
           <button
             type="button"
-            onClick={() => setIsCartOpen(true)}
-            aria-label={`Open shopping cart with ${cartCount} items`}
-            className="inline-flex items-center gap-2 px-4 py-2 bg-[#1B6E3A] text-white text-sm font-semibold rounded-lg hover:bg-[#14532D] transition-colors whitespace-nowrap shrink-0 cursor-pointer min-h-[40px] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1B6E3A]"
-          >
-            <ShoppingBag className="w-4 h-4" aria-hidden="true" />
-            <span className="tabular-nums">Cart ({cartCount})</span>
-          </button>
-
-          <button
-            type="button"
             onClick={() => setMobileMenuOpen((prev) => !prev)}
             aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
             className="md:hidden inline-flex items-center justify-center w-10 h-10 rounded-lg border border-[#E2E8DF] text-[#142419] hover:bg-[#F2F5F0] cursor-pointer"
@@ -237,6 +252,13 @@ export function Navbar({ activeView, onNavigate }: NavbarProps) {
       {/* Mobile Menu Drawer */}
       {mobileMenuOpen && (
         <div className="md:hidden bg-[#FAFBF9] border-t border-[#E2E8DF] px-4 py-3 flex flex-col gap-1">
+          <button
+            type="button"
+            onClick={() => handleNav('store', 'collections')}
+            className="text-left px-3 py-2.5 text-sm font-medium text-[#142419] rounded-lg hover:bg-[#F2F5F0]"
+          >
+            Vegetable Slots
+          </button>
           <button
             type="button"
             onClick={() => handleNav('store', 'catalog')}
@@ -310,6 +332,11 @@ export function Navbar({ activeView, onNavigate }: NavbarProps) {
           </div>
         </div>
       )}
+      <div
+        aria-hidden="true"
+        style={{ transform: `scaleX(${scrollProgress})` }}
+        className="h-[2px] w-full bg-[#1B6E3A] origin-left pointer-events-none transition-transform duration-75"
+      />
     </header>
   );
 }

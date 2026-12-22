@@ -78,11 +78,21 @@ export async function loadStorefrontCatalog(): Promise<{
 
   const isSeededInDb = products.length > 0 && deliveryAreas.length > 0;
 
+  const resolvedSettings: DeliverySettings = settings
+    ? {
+        ...settings,
+        deliveryWindow:
+          !settings.deliveryWindow || settings.deliveryWindow.trim() === '5:00 PM – 8:30 PM'
+            ? SEED_DELIVERY_SETTINGS.deliveryWindow
+            : settings.deliveryWindow,
+      }
+    : SEED_DELIVERY_SETTINGS;
+
   return {
     categories: categories.length > 0 ? categories : SEED_CATEGORIES,
     products: products.length > 0 ? products : SEED_PRODUCTS,
     deliveryAreas: deliveryAreas.length > 0 ? deliveryAreas : SEED_DELIVERY_AREAS,
-    settings: settings || SEED_DELIVERY_SETTINGS,
+    settings: resolvedSettings,
     isSeededInDb,
   };
 }
@@ -162,42 +172,42 @@ export async function saveProductDoc(
   isNew: boolean,
 ): Promise<void> {
   const path = `products/${product.id}`;
+  const cleanOptions = (Array.isArray(product.quantityOptions) ? product.quantityOptions : [])
+    .map((o) => String(o || '').trim().slice(0, 40))
+    .filter(Boolean)
+    .slice(0, 10);
+  const safePayload = {
+    name: String(product.name || '').trim().slice(0, 100),
+    teluguName: String(product.teluguName || '').trim().slice(0, 100),
+    categoryId: String(product.categoryId || '').trim().slice(0, 128),
+    categoryName: String(product.categoryName || '').trim().slice(0, 80),
+    pricePerKg: Math.min(100000, Math.max(0.5, Number(product.pricePerKg) || 1)),
+    stockKg: Math.min(100000, Math.max(0, Number(product.stockKg) || 0)),
+    isAvailable: Boolean(product.isAvailable),
+    isPopular: Boolean(product.isPopular),
+    imageUrl: String(product.imageUrl || '').trim(),
+    quantityOptions: cleanOptions.length > 0 ? cleanOptions : ['500 g', '1 kg'],
+    allowCustomQuantity: Boolean(product.allowCustomQuantity),
+    unitLabel: String(product.unitLabel || 'kg').trim().slice(0, 32) || 'kg',
+    description: String(product.description || '').trim().slice(0, 400),
+  };
+
+  if (safePayload.imageUrl.length > 350000) {
+    throw new Error('Image is too large for database storage. Choose a smaller photo or studio image.');
+  }
+
   try {
     const ref = doc(db, 'products', product.id);
     if (isNew) {
       await setDoc(ref, {
         id: product.id,
-        name: product.name,
-        teluguName: product.teluguName || '',
-        categoryId: product.categoryId,
-        categoryName: product.categoryName,
-        pricePerKg: Number(product.pricePerKg),
-        stockKg: Number(product.stockKg),
-        isAvailable: Boolean(product.isAvailable),
-        isPopular: Boolean(product.isPopular),
-        imageUrl: product.imageUrl,
-        quantityOptions: product.quantityOptions,
-        allowCustomQuantity: Boolean(product.allowCustomQuantity),
-        unitLabel: product.unitLabel || 'kg',
-        description: product.description || '',
+        ...safePayload,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
     } else {
       await updateDoc(ref, {
-        name: product.name,
-        teluguName: product.teluguName || '',
-        categoryId: product.categoryId,
-        categoryName: product.categoryName,
-        pricePerKg: Number(product.pricePerKg),
-        stockKg: Number(product.stockKg),
-        isAvailable: Boolean(product.isAvailable),
-        isPopular: Boolean(product.isPopular),
-        imageUrl: product.imageUrl,
-        quantityOptions: product.quantityOptions,
-        allowCustomQuantity: Boolean(product.allowCustomQuantity),
-        unitLabel: product.unitLabel || 'kg',
-        description: product.description || '',
+        ...safePayload,
         updatedAt: serverTimestamp(),
       });
     }
@@ -220,26 +230,29 @@ export async function saveCategoryDoc(
   isNew: boolean,
 ): Promise<void> {
   const path = `categories/${category.id}`;
+  const safePayload = {
+    name: String(category.name || '').trim().slice(0, 80),
+    slug: String(category.slug || '')
+      .toLowerCase()
+      .replace(/[^a-z0-9-]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 80) || 'category',
+    description: String(category.description || '').trim().slice(0, 240),
+    sortOrder: Math.min(1000, Math.max(0, Number(category.sortOrder) || 0)),
+    isActive: Boolean(category.isActive),
+  };
   try {
     const ref = doc(db, 'categories', category.id);
     if (isNew) {
       await setDoc(ref, {
         id: category.id,
-        name: category.name,
-        slug: category.slug,
-        description: category.description || '',
-        sortOrder: Number(category.sortOrder),
-        isActive: Boolean(category.isActive),
+        ...safePayload,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
     } else {
       await updateDoc(ref, {
-        name: category.name,
-        slug: category.slug,
-        description: category.description || '',
-        sortOrder: Number(category.sortOrder),
-        isActive: Boolean(category.isActive),
+        ...safePayload,
         updatedAt: serverTimestamp(),
       });
     }
@@ -262,26 +275,25 @@ export async function saveDeliveryAreaDoc(
   isNew: boolean,
 ): Promise<void> {
   const path = `deliveryAreas/${area.id}`;
+  const safePayload = {
+    name: String(area.name || '').trim().slice(0, 100),
+    city: String(area.city || 'Visakhapatnam').trim().slice(0, 80) || 'Visakhapatnam',
+    pincode: String(area.pincode || '').trim().slice(0, 12),
+    deliverySlot: String(area.deliverySlot || 'Tomorrow Evening').trim().slice(0, 60) || 'Tomorrow Evening',
+    isActive: Boolean(area.isActive),
+  };
   try {
     const ref = doc(db, 'deliveryAreas', area.id);
     if (isNew) {
       await setDoc(ref, {
         id: area.id,
-        name: area.name,
-        city: area.city,
-        pincode: area.pincode || '',
-        deliverySlot: area.deliverySlot || 'Tomorrow Evening',
-        isActive: Boolean(area.isActive),
+        ...safePayload,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
     } else {
       await updateDoc(ref, {
-        name: area.name,
-        city: area.city,
-        pincode: area.pincode || '',
-        deliverySlot: area.deliverySlot || 'Tomorrow Evening',
-        isActive: Boolean(area.isActive),
+        ...safePayload,
         updatedAt: serverTimestamp(),
       });
     }
@@ -305,14 +317,14 @@ export async function saveDeliverySettingsDoc(
   const path = 'settings/delivery';
   try {
     await setDoc(doc(db, 'settings', 'delivery'), {
-      baseCharge: Number(settings.baseCharge),
-      baseWeightLimitKg: Number(settings.baseWeightLimitKg),
-      extraChargePerKg: Number(settings.extraChargePerKg),
-      deliveryTimingLabel: settings.deliveryTimingLabel,
-      deliveryWindow: settings.deliveryWindow,
-      supportPhone: settings.supportPhone || '',
-      supportWhatsApp: settings.supportWhatsApp || '',
-      supportEmail: settings.supportEmail || '',
+      baseCharge: Math.min(5000, Math.max(0, Number(settings.baseCharge) || 0)),
+      baseWeightLimitKg: Math.min(100, Math.max(0.5, Number(settings.baseWeightLimitKg) || 5)),
+      extraChargePerKg: Math.min(1000, Math.max(0, Number(settings.extraChargePerKg) || 0)),
+      deliveryTimingLabel: String(settings.deliveryTimingLabel || 'Tomorrow Evening').trim().slice(0, 80),
+      deliveryWindow: String(settings.deliveryWindow || '5:30 PM – 10:00 PM').trim().slice(0, 80),
+      supportPhone: String(settings.supportPhone || '').trim().slice(0, 30),
+      supportWhatsApp: String(settings.supportWhatsApp || '').trim().slice(0, 30),
+      supportEmail: String(settings.supportEmail || '').trim().slice(0, 120),
       updatedAt: serverTimestamp(),
     });
   } catch (error) {

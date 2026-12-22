@@ -1,6 +1,6 @@
 import type { Category, DeliveryArea, DeliverySettings, Product } from '../types/ahar.ts';
 
-export const HERO_IMAGE_PATH = '/src/assets/images/hero_fresh_vegetables_1797583355079.jpg';
+export const HERO_IMAGE_PATH = '/src/assets/images/hero_realistic_market_1797685958934.jpg';
 
 export const STUDIO_IMAGE_OPTIONS: { label: string; url: string }[] = [
   { label: 'Tomatoes Basket', url: '/src/assets/images/veg_tomato_basket_1797583354373.jpg' },
@@ -8,7 +8,7 @@ export const STUDIO_IMAGE_OPTIONS: { label: string; url: string }[] = [
   { label: 'Roots & Tubers', url: '/src/assets/images/veg_roots_tubers_1797583355076.jpg' },
   { label: 'Gourds & Okra', url: '/src/assets/images/veg_gourds_okra_1797583356804.jpg' },
   { label: 'Herbs & Aromatics', url: '/src/assets/images/veg_aromatics_spices_1797583357148.jpg' },
-  { label: 'Mixed Harvest Table', url: '/src/assets/images/hero_fresh_vegetables_1797583355079.jpg' },
+  { label: 'Mixed Harvest Table', url: '/src/assets/images/hero_realistic_market_1797685958934.jpg' },
 ];
 
 export const SEED_CATEGORIES: Category[] = [
@@ -314,7 +314,7 @@ export const SEED_DELIVERY_SETTINGS: DeliverySettings = {
   baseWeightLimitKg: 5,
   extraChargePerKg: 15,
   deliveryTimingLabel: 'Tomorrow Evening',
-  deliveryWindow: '5:00 PM – 8:30 PM',
+  deliveryWindow: '5:30 PM – 10:00 PM',
   supportPhone: '+91 891 255 0140',
   supportWhatsApp: '+91 98480 55140',
   supportEmail: 'care@ahaarfresh.in',

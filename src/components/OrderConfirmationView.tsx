@@ -1,6 +1,7 @@
 import { CheckCircle2, Clock, MapPin, MessageSquare, Receipt } from 'lucide-react';
 import { formatINR } from '../lib/pricing.ts';
 import type { Order } from '../types/ahar.ts';
+import { OrderProgressStepper } from './OrderProgressStepper.tsx';
 
 interface OrderConfirmationViewProps {
   order: Order;
@@ -15,14 +16,16 @@ export function OrderConfirmationView({
 }: OrderConfirmationViewProps) {
   return (
     <div className="max-w-3xl mx-auto px-4 sm:px-6 py-12">
-      <div className="bg-white border border-[#E2E8DF] rounded-2xl p-6 sm:p-10 space-y-8">
+      <div className="bg-white border border-[#E2E8DF] rounded-2xl p-6 sm:p-10 space-y-8 shadow-[0_18px_40px_-28px_rgba(20,36,25,0.25)]">
         {/* Header Confirmation */}
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-[#E2E8DF]">
           <div className="flex items-start gap-3.5">
             <CheckCircle2 className="w-8 h-8 text-[#1B6E3A] shrink-0 mt-0.5" />
             <div>
-              <p className="text-xs font-medium text-[#1B6E3A] mb-1">
-                Payment Verified & Order Confirmed
+              <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#1B6E3A] mb-1">
+                {order.paymentStatus === 'paid'
+                  ? 'Payment Verified & Order Confirmed'
+                  : 'Order Placed Successfully'}
               </p>
               <h1 className="font-display text-2xl sm:text-3xl font-semibold text-[#142419]">
                 Thank you, {order.customerName}
@@ -37,6 +40,9 @@ export function OrderConfirmationView({
             </span>
           </div>
         </div>
+
+        {/* Fulfillment Progress Stepper */}
+        <OrderProgressStepper status={order.orderStatus || 'confirmed'} />
 
         {/* Delivery & Payment Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
@@ -60,17 +66,21 @@ export function OrderConfirmationView({
           <div className="p-4 bg-[#FAFBF9] border border-[#E2E8DF] rounded-xl space-y-2">
             <div className="flex items-center gap-2 text-xs font-semibold text-[#142419]">
               <Receipt className="w-4 h-4 text-[#1B6E3A]" aria-hidden="true" />
-              <span>Payment Reference</span>
+              <span>Payment Status</span>
             </div>
             <p className="text-xs text-[#4A5D50]">
               Status:{' '}
               <strong className="text-[#1B6E3A] uppercase">
-                {order.paymentStatus}
+                {order.paymentStatus === 'pending'
+                  ? 'Pay on Delivery'
+                  : order.paymentStatus}
               </strong>
             </p>
-            <p className="text-xs font-mono text-[#4A5D50] break-all">
-              Ref: {order.razorpayPaymentId}
-            </p>
+            {order.razorpayPaymentId && order.razorpayPaymentId !== 'pending' && (
+              <p className="text-xs font-mono text-[#4A5D50] break-all">
+                Ref: {order.razorpayPaymentId}
+              </p>
+            )}
             <div className="flex items-center gap-1.5 text-xs text-[#4A5D50] pt-1">
               <MessageSquare className="w-3.5 h-3.5 text-[#1B6E3A]" aria-hidden="true" />
               <span>
@@ -125,13 +135,62 @@ export function OrderConfirmationView({
                 </span>
               </div>
               <div className="flex justify-between font-semibold text-[#142419] pt-1.5 border-t border-[#E2E8DF]">
-                <span>Total Paid</span>
+                <span>
+                  {order.paymentStatus === 'paid' ? 'Total Paid' : 'Total Due on Delivery'}
+                </span>
                 <span className="font-mono text-base tabular-nums">
                   {formatINR(order.finalTotal)}
                 </span>
               </div>
             </div>
           </div>
+        </div>
+
+        {/* Post-Order Confirmation Conditions */}
+        <div className="bg-[#FAFBF9] border border-[#E2E8DF] rounded-xl p-5 space-y-2.5">
+          <h3 className="text-xs font-semibold text-[#142419]">
+            Order Confirmation Conditions &amp; Guarantees
+          </h3>
+          <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-[#4A5D50] leading-relaxed">
+            <li className="flex items-start gap-2">
+              <CheckCircle2 className="w-3.5 h-3.5 text-[#1B6E3A] shrink-0 mt-0.5" aria-hidden="true" />
+              <span>
+                Approved area verified: <strong className="text-[#142419]">{order.deliveryArea}</strong>
+              </span>
+            </li>
+            <li className="flex items-start gap-2">
+              <CheckCircle2 className="w-3.5 h-3.5 text-[#1B6E3A] shrink-0 mt-0.5" aria-hidden="true" />
+              <span>
+                Slot locked: <strong className="text-[#142419]">{order.deliveryTiming}</strong>
+              </span>
+            </li>
+            <li className="flex items-start gap-2">
+              <CheckCircle2 className="w-3.5 h-3.5 text-[#1B6E3A] shrink-0 mt-0.5" aria-hidden="true" />
+              <span>
+                Server-verified pricing &amp; weight charges ({order.totalWeightKg} kg total)
+              </span>
+            </li>
+            <li className="flex items-start gap-2">
+              <CheckCircle2 className="w-3.5 h-3.5 text-[#1B6E3A] shrink-0 mt-0.5" aria-hidden="true" />
+              <span>
+                12-hour freshness &amp; replacement guarantee with Order ID
+              </span>
+            </li>
+            <li className="flex items-start gap-2">
+              <CheckCircle2 className="w-3.5 h-3.5 text-[#1B6E3A] shrink-0 mt-0.5" aria-hidden="true" />
+              <span>
+                {order.paymentStatus === 'paid'
+                  ? 'Payment verified on server — no amount due at doorstep'
+                  : `Pay ${formatINR(order.finalTotal)} on delivery (cash/UPI at doorstep)`}
+              </span>
+            </li>
+            <li className="flex items-start gap-2">
+              <CheckCircle2 className="w-3.5 h-3.5 text-[#1B6E3A] shrink-0 mt-0.5" aria-hidden="true" />
+              <span>
+                For edits or cancellations, contact support before morning dispatch
+              </span>
+            </li>
+          </ul>
         </div>
 
         {/* Actions */}

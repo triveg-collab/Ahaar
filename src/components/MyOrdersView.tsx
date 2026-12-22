@@ -5,6 +5,7 @@ import { fetchCustomerOrders, fetchOrderLineItems } from '../lib/firestoreStore.
 import { formatINR } from '../lib/pricing.ts';
 import type { Order, OrderItem } from '../types/ahar.ts';
 import { AuthErrorAlert, GoogleMark } from './AuthModal.tsx';
+import { OrderProgressStepper } from './OrderProgressStepper.tsx';
 
 const STATUS_LABELS: Record<string, string> = {
   confirmed: 'Confirmed',
@@ -165,9 +166,13 @@ export function MyOrdersView({ onBackToShop }: { onBackToShop: () => void }) {
                   </div>
                 </div>
 
+                <OrderProgressStepper status={ord.orderStatus} />
+
                 <div className="pt-3 border-t border-[#E2E8DF] flex items-center justify-between text-xs">
                   <span className="font-mono text-[#4A5D50]">
-                    Payment Ref: {ord.razorpayPaymentId}
+                    {ord.razorpayPaymentId && ord.razorpayPaymentId !== 'pending'
+                      ? `Payment Ref: ${ord.razorpayPaymentId}`
+                      : 'Payment: On Delivery'}
                   </span>
                   <button
                     type="button"

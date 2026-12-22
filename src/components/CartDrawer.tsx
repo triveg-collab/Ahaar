@@ -27,7 +27,7 @@ export function CartDrawer({ onProceedToCheckout }: CartDrawerProps) {
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-[#142419]/40"
+      className="fixed inset-0 z-50 flex justify-end bg-[#0B1710]/50 backdrop-blur-[2px]"
       role="dialog"
       aria-modal="true"
       aria-label="Shopping cart"
@@ -42,16 +42,23 @@ export function CartDrawer({ onProceedToCheckout }: CartDrawerProps) {
         {/* Header */}
         <div className="px-6 py-4 bg-white border-b border-[#E2E8DF] flex items-center justify-between gap-4">
           <div className="flex items-center gap-2.5">
-            <ShoppingBag className="w-5 h-5 text-[#1B6E3A]" aria-hidden="true" />
-            <h2 className="font-display text-xl font-semibold text-[#142419]">
-              Your Basket ({cartCount})
-            </h2>
+            <span className="w-8 h-8 rounded-lg bg-[#F2F5F0] flex items-center justify-center shrink-0">
+              <ShoppingBag className="w-4 h-4 text-[#1B6E3A]" aria-hidden="true" />
+            </span>
+            <div>
+              <h2 className="font-display text-lg font-semibold text-[#142419] leading-tight">
+                Your Basket
+              </h2>
+              <p className="text-[11px] font-mono text-[#4A5D50] tabular-nums">
+                {cartCount} {cartCount === 1 ? 'pack' : 'packs'} · {cartTotalWeightKg} kg
+              </p>
+            </div>
           </div>
           <button
             type="button"
             onClick={() => setIsCartOpen(false)}
             aria-label="Close cart drawer"
-            className="p-2 rounded-lg text-[#4A5D50] hover:bg-[#F2F5F0] cursor-pointer"
+            className="p-2 rounded-lg text-[#4A5D50] hover:bg-[#F2F5F0] hover:text-[#142419] transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
@@ -74,21 +81,26 @@ export function CartDrawer({ onProceedToCheckout }: CartDrawerProps) {
               <button
                 type="button"
                 onClick={() => setIsCartOpen(false)}
-                className="px-5 py-2.5 bg-[#1B6E3A] text-white text-sm font-semibold rounded-lg hover:bg-[#14532D] transition-colors cursor-pointer"
+                className="px-5 py-2.5 bg-[#1B6E3A] text-white text-sm font-semibold rounded-xl hover:bg-[#14532D] transition-colors cursor-pointer"
               >
                 Browse Vegetables
               </button>
             </div>
           ) : (
             <>
-              <div className="flex items-center justify-between text-xs text-[#4A5D50]">
-                <span>Delivery: {settings.deliveryTimingLabel}</span>
+              <div className="px-3.5 py-2.5 bg-[#142419] text-white rounded-xl flex items-center justify-between text-xs">
+                <span className="font-medium truncate">
+                  {settings.deliveryTimingLabel} ·{' '}
+                  <span className="font-mono text-[#A7E0B8] tabular-nums">
+                    {settings.deliveryWindow}
+                  </span>
+                </span>
                 <button
                   type="button"
                   onClick={clearCart}
-                  className="text-[#993D2D] hover:underline cursor-pointer"
+                  className="text-white/75 hover:text-white underline underline-offset-2 cursor-pointer shrink-0 ml-3"
                 >
-                  Clear all
+                  Clear
                 </button>
               </div>
 
@@ -190,7 +202,7 @@ export function CartDrawer({ onProceedToCheckout }: CartDrawerProps) {
                 </span>
               </div>
               <div className="pt-2 border-t border-[#E2E8DF] flex justify-between items-baseline font-semibold text-[#142419]">
-                <span>Final Total</span>
+                <span>Estimated Total</span>
                 <span className="font-mono text-lg tabular-nums">
                   {formatINR(cartFinalTotal)}
                 </span>
@@ -205,7 +217,7 @@ export function CartDrawer({ onProceedToCheckout }: CartDrawerProps) {
               }}
               className="w-full py-3.5 px-5 bg-[#1B6E3A] text-white text-sm font-semibold rounded-lg hover:bg-[#14532D] transition-colors inline-flex items-center justify-center gap-2 cursor-pointer min-h-[44px]"
             >
-              <span>Proceed to Checkout</span>
+              <span>Review &amp; Place Order</span>
               <ArrowRight className="w-4 h-4" aria-hidden="true" />
             </button>
           </div>
