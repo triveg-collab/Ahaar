@@ -48,17 +48,22 @@ export function computeDeliveryCharge(
   if (totalWeightKg <= 0) return 0;
   const baseLimit = Math.max(0.5, settings.baseWeightLimitKg || 5);
   const baseCharge = Math.max(0, settings.baseCharge ?? 50);
-  const extraPerKg = Math.max(0, settings.extraChargePerKg ?? 15);
+  const extraPerKg = Math.max(0, settings.extraChargePerKg ?? 2.5);
 
   if (totalWeightKg <= baseLimit) {
-    return Math.round(baseCharge);
+    return Math.round(baseCharge * 100) / 100;
   }
   const extraKg = Math.ceil(totalWeightKg - baseLimit);
-  return Math.round(baseCharge + extraKg * extraPerKg);
+  return Math.round((baseCharge + extraKg * extraPerKg) * 100) / 100;
 }
 
 export function formatINR(amount: number): string {
-  return `₹${Math.round(amount).toLocaleString('en-IN')}`;
+  const rounded = Math.round(amount * 100) / 100;
+  const hasPaise = Math.abs(rounded % 1) > 0.001;
+  return `₹${rounded.toLocaleString('en-IN', {
+    minimumFractionDigits: hasPaise ? 2 : 0,
+    maximumFractionDigits: hasPaise ? 2 : 0,
+  })}`;
 }
 
 export function normalizeAreaName(value: string): string {

@@ -5,6 +5,7 @@ import {
   getDoc,
   getDocs,
   limit,
+  onSnapshot,
   orderBy,
   query,
   serverTimestamp,
@@ -14,10 +15,12 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import {
+  PRODUCT_ORIGIN_BY_ID,
   SEED_CATEGORIES,
   SEED_DELIVERY_AREAS,
   SEED_DELIVERY_SETTINGS,
   SEED_PRODUCTS,
+  resolveFreshProductImage,
 } from '../data/seedCatalog.ts';
 import type {
   Category,
@@ -55,7 +58,17 @@ export async function loadStorefrontCatalog(): Promise<{
 
   try {
     const prodSnap = await getDocs(query(collection(db, 'products'), limit(100)));
-    products = prodSnap.docs.map((d) => ({ ...(d.data() as Product), id: d.id }));
+    products = prodSnap.docs.map((d) => {
+      const data = { ...(d.data() as Product), id: d.id };
+      return {
+        ...data,
+        imageUrl: resolveFreshProductImage(data.id, data.imageUrl),
+        originPlace:
+          data.originPlace ||
+          PRODUCT_ORIGIN_BY_ID[data.id] ||
+          'Visakhapatnam Regional Farms',
+      };
+    });
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, 'products');
   }
@@ -78,13 +91,20 @@ export async function loadStorefrontCatalog(): Promise<{
 
   const isSeededInDb = products.length > 0 && deliveryAreas.length > 0;
 
+  const isLegacySeedSettings =
+    !!settings &&
+    (!settings.deliveryWindow || settings.deliveryWindow.trim() === '5:00 PM – 8:30 PM');
+
   const resolvedSettings: DeliverySettings = settings
     ? {
         ...settings,
-        deliveryWindow:
-          !settings.deliveryWindow || settings.deliveryWindow.trim() === '5:00 PM – 8:30 PM'
-            ? SEED_DELIVERY_SETTINGS.deliveryWindow
-            : settings.deliveryWindow,
+        extraChargePerKg:
+          isLegacySeedSettings && settings.extraChargePerKg === 15
+            ? SEED_DELIVERY_SETTINGS.extraChargePerKg
+            : settings.extraChargePerKg,
+        deliveryWindow: isLegacySeedSettings
+          ? SEED_DELIVERY_SETTINGS.deliveryWindow
+          : settings.deliveryWindow,
       }
     : SEED_DELIVERY_SETTINGS;
 
@@ -317,9 +337,9 @@ export async function saveDeliverySettingsDoc(
   const path = 'settings/delivery';
   try {
     await setDoc(doc(db, 'settings', 'delivery'), {
-      baseCharge: Math.min(5000, Math.max(0, Number(settings.baseCharge) || 0)),
+      baseCharge: Math.round(Math.min(5000, Math.max(0, Number(settings.baseCharge) || 0)) * 100) / 100,
       baseWeightLimitKg: Math.min(100, Math.max(0.5, Number(settings.baseWeightLimitKg) || 5)),
-      extraChargePerKg: Math.min(1000, Math.max(0, Number(settings.extraChargePerKg) || 0)),
+      extraChargePerKg: Math.round(Math.min(1000, Math.max(0, Number(settings.extraChargePerKg) || 0)) * 100) / 100,
       deliveryTimingLabel: String(settings.deliveryTimingLabel || 'Tomorrow Evening').trim().slice(0, 80),
       deliveryWindow: String(settings.deliveryWindow || '5:30 PM – 10:00 PM').trim().slice(0, 80),
       supportPhone: String(settings.supportPhone || '').trim().slice(0, 30),
@@ -332,6 +352,36 @@ export async function saveDeliverySettingsDoc(
   }
 }
 
+export function getOrderTimestampMs(order: Order): number {
+  const raw = order.createdAt as
+    | { toMillis?: () => number; seconds?: number }
+    | string
+    | number
+    | undefined;
+  if (!raw) return 0;
+  if (typeof raw === 'number') return raw;
+  if (typeof raw === 'string') {
+    const parsed = Date.parse(raw);
+    return Number.isNaN(parsed) ? 0 : parsed;
+  }
+  if (typeof raw.toMillis === 'function') {
+    return raw.toMillis();
+  }
+  if (typeof raw.seconds === 'number') {
+    return raw.seconds * 1000;
+  }
+  return 0;
+}
+
+function sortOrdersNewestFirst(rows: Order[]): Order[] {
+  return [...rows].sort((a, b) => {
+    const ta = getOrderTimestampMs(a);
+    const tb = getOrderTimestampMs(b);
+    if (ta !== tb) return tb - ta;
+    return b.orderNumber.localeCompare(a.orderNumber);
+  });
+}
+
 export async function fetchCustomerOrders(uid: string): Promise<Order[]> {
   const path = 'orders';
   try {
@@ -341,12 +391,37 @@ export async function fetchCustomerOrders(uid: string): Promise<Order[]> {
       limit(50),
     );
     const snap = await getDocs(q);
-    return snap.docs
-      .map((d) => ({ ...(d.data() as Order), id: d.id }))
-      .sort((a, b) => (b.orderNumber > a.orderNumber ? 1 : -1));
+    return sortOrdersNewestFirst(
+      snap.docs.map((d) => ({ ...(d.data() as Order), id: d.id })),
+    );
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);
   }
+}
+
+export function subscribeCustomerOrders(
+  uid: string,
+  onOrders: (orders: Order[]) => void,
+  onError: (err: unknown) => void,
+): () => void {
+  const q = query(
+    collection(db, 'orders'),
+    where('userId', '==', uid),
+    limit(50),
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const rows = sortOrdersNewestFirst(
+        snap.docs.map((d) => ({ ...(d.data() as Order), id: d.id })),
+      );
+      onOrders(rows);
+    },
+    (err) => {
+      console.error('Real-time orders listener error:', err);
+      onError(err);
+    },
+  );
 }
 
 export async function fetchAllOrdersAdmin(): Promise<Order[]> {

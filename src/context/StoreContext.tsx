@@ -428,7 +428,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       0,
     );
     const cartDeliveryCharge = computeDeliveryCharge(cartTotalWeightKg, settings);
-    const cartFinalTotal = cartSubtotal > 0 ? cartSubtotal + cartDeliveryCharge : 0;
+    const cartFinalTotal =
+      cartSubtotal > 0 ? Math.round((cartSubtotal + cartDeliveryCharge) * 100) / 100 : 0;
 
     return {
       cartCount,

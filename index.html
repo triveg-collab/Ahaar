@@ -8,12 +8,23 @@
     <meta property="og:title" content="AHAAR — Fresh Vegetable Delivery" />
     <meta property="og:description" content="Morning-harvested fresh vegetables delivered tomorrow evening across Visakhapatnam neighborhoods." />
     <meta property="og:type" content="website" />
+    <meta name="theme-color" content="#FFFFFF" />
     <meta name="twitter:card" content="summary_large_image" />
+    <script>
+      (function () {
+        try {
+          if (localStorage.getItem('ahaar_theme') === 'dark') {
+            document.documentElement.classList.add('dark');
+            document.documentElement.style.colorScheme = 'dark';
+          }
+        } catch (e) {}
+      })();
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600&family=Noto+Sans+Telugu:wght@400;500;600;700&display=swap" rel="stylesheet" />
   </head>
-  <body class="bg-[#FAFBF9] text-[#142419] antialiased selection:bg-[#1B6E3A]/15 selection:text-[#142419]">
+  <body class="bg-[#F5F6F7] dark:bg-[#0B110E] text-[#111827] dark:text-[#F3F4F6] antialiased selection:bg-[#0C831F]/15 selection:text-[#111827] dark:selection:text-white transition-colors duration-200">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

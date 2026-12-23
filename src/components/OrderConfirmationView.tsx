@@ -15,27 +15,27 @@ export function OrderConfirmationView({
   onViewOrders,
 }: OrderConfirmationViewProps) {
   return (
-    <div className="max-w-3xl mx-auto px-4 sm:px-6 py-12">
-      <div className="bg-white border border-[#E2E8DF] rounded-2xl p-6 sm:p-10 space-y-8 shadow-[0_18px_40px_-28px_rgba(20,36,25,0.25)]">
+    <div className="max-w-3xl mx-auto px-4 sm:px-6 py-8 sm:py-12 pb-24">
+      <div className="bg-white dark:bg-[#131C17] border border-[#E5E7EB] dark:border-[#26352C] rounded-2xl p-6 sm:p-10 space-y-8 retail-card-shadow">
         {/* Header Confirmation */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-[#E2E8DF]">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-[#E5E7EB] dark:border-[#26352C]">
           <div className="flex items-start gap-3.5">
-            <CheckCircle2 className="w-8 h-8 text-[#1B6E3A] shrink-0 mt-0.5" />
+            <CheckCircle2 className="w-8 h-8 text-[#0C831F] dark:text-[#4ADE80] shrink-0 mt-0.5" />
             <div>
-              <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#1B6E3A] mb-1">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#0C831F] dark:text-[#4ADE80] mb-1">
                 {order.paymentStatus === 'paid'
                   ? 'Payment Verified & Order Confirmed'
                   : 'Order Placed Successfully'}
               </p>
-              <h1 className="font-display text-2xl sm:text-3xl font-semibold text-[#142419]">
+              <h1 className="text-2xl sm:text-3xl font-bold text-[#111827] dark:text-white tracking-tight">
                 Thank you, {order.customerName}
               </h1>
             </div>
           </div>
 
           <div className="text-left sm:text-right">
-            <span className="block text-xs text-[#4A5D50]">Order ID</span>
-            <span className="font-mono text-base font-semibold text-[#142419] tabular-nums">
+            <span className="block text-xs text-[#6B7280] dark:text-[#9CA3AF]">Order ID</span>
+            <span className="font-mono text-base font-bold text-[#111827] dark:text-white tabular-nums">
               {order.orderNumber}
             </span>
           </div>
@@ -45,44 +45,44 @@ export function OrderConfirmationView({
         <OrderProgressStepper status={order.orderStatus || 'confirmed'} />
 
         {/* Delivery & Payment Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-6">
-          <div className="p-4 bg-[#F2F5F0] rounded-xl space-y-2">
-            <div className="flex items-center gap-2 text-xs font-semibold text-[#1B6E3A]">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+          <div className="p-4 bg-[#F0FDF4] dark:bg-[#14301E] border border-[#DCFCE7] dark:border-[#1E5631] rounded-xl space-y-2">
+            <div className="flex items-center gap-2 text-xs font-semibold text-[#0C831F] dark:text-[#4ADE80]">
               <Clock className="w-4 h-4" aria-hidden="true" />
               <span>Delivery Schedule</span>
             </div>
-            <p className="text-sm font-semibold text-[#142419]">
+            <p className="text-sm font-semibold text-[#111827] dark:text-white">
               {order.deliveryTiming}
             </p>
-            <div className="flex items-start gap-1.5 text-xs text-[#4A5D50]">
-              <MapPin className="w-3.5 h-3.5 shrink-0 mt-0.5" aria-hidden="true" />
+            <div className="flex items-start gap-1.5 text-xs text-[#4B5563] dark:text-[#D1D5DB]">
+              <MapPin className="w-3.5 h-3.5 text-[#0C831F] dark:text-[#4ADE80] shrink-0 mt-0.5" aria-hidden="true" />
               <span>
                 {order.flatNumber}, {order.fullAddress}, near {order.landmark},{' '}
-                <strong className="text-[#142419]">{order.deliveryArea}</strong>
+                <strong className="text-[#111827] dark:text-white">{order.deliveryArea}</strong>
               </span>
             </div>
           </div>
 
-          <div className="p-4 bg-[#FAFBF9] border border-[#E2E8DF] rounded-xl space-y-2">
-            <div className="flex items-center gap-2 text-xs font-semibold text-[#142419]">
-              <Receipt className="w-4 h-4 text-[#1B6E3A]" aria-hidden="true" />
+          <div className="p-4 bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#26352C] rounded-xl space-y-2">
+            <div className="flex items-center gap-2 text-xs font-semibold text-[#111827] dark:text-white">
+              <Receipt className="w-4 h-4 text-[#0C831F] dark:text-[#4ADE80]" aria-hidden="true" />
               <span>Payment Status</span>
             </div>
-            <p className="text-xs text-[#4A5D50]">
+            <p className="text-xs text-[#4B5563] dark:text-[#9CA3AF]">
               Status:{' '}
-              <strong className="text-[#1B6E3A] uppercase">
+              <strong className="text-[#0C831F] dark:text-[#4ADE80] uppercase">
                 {order.paymentStatus === 'pending'
                   ? 'Pay on Delivery'
                   : order.paymentStatus}
               </strong>
             </p>
             {order.razorpayPaymentId && order.razorpayPaymentId !== 'pending' && (
-              <p className="text-xs font-mono text-[#4A5D50] break-all">
+              <p className="text-xs font-mono text-[#6B7280] dark:text-[#9CA3AF] break-all">
                 Ref: {order.razorpayPaymentId}
               </p>
             )}
-            <div className="flex items-center gap-1.5 text-xs text-[#4A5D50] pt-1">
-              <MessageSquare className="w-3.5 h-3.5 text-[#1B6E3A]" aria-hidden="true" />
+            <div className="flex items-center gap-1.5 text-xs text-[#4B5563] dark:text-[#9CA3AF] pt-1">
+              <MessageSquare className="w-3.5 h-3.5 text-[#0C831F] dark:text-[#4ADE80]" aria-hidden="true" />
               <span>
                 WhatsApp confirmation:{' '}
                 {order.n8nStatus === 'sent'
@@ -97,48 +97,48 @@ export function OrderConfirmationView({
 
         {/* Itemized Products */}
         <div>
-          <h2 className="text-sm font-semibold text-[#142419] mb-3">
+          <h2 className="text-sm font-bold text-[#111827] dark:text-white mb-3">
             Confirmed Basket ({order.totalWeightKg} kg total)
           </h2>
-          <div className="border border-[#E2E8DF] rounded-xl overflow-hidden">
-            <ul className="divide-y divide-[#E2E8DF]">
+          <div className="border border-[#E5E7EB] dark:border-[#26352C] rounded-xl overflow-hidden">
+            <ul className="divide-y divide-[#E5E7EB] dark:divide-[#26352C]">
               {(order.items || []).map((item) => (
                 <li
                   key={item.id}
-                  className="px-4 py-3 flex items-center justify-between gap-4 text-sm bg-white"
+                  className="px-4 py-3 flex items-center justify-between gap-4 text-sm bg-white dark:bg-[#131C17]"
                 >
                   <div>
-                    <span className="font-medium text-[#142419]">
+                    <span className="font-medium text-[#111827] dark:text-[#F3F4F6]">
                       {item.productName}
                     </span>
-                    <span className="text-xs text-[#4A5D50] ml-2">
+                    <span className="text-xs text-[#6B7280] dark:text-[#9CA3AF] ml-2">
                       {item.quantityLabel} × {item.units}
                     </span>
                   </div>
-                  <span className="font-mono font-semibold text-[#142419] tabular-nums">
+                  <span className="font-semibold text-[#111827] dark:text-white tabular-nums">
                     {formatINR(item.lineTotal)}
                   </span>
                 </li>
               ))}
             </ul>
-            <div className="bg-[#FAFBF9] px-4 py-3 border-t border-[#E2E8DF] space-y-1.5 text-sm">
-              <div className="flex justify-between text-[#4A5D50]">
+            <div className="bg-[#F9FAFB] dark:bg-[#1A251F] px-4 py-3 border-t border-[#E5E7EB] dark:border-[#26352C] space-y-1.5 text-sm">
+              <div className="flex justify-between text-[#4B5563] dark:text-[#9CA3AF]">
                 <span>Subtotal</span>
-                <span className="font-mono tabular-nums">
+                <span className="font-medium text-[#111827] dark:text-[#F3F4F6] tabular-nums">
                   {formatINR(order.subtotal)}
                 </span>
               </div>
-              <div className="flex justify-between text-[#4A5D50]">
-                <span>Delivery & Handling</span>
-                <span className="font-mono tabular-nums">
+              <div className="flex justify-between text-[#4B5563] dark:text-[#9CA3AF]">
+                <span>Delivery &amp; Handling</span>
+                <span className="font-medium text-[#111827] dark:text-[#F3F4F6] tabular-nums">
                   {formatINR(order.deliveryCharge)}
                 </span>
               </div>
-              <div className="flex justify-between font-semibold text-[#142419] pt-1.5 border-t border-[#E2E8DF]">
+              <div className="flex justify-between font-bold text-[#111827] dark:text-white pt-1.5 border-t border-[#E5E7EB] dark:border-[#26352C]">
                 <span>
                   {order.paymentStatus === 'paid' ? 'Total Paid' : 'Total Due on Delivery'}
                 </span>
-                <span className="font-mono text-base tabular-nums">
+                <span className="text-base tabular-nums">
                   {formatINR(order.finalTotal)}
                 </span>
               </div>
@@ -147,37 +147,37 @@ export function OrderConfirmationView({
         </div>
 
         {/* Post-Order Confirmation Conditions */}
-        <div className="bg-[#FAFBF9] border border-[#E2E8DF] rounded-xl p-5 space-y-2.5">
-          <h3 className="text-xs font-semibold text-[#142419]">
+        <div className="bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#26352C] rounded-xl p-5 space-y-2.5">
+          <h3 className="text-xs font-bold text-[#111827] dark:text-white">
             Order Confirmation Conditions &amp; Guarantees
           </h3>
-          <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-[#4A5D50] leading-relaxed">
+          <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-[#4B5563] dark:text-[#D1D5DB] leading-relaxed">
             <li className="flex items-start gap-2">
-              <CheckCircle2 className="w-3.5 h-3.5 text-[#1B6E3A] shrink-0 mt-0.5" aria-hidden="true" />
+              <CheckCircle2 className="w-3.5 h-3.5 text-[#0C831F] dark:text-[#4ADE80] shrink-0 mt-0.5" aria-hidden="true" />
               <span>
-                Approved area verified: <strong className="text-[#142419]">{order.deliveryArea}</strong>
+                Approved area verified: <strong className="text-[#111827] dark:text-white">{order.deliveryArea}</strong>
               </span>
             </li>
             <li className="flex items-start gap-2">
-              <CheckCircle2 className="w-3.5 h-3.5 text-[#1B6E3A] shrink-0 mt-0.5" aria-hidden="true" />
+              <CheckCircle2 className="w-3.5 h-3.5 text-[#0C831F] dark:text-[#4ADE80] shrink-0 mt-0.5" aria-hidden="true" />
               <span>
-                Slot locked: <strong className="text-[#142419]">{order.deliveryTiming}</strong>
+                Slot locked: <strong className="text-[#111827] dark:text-white">{order.deliveryTiming}</strong>
               </span>
             </li>
             <li className="flex items-start gap-2">
-              <CheckCircle2 className="w-3.5 h-3.5 text-[#1B6E3A] shrink-0 mt-0.5" aria-hidden="true" />
+              <CheckCircle2 className="w-3.5 h-3.5 text-[#0C831F] dark:text-[#4ADE80] shrink-0 mt-0.5" aria-hidden="true" />
               <span>
                 Server-verified pricing &amp; weight charges ({order.totalWeightKg} kg total)
               </span>
             </li>
             <li className="flex items-start gap-2">
-              <CheckCircle2 className="w-3.5 h-3.5 text-[#1B6E3A] shrink-0 mt-0.5" aria-hidden="true" />
+              <CheckCircle2 className="w-3.5 h-3.5 text-[#0C831F] dark:text-[#4ADE80] shrink-0 mt-0.5" aria-hidden="true" />
               <span>
                 12-hour freshness &amp; replacement guarantee with Order ID
               </span>
             </li>
             <li className="flex items-start gap-2">
-              <CheckCircle2 className="w-3.5 h-3.5 text-[#1B6E3A] shrink-0 mt-0.5" aria-hidden="true" />
+              <CheckCircle2 className="w-3.5 h-3.5 text-[#0C831F] dark:text-[#4ADE80] shrink-0 mt-0.5" aria-hidden="true" />
               <span>
                 {order.paymentStatus === 'paid'
                   ? 'Payment verified on server — no amount due at doorstep'
@@ -185,7 +185,7 @@ export function OrderConfirmationView({
               </span>
             </li>
             <li className="flex items-start gap-2">
-              <CheckCircle2 className="w-3.5 h-3.5 text-[#1B6E3A] shrink-0 mt-0.5" aria-hidden="true" />
+              <CheckCircle2 className="w-3.5 h-3.5 text-[#0C831F] dark:text-[#4ADE80] shrink-0 mt-0.5" aria-hidden="true" />
               <span>
                 For edits or cancellations, contact support before morning dispatch
               </span>
@@ -198,14 +198,14 @@ export function OrderConfirmationView({
           <button
             type="button"
             onClick={onContinueShopping}
-            className="px-6 py-3 bg-[#1B6E3A] text-white text-sm font-semibold rounded-lg hover:bg-[#14532D] transition-colors cursor-pointer"
+            className="px-6 h-11 bg-[#0C831F] hover:bg-[#0A6E1A] text-white text-sm font-semibold rounded-xl transition-colors cursor-pointer"
           >
             Continue Shopping
           </button>
           <button
             type="button"
             onClick={onViewOrders}
-            className="px-6 py-3 bg-white border border-[#E2E8DF] text-[#142419] text-sm font-semibold rounded-lg hover:border-[#1B6E3A] transition-colors cursor-pointer"
+            className="px-6 h-11 bg-white dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#26352C] text-[#111827] dark:text-[#F3F4F6] text-sm font-semibold rounded-xl hover:border-[#0C831F] dark:hover:border-[#22C55E] transition-colors cursor-pointer"
           >
             View My Orders
           </button>

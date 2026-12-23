@@ -35,6 +35,7 @@ export interface Product {
   allowCustomQuantity: boolean;
   unitLabel: string;
   description?: string;
+  originPlace?: string;
   createdAt?: unknown;
   updatedAt?: unknown;
 }

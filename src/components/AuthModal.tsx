@@ -9,7 +9,7 @@ import {
   Sprout,
   X,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useStore } from '../context/StoreContext.tsx';
 import { FIREBASE_AUTH_SETTINGS_URL } from '../lib/firebase.ts';
 
@@ -70,9 +70,9 @@ export function AuthErrorAlert({ error }: { error: string | null }) {
   return (
     <div
       role="alert"
-      className="p-3.5 bg-[#FDF4F2] border border-[#993D2D]/30 rounded-xl text-xs text-[#7A2B1E] text-left flex items-start gap-2.5 leading-relaxed"
+      className="p-3.5 bg-[#FEF2F2] dark:bg-[#2C1616] border border-[#FECACA] dark:border-[#7F1D1D] rounded-xl text-xs text-[#7F1D1D] dark:text-[#FCA5A5] text-left flex items-start gap-2.5 leading-relaxed"
     >
-      <AlertCircle className="w-4 h-4 text-[#993D2D] shrink-0 mt-0.5" />
+      <AlertCircle className="w-4 h-4 text-[#DC2626] dark:text-[#F87171] shrink-0 mt-0.5" />
       <div className="space-y-2 min-w-0 flex-1">
         <p>{error}</p>
 
@@ -81,16 +81,16 @@ export function AuthErrorAlert({ error }: { error: string | null }) {
             <button
               type="button"
               onClick={handleCopyHost}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-white border border-[#993D2D]/30 rounded-md text-[11px] font-mono font-semibold text-[#142419] hover:border-[#1B6E3A] cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-white dark:bg-[#1A251F] border border-[#FECACA] dark:border-[#7F1D1D] rounded-md text-[11px] font-mono font-semibold text-[#111827] dark:text-white hover:border-[#0C831F] cursor-pointer"
             >
               {copiedHost ? (
                 <>
-                  <Check className="w-3 h-3 text-[#1B6E3A]" />
+                  <Check className="w-3 h-3 text-[#0C831F] dark:text-[#4ADE80]" />
                   <span>Copied {hostname}</span>
                 </>
               ) : (
                 <>
-                  <Copy className="w-3 h-3 text-[#4A5D50]" />
+                  <Copy className="w-3 h-3 text-[#6B7280] dark:text-[#9CA3AF]" />
                   <span>Copy {hostname}</span>
                 </>
               )}
@@ -99,7 +99,7 @@ export function AuthErrorAlert({ error }: { error: string | null }) {
               href={FIREBASE_AUTH_SETTINGS_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#1B6E3A] text-white rounded-md text-[11px] font-semibold hover:bg-[#14532D]"
+              className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#0C831F] text-white rounded-md text-[11px] font-semibold hover:bg-[#0A6E1A]"
             >
               <span>Add Domain in Firebase</span>
               <ExternalLink className="w-3 h-3" aria-hidden="true" />
@@ -132,6 +132,15 @@ export function AuthModal({
   const { user, isAdmin, authError, signingIn, signIn, signOutUser } = useStore();
   const [localSigningIn, setLocalSigningIn] = useState(false);
 
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
+
   if (!isOpen) return null;
 
   const isBusy = signingIn || localSigningIn;
@@ -158,15 +167,15 @@ export function AuthModal({
         aria-hidden="true"
       />
 
-      <div className="relative z-10 w-full max-w-md bg-white border border-[#E2E8DF] rounded-2xl overflow-hidden shadow-2xl">
+      <div className="relative z-10 w-full max-w-md bg-white dark:bg-[#131C17] border border-[#E5E7EB] dark:border-[#26352C] rounded-2xl overflow-hidden shadow-2xl">
         {/* Top Botanical Header */}
-        <div className="bg-[#142419] text-white px-6 py-6 flex items-start justify-between gap-4">
+        <div className="bg-[#111827] dark:bg-[#0C1410] text-white px-6 py-6 flex items-start justify-between gap-4 border-b border-transparent dark:border-[#26352C]">
           <div className="space-y-1.5">
-            <div className="inline-flex items-center gap-2 text-xs text-[#9CD6AE] font-medium">
+            <div className="inline-flex items-center gap-2 text-xs text-[#86EFAC] font-medium">
               <Sprout className="w-4 h-4" aria-hidden="true" />
               <span>AHAAR Fresh Harvest</span>
             </div>
-            <h2 className="font-display text-2xl font-semibold leading-tight">
+            <h2 className="text-2xl font-bold leading-tight">
               {user ? 'Your AHAAR Account' : 'Sign in to AHAAR'}
             </h2>
           </div>
@@ -186,24 +195,24 @@ export function AuthModal({
 
           {user ? (
             <div className="space-y-4">
-              <div className="p-4 bg-[#F2F5F0] border border-[#E2E8DF] rounded-xl flex items-center gap-3.5">
+              <div className="p-4 bg-[#F5F6F7] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#2C3E33] rounded-xl flex items-center gap-3.5">
                 {user.photoURL ? (
                   <img
                     src={user.photoURL}
                     alt={user.displayName || 'Account avatar'}
                     referrerPolicy="no-referrer"
-                    className="w-11 h-11 rounded-full border border-[#E2E8DF] object-cover shrink-0"
+                    className="w-11 h-11 rounded-full border border-[#E5E7EB] dark:border-[#2C3E33] object-cover shrink-0"
                   />
                 ) : (
-                  <div className="w-11 h-11 rounded-full bg-[#1B6E3A] text-white font-semibold flex items-center justify-center shrink-0">
+                  <div className="w-11 h-11 rounded-full bg-[#0C831F] text-white font-semibold flex items-center justify-center shrink-0">
                     {(user.displayName || user.email || 'A').charAt(0).toUpperCase()}
                   </div>
                 )}
                 <div className="min-w-0">
-                  <p className="text-sm font-semibold text-[#142419] truncate">
+                  <p className="text-sm font-semibold text-[#111827] dark:text-white truncate">
                     {user.displayName || 'AHAAR Shopper'}
                   </p>
-                  <p className="text-xs text-[#4A5D50] truncate">{user.email}</p>
+                  <p className="text-xs text-[#6B7280] dark:text-[#9CA3AF] truncate">{user.email}</p>
                 </div>
               </div>
 
@@ -214,7 +223,7 @@ export function AuthModal({
                     onClose();
                     onViewOrders();
                   }}
-                  className="w-full py-2.5 px-4 bg-[#FAFBF9] border border-[#E2E8DF] hover:border-[#1B6E3A] text-sm font-semibold text-[#142419] rounded-lg text-left transition-colors cursor-pointer"
+                  className="w-full py-2.5 px-4 bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#2C3E33] hover:border-[#0C831F] text-sm font-semibold text-[#111827] dark:text-white rounded-lg text-left transition-colors cursor-pointer"
                 >
                   View My Orders
                 </button>
@@ -226,7 +235,7 @@ export function AuthModal({
                       onClose();
                       onOpenAdmin();
                     }}
-                    className="w-full py-2.5 px-4 bg-[#F2F5F0] border border-[#1B6E3A]/30 hover:border-[#1B6E3A] text-sm font-semibold text-[#1B6E3A] rounded-lg text-left transition-colors cursor-pointer"
+                    className="w-full py-2.5 px-4 bg-[#F0FDF4] dark:bg-[#162C1E] border border-[#0C831F]/30 hover:border-[#0C831F] text-sm font-semibold text-[#0C831F] dark:text-[#4ADE80] rounded-lg text-left transition-colors cursor-pointer"
                   >
                     Open Admin Panel
                   </button>
@@ -238,7 +247,7 @@ export function AuthModal({
                     await signOutUser();
                     onClose();
                   }}
-                  className="w-full py-2.5 px-4 bg-white border border-[#E2E8DF] hover:border-[#993D2D] text-sm font-semibold text-[#993D2D] rounded-lg inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                  className="w-full py-2.5 px-4 bg-white dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#2C3E33] hover:border-[#DC2626] text-sm font-semibold text-[#DC2626] dark:text-[#F87171] rounded-lg inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
                 >
                   <LogOut className="w-4 h-4" aria-hidden="true" />
                   <span>Sign Out</span>
@@ -247,17 +256,17 @@ export function AuthModal({
             </div>
           ) : (
             <div className="space-y-5">
-              <ul className="space-y-2.5 text-xs text-[#4A5D50]">
+              <ul className="space-y-2.5 text-xs text-[#4B5563] dark:text-[#D1D5DB]">
                 <li className="flex items-start gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-[#1B6E3A] shrink-0 mt-0.5" />
+                  <CheckCircle2 className="w-4 h-4 text-[#0C831F] dark:text-[#4ADE80] shrink-0 mt-0.5" />
                   <span>Save your Visakhapatnam delivery address and flat number for one-tap checkout.</span>
                 </li>
                 <li className="flex items-start gap-2">
-                  <CheckCircle2 className="w-4 h-4 text-[#1B6E3A] shrink-0 mt-0.5" />
-                  <span>Track Tomorrow Evening deliveries and download order receipts anytime.</span>
+                  <CheckCircle2 className="w-4 h-4 text-[#0C831F] dark:text-[#4ADE80] shrink-0 mt-0.5" />
+                  <span>Track Tomorrow Evening deliveries and view live order updates anytime.</span>
                 </li>
                 <li className="flex items-start gap-2">
-                  <ShieldCheck className="w-4 h-4 text-[#1B6E3A] shrink-0 mt-0.5" />
+                  <ShieldCheck className="w-4 h-4 text-[#0C831F] dark:text-[#4ADE80] shrink-0 mt-0.5" />
                   <span>Instant verified Google login—no extra passwords to remember.</span>
                 </li>
               </ul>
@@ -266,7 +275,7 @@ export function AuthModal({
                 type="button"
                 disabled={isBusy}
                 onClick={handleGoogleSignIn}
-                className="w-full py-3.5 px-5 bg-white border-2 border-[#142419] hover:bg-[#FAFBF9] text-[#142419] text-sm font-semibold rounded-xl shadow-sm inline-flex items-center justify-center gap-3 transition-all cursor-pointer disabled:opacity-60 min-h-[48px]"
+                className="w-full py-3.5 px-5 bg-white dark:bg-[#1A251F] border-2 border-[#111827] dark:border-[#22C55E] hover:bg-[#F9FAFB] dark:hover:bg-[#213128] text-[#111827] dark:text-white text-sm font-semibold rounded-xl shadow-sm inline-flex items-center justify-center gap-3 transition-all cursor-pointer disabled:opacity-60 min-h-[48px]"
               >
                 <GoogleMark />
                 <span>
@@ -274,7 +283,7 @@ export function AuthModal({
                 </span>
               </button>
 
-              <p className="text-[11px] text-center text-[#4A5D50]">
+              <p className="text-[11px] text-center text-[#6B7280] dark:text-[#9CA3AF]">
                 Popups must be enabled for Google authentication.
               </p>
             </div>

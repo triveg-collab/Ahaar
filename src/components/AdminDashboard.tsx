@@ -197,17 +197,17 @@ export function AdminDashboard() {
   if (!user || !isAdmin) {
     return (
       <div className="max-w-lg mx-auto px-4 sm:px-6 py-16">
-        <div className="bg-white border border-[#E2E8DF] rounded-2xl p-8 text-center space-y-5">
-          <Lock className="w-9 h-9 text-[#1B6E3A] mx-auto" />
+        <div className="bg-white dark:bg-[#131C17] border border-[#E5E7EB] dark:border-[#26352C] rounded-2xl p-8 text-center space-y-5 retail-card-shadow">
+          <Lock className="w-9 h-9 text-[#0C831F] dark:text-[#4ADE80] mx-auto" />
           <div>
-            <p className="text-xs font-medium text-[#1B6E3A] mb-1">
+            <p className="text-xs font-semibold uppercase tracking-[0.06em] text-[#0C831F] dark:text-[#4ADE80] mb-1">
               Private Access
             </p>
-            <h1 className="font-display text-2xl font-semibold text-[#142419]">
+            <h1 className="text-2xl font-bold text-[#111827] dark:text-white tracking-tight">
               Authorized Personnel Only
             </h1>
           </div>
-          <p className="text-sm text-[#4A5D50] leading-relaxed">
+          <p className="text-sm text-[#4B5563] dark:text-[#9CA3AF] leading-relaxed">
             {!user
               ? 'Sign in with your authorized Google account to continue to verification.'
               : 'This account does not have permission to access store administration.'}
@@ -218,7 +218,7 @@ export function AdminDashboard() {
               <button
                 type="button"
                 onClick={signIn}
-                className="inline-flex items-center justify-center gap-2.5 px-6 py-3 bg-[#142419] text-white text-sm font-semibold rounded-xl hover:bg-[#1B6E3A] cursor-pointer"
+                className="inline-flex items-center justify-center gap-2.5 px-6 h-11 bg-[#111827] dark:bg-[#0C831F] text-white text-sm font-semibold rounded-xl hover:bg-[#0C831F] dark:hover:bg-[#0A6E1A] cursor-pointer transition-colors"
               >
                 <span className="w-5 h-5 rounded-full bg-white flex items-center justify-center shrink-0">
                   <GoogleMark />
@@ -230,14 +230,14 @@ export function AdminDashboard() {
                 <button
                   type="button"
                   onClick={retryAccess}
-                  className="px-5 py-3 bg-[#1B6E3A] text-white text-sm font-semibold rounded-lg hover:bg-[#14532D] cursor-pointer"
+                  className="px-5 h-11 bg-[#0C831F] text-white text-sm font-semibold rounded-lg hover:bg-[#0A6E1A] cursor-pointer transition-colors"
                 >
                   Retry Access
                 </button>
                 <button
                   type="button"
                   onClick={signOutUser}
-                  className="px-5 py-3 border border-[#E2E8DF] text-[#142419] text-sm font-semibold rounded-lg hover:bg-[#F2F5F0] cursor-pointer"
+                  className="px-5 h-11 border border-[#E5E7EB] dark:border-[#26352C] text-[#111827] dark:text-[#F3F4F6] text-sm font-semibold rounded-lg hover:bg-[#F3F4F6] dark:hover:bg-[#1A251F] cursor-pointer transition-colors"
                 >
                   Switch Account
                 </button>
@@ -1578,6 +1578,8 @@ export function AdminDashboard() {
                   type="number"
                   required
                   min={0}
+                  max={5000}
+                  step="0.01"
                   value={settingsForm.baseCharge}
                   onChange={(e) =>
                     setSettingsForm({
@@ -1596,6 +1598,7 @@ export function AdminDashboard() {
                   type="number"
                   required
                   min={0.5}
+                  max={100}
                   step="0.5"
                   value={settingsForm.baseWeightLimitKg}
                   onChange={(e) =>
@@ -1615,6 +1618,8 @@ export function AdminDashboard() {
                   type="number"
                   required
                   min={0}
+                  max={1000}
+                  step="0.01"
                   value={settingsForm.extraChargePerKg}
                   onChange={(e) =>
                     setSettingsForm({

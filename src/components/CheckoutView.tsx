@@ -187,16 +187,16 @@ export function CheckoutView({ onBackToShop, onOrderConfirmed }: CheckoutViewPro
   if (cart.length === 0) {
     return (
       <div className="max-w-3xl mx-auto px-4 sm:px-6 py-16 text-center">
-        <h1 className="font-display text-3xl font-semibold text-[#142419] mb-3">
+        <h1 className="text-3xl font-bold text-[#111827] dark:text-white mb-3 tracking-tight">
           Your cart is empty
         </h1>
-        <p className="text-sm text-[#4A5D50] mb-6">
+        <p className="text-sm text-[#4B5563] dark:text-[#9CA3AF] mb-6">
           Add fresh vegetables to proceed with your order.
         </p>
         <button
           type="button"
           onClick={onBackToShop}
-          className="px-6 py-3 bg-[#1B6E3A] text-white text-sm font-semibold rounded-lg hover:bg-[#14532D] cursor-pointer"
+          className="px-6 h-11 bg-[#0C831F] text-white text-sm font-semibold rounded-xl hover:bg-[#0A6E1A] cursor-pointer transition-colors"
         >
           Back to Catalog
         </button>
@@ -205,11 +205,11 @@ export function CheckoutView({ onBackToShop, onOrderConfirmed }: CheckoutViewPro
   }
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 pb-24">
       <button
         type="button"
         onClick={onBackToShop}
-        className="inline-flex items-center gap-2 text-sm font-medium text-[#4A5D50] hover:text-[#142419] mb-6 cursor-pointer"
+        className="inline-flex items-center gap-2 text-sm font-medium text-[#4B5563] dark:text-[#9CA3AF] hover:text-[#111827] dark:hover:text-white mb-6 cursor-pointer transition-colors"
       >
         <ArrowLeft className="w-4 h-4" />
         <span>Back to Shopping</span>
@@ -219,24 +219,24 @@ export function CheckoutView({ onBackToShop, onOrderConfirmed }: CheckoutViewPro
         {/* Left: Delivery Details Form */}
         <form
           onSubmit={handleCheckoutSubmit}
-          className="lg:col-span-7 bg-white border border-[#E2E8DF] rounded-2xl p-6 sm:p-8 space-y-6"
+          className="lg:col-span-7 bg-white dark:bg-[#131C17] border border-[#E5E7EB] dark:border-[#26352C] rounded-2xl p-6 sm:p-8 space-y-6 retail-card-shadow"
         >
           <div>
-            <p className="text-xs font-medium text-[#1B6E3A] mb-1">
+            <p className="text-xs font-semibold uppercase tracking-[0.06em] text-[#0C831F] dark:text-[#4ADE80] mb-1">
               Delivery Details
             </p>
-            <h1 className="font-display text-2xl sm:text-3xl font-semibold text-[#142419]">
+            <h1 className="text-2xl sm:text-3xl font-bold text-[#111827] dark:text-white tracking-tight">
               Confirm your delivery address
             </h1>
           </div>
 
           {/* Delivery Timing Banner */}
-          <div className="p-4 bg-[#142419] text-white rounded-xl flex items-center gap-3.5">
-            <Clock className="w-5 h-5 text-[#A7E0B8] shrink-0" aria-hidden="true" />
+          <div className="p-4 bg-[#111827] dark:bg-[#0C1410] border border-transparent dark:border-[#26352C] text-white rounded-xl flex items-center gap-3.5">
+            <Clock className="w-5 h-5 text-[#4ADE80] shrink-0" aria-hidden="true" />
             <div className="text-sm">
               <span className="font-semibold block">
                 {settings.deliveryTimingLabel} ·{' '}
-                <span className="font-mono tabular-nums text-[#A7E0B8]">
+                <span className="font-mono tabular-nums text-[#86EFAC]">
                   {settings.deliveryWindow}
                 </span>
               </span>
@@ -247,10 +247,10 @@ export function CheckoutView({ onBackToShop, onOrderConfirmed }: CheckoutViewPro
           </div>
 
           {!user && (
-            <div className="p-4 bg-[#FAFBF9] border border-[#E2E8DF] rounded-xl space-y-3">
+            <div className="p-4 bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#26352C] rounded-xl space-y-3">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div className="text-xs text-[#4A5D50]">
-                  <strong className="text-[#142419] block text-sm mb-0.5">
+                <div className="text-xs text-[#4B5563] dark:text-[#9CA3AF]">
+                  <strong className="text-[#111827] dark:text-white block text-sm mb-0.5">
                     Sign in with Google to place your order
                   </strong>
                   Save your address and track your delivery slot inside My Orders.
@@ -259,7 +259,7 @@ export function CheckoutView({ onBackToShop, onOrderConfirmed }: CheckoutViewPro
                   type="button"
                   disabled={signingIn}
                   onClick={signIn}
-                  className="inline-flex items-center justify-center gap-2.5 px-4 py-2.5 bg-[#142419] text-white text-xs font-semibold rounded-lg hover:bg-[#1B6E3A] transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
+                  className="inline-flex items-center justify-center gap-2.5 px-4 h-10 bg-[#111827] dark:bg-[#0C831F] text-white text-xs font-semibold rounded-lg hover:bg-[#0C831F] dark:hover:bg-[#0A6E1A] transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
                 >
                   <span className="w-4 h-4 rounded-full bg-white flex items-center justify-center shrink-0">
                     <GoogleMark />
@@ -274,9 +274,9 @@ export function CheckoutView({ onBackToShop, onOrderConfirmed }: CheckoutViewPro
           {errorMsg && (
             <div
               role="alert"
-              className="p-4 bg-[#FDF4F2] border border-[#993D2D]/30 rounded-xl text-sm text-[#7A2B1E] flex items-start gap-2.5"
+              className="p-4 bg-[#FEF2F2] dark:bg-[#2C1616] border border-[#FECACA] dark:border-[#7F1D1D] rounded-xl text-sm text-[#991B1B] dark:text-[#FCA5A5] flex items-start gap-2.5"
             >
-              <AlertCircle className="w-5 h-5 text-[#993D2D] shrink-0 mt-0.5" />
+              <AlertCircle className="w-5 h-5 text-[#DC2626] dark:text-[#F87171] shrink-0 mt-0.5" />
               <span>{errorMsg}</span>
             </div>
           )}
@@ -285,7 +285,7 @@ export function CheckoutView({ onBackToShop, onOrderConfirmed }: CheckoutViewPro
             <div>
               <label
                 htmlFor="checkout-name"
-                className="block text-xs font-semibold text-[#142419] mb-1.5"
+                className="block text-xs font-semibold text-[#111827] dark:text-[#F3F4F6] mb-1.5"
               >
                 Customer Name *
               </label>
@@ -296,14 +296,14 @@ export function CheckoutView({ onBackToShop, onOrderConfirmed }: CheckoutViewPro
                 value={form.customerName}
                 onChange={(e) => setForm({ ...form, customerName: e.target.value })}
                 placeholder="e.g., Srinivas Rao"
-                className="w-full px-3.5 py-2.5 text-sm bg-[#FAFBF9] border border-[#E2E8DF] rounded-lg text-[#142419] focus:outline-none focus:border-[#1B6E3A]"
+                className="w-full px-3.5 py-2.5 text-sm bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#26352C] rounded-lg text-[#111827] dark:text-white placeholder:text-[#9CA3AF] dark:placeholder:text-[#6B7280] focus:outline-none focus:border-[#0C831F] dark:focus:border-[#22C55E]"
               />
             </div>
 
             <div>
               <label
                 htmlFor="checkout-mobile"
-                className="block text-xs font-semibold text-[#142419] mb-1.5"
+                className="block text-xs font-semibold text-[#111827] dark:text-[#F3F4F6] mb-1.5"
               >
                 Mobile Number (for WhatsApp updates) *
               </label>
@@ -314,7 +314,7 @@ export function CheckoutView({ onBackToShop, onOrderConfirmed }: CheckoutViewPro
                 value={form.mobileNumber}
                 onChange={(e) => setForm({ ...form, mobileNumber: e.target.value })}
                 placeholder="e.g., 9848012345"
-                className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums bg-[#FAFBF9] border border-[#E2E8DF] rounded-lg text-[#142419] focus:outline-none focus:border-[#1B6E3A]"
+                className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#26352C] rounded-lg text-[#111827] dark:text-white placeholder:text-[#9CA3AF] dark:placeholder:text-[#6B7280] focus:outline-none focus:border-[#0C831F] dark:focus:border-[#22C55E]"
               />
             </div>
           </div>
@@ -323,7 +323,7 @@ export function CheckoutView({ onBackToShop, onOrderConfirmed }: CheckoutViewPro
           <div className="space-y-2.5">
             <label
               htmlFor="checkout-area"
-              className="block text-xs font-semibold text-[#142419]"
+              className="block text-xs font-semibold text-[#111827] dark:text-[#F3F4F6]"
             >
               Delivery Area (Approved Visakhapatnam Neighborhoods Only) *
             </label>
@@ -338,20 +338,20 @@ export function CheckoutView({ onBackToShop, onOrderConfirmed }: CheckoutViewPro
               }}
               onBlur={() => setAreaTouched(true)}
               placeholder="Type or click one of the approved areas below"
-              className="w-full px-3.5 py-2.5 text-sm bg-[#FAFBF9] border border-[#E2E8DF] rounded-lg text-[#142419] focus:outline-none focus:border-[#1B6E3A]"
+              className="w-full px-3.5 py-2.5 text-sm bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#26352C] rounded-lg text-[#111827] dark:text-white placeholder:text-[#9CA3AF] dark:placeholder:text-[#6B7280] focus:outline-none focus:border-[#0C831F] dark:focus:border-[#22C55E]"
             />
 
             {areaTouched &&
               form.deliveryArea.trim() !== '' &&
               (approvedAreaMatch ? (
-                <p className="text-xs text-[#1B6E3A] flex items-center gap-1.5 font-medium">
+                <p className="text-xs text-[#0C831F] dark:text-[#4ADE80] flex items-center gap-1.5 font-medium">
                   <CheckCircle2 className="w-4 h-4 shrink-0" />
                   <span>
                     Serviceable: {approvedAreaMatch.name} ({approvedAreaMatch.pincode || 'Visakhapatnam'})
                   </span>
                 </p>
               ) : (
-                <p className="text-xs text-[#993D2D] flex items-start gap-1.5 font-medium">
+                <p className="text-xs text-[#B91C1C] dark:text-[#FCA5A5] flex items-start gap-1.5 font-medium">
                   <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                   <span>
                     &ldquo;{form.deliveryArea}&rdquo; is not an approved AHAAR delivery area. Please select an exact matching area below to proceed.
@@ -372,8 +372,8 @@ export function CheckoutView({ onBackToShop, onOrderConfirmed }: CheckoutViewPro
                     }}
                     className={`px-3 py-1.5 text-xs font-medium rounded-md border transition-colors cursor-pointer ${
                       selected
-                        ? 'bg-[#142419] text-white border-[#142419]'
-                        : 'bg-[#FAFBF9] text-[#4A5D50] border-[#E2E8DF] hover:border-[#1B6E3A] hover:text-[#142419]'
+                        ? 'bg-[#0C831F] text-white border-[#0C831F]'
+                        : 'bg-[#F9FAFB] dark:bg-[#1A251F] text-[#4B5563] dark:text-[#D1D5DB] border-[#E5E7EB] dark:border-[#26352C] hover:border-[#0C831F] dark:hover:border-[#22C55E] hover:text-[#111827] dark:hover:text-white'
                     }`}
                   >
                     {area.name}
@@ -387,7 +387,7 @@ export function CheckoutView({ onBackToShop, onOrderConfirmed }: CheckoutViewPro
             <div>
               <label
                 htmlFor="checkout-flat"
-                className="block text-xs font-semibold text-[#142419] mb-1.5"
+                className="block text-xs font-semibold text-[#111827] dark:text-[#F3F4F6] mb-1.5"
               >
                 Flat / House Number *
               </label>
@@ -398,14 +398,14 @@ export function CheckoutView({ onBackToShop, onOrderConfirmed }: CheckoutViewPro
                 value={form.flatNumber}
                 onChange={(e) => setForm({ ...form, flatNumber: e.target.value })}
                 placeholder="e.g., Flat 302, Green Park Apts"
-                className="w-full px-3.5 py-2.5 text-sm bg-[#FAFBF9] border border-[#E2E8DF] rounded-lg text-[#142419] focus:outline-none focus:border-[#1B6E3A]"
+                className="w-full px-3.5 py-2.5 text-sm bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#26352C] rounded-lg text-[#111827] dark:text-white placeholder:text-[#9CA3AF] dark:placeholder:text-[#6B7280] focus:outline-none focus:border-[#0C831F] dark:focus:border-[#22C55E]"
               />
             </div>
 
             <div>
               <label
                 htmlFor="checkout-landmark"
-                className="block text-xs font-semibold text-[#142419] mb-1.5"
+                className="block text-xs font-semibold text-[#111827] dark:text-[#F3F4F6] mb-1.5"
               >
                 Landmark *
               </label>
@@ -416,7 +416,7 @@ export function CheckoutView({ onBackToShop, onOrderConfirmed }: CheckoutViewPro
                 value={form.landmark}
                 onChange={(e) => setForm({ ...form, landmark: e.target.value })}
                 placeholder="e.g., Near Rythu Bazaar"
-                className="w-full px-3.5 py-2.5 text-sm bg-[#FAFBF9] border border-[#E2E8DF] rounded-lg text-[#142419] focus:outline-none focus:border-[#1B6E3A]"
+                className="w-full px-3.5 py-2.5 text-sm bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#26352C] rounded-lg text-[#111827] dark:text-white placeholder:text-[#9CA3AF] dark:placeholder:text-[#6B7280] focus:outline-none focus:border-[#0C831F] dark:focus:border-[#22C55E]"
               />
             </div>
           </div>
@@ -424,7 +424,7 @@ export function CheckoutView({ onBackToShop, onOrderConfirmed }: CheckoutViewPro
           <div>
             <label
               htmlFor="checkout-address"
-              className="block text-xs font-semibold text-[#142419] mb-1.5"
+              className="block text-xs font-semibold text-[#111827] dark:text-[#F3F4F6] mb-1.5"
             >
               Full Street Address *
             </label>
@@ -435,14 +435,14 @@ export function CheckoutView({ onBackToShop, onOrderConfirmed }: CheckoutViewPro
               value={form.fullAddress}
               onChange={(e) => setForm({ ...form, fullAddress: e.target.value })}
               placeholder="Street name, sector, colony details"
-              className="w-full px-3.5 py-2.5 text-sm bg-[#FAFBF9] border border-[#E2E8DF] rounded-lg text-[#142419] focus:outline-none focus:border-[#1B6E3A]"
+              className="w-full px-3.5 py-2.5 text-sm bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#26352C] rounded-lg text-[#111827] dark:text-white placeholder:text-[#9CA3AF] dark:placeholder:text-[#6B7280] focus:outline-none focus:border-[#0C831F] dark:focus:border-[#22C55E]"
             />
           </div>
 
           <div>
             <label
               htmlFor="checkout-instructions"
-              className="block text-xs font-semibold text-[#142419] mb-1.5"
+              className="block text-xs font-semibold text-[#111827] dark:text-[#F3F4F6] mb-1.5"
             >
               Delivery Instructions (Optional)
             </label>
@@ -454,14 +454,14 @@ export function CheckoutView({ onBackToShop, onOrderConfirmed }: CheckoutViewPro
                 setForm({ ...form, deliveryInstructions: e.target.value })
               }
               placeholder="e.g., Ring doorbell once or leave at security gate"
-              className="w-full px-3.5 py-2.5 text-sm bg-[#FAFBF9] border border-[#E2E8DF] rounded-lg text-[#142419] focus:outline-none focus:border-[#1B6E3A]"
+              className="w-full px-3.5 py-2.5 text-sm bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#26352C] rounded-lg text-[#111827] dark:text-white placeholder:text-[#9CA3AF] dark:placeholder:text-[#6B7280] focus:outline-none focus:border-[#0C831F] dark:focus:border-[#22C55E]"
             />
           </div>
 
           <button
             type="submit"
             disabled={submitting}
-            className="w-full py-3.5 px-6 bg-[#1B6E3A] text-white text-sm font-semibold rounded-lg hover:bg-[#14532D] transition-colors inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 min-h-[46px]"
+            className="w-full py-3.5 px-6 bg-[#0C831F] text-white text-sm font-semibold rounded-xl hover:bg-[#0A6E1A] transition-colors inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 min-h-[46px]"
           >
             <ShoppingBag className="w-4 h-4" aria-hidden="true" />
             <span>
@@ -473,68 +473,68 @@ export function CheckoutView({ onBackToShop, onOrderConfirmed }: CheckoutViewPro
         </form>
 
         {/* Right: Sticky Order Summary */}
-        <aside className="lg:col-span-5 lg:sticky lg:top-24 bg-white border border-[#E2E8DF] rounded-2xl p-6 sm:p-8 space-y-5 shadow-[0_14px_34px_-24px_rgba(20,36,25,0.22)]">
-          <div className="flex items-center justify-between border-b border-[#E2E8DF] pb-4">
-            <h2 className="font-display text-xl font-semibold text-[#142419]">
+        <aside className="lg:col-span-5 lg:sticky lg:top-24 bg-white dark:bg-[#131C17] border border-[#E5E7EB] dark:border-[#26352C] rounded-2xl p-6 sm:p-8 space-y-5 retail-card-shadow">
+          <div className="flex items-center justify-between border-b border-[#E5E7EB] dark:border-[#26352C] pb-4">
+            <h2 className="text-lg font-bold text-[#111827] dark:text-white">
               Order Summary
             </h2>
-            <span className="font-mono text-xs text-[#4A5D50] tabular-nums">
+            <span className="text-xs font-medium text-[#6B7280] dark:text-[#9CA3AF] tabular-nums">
               {cart.length} items · {cartTotalWeightKg} kg
             </span>
           </div>
 
-          <ul className="divide-y divide-[#E2E8DF] max-h-80 overflow-y-auto pr-1">
+          <ul className="divide-y divide-[#E5E7EB] dark:divide-[#26352C] max-h-80 overflow-y-auto pr-1">
             {cart.map((item) => (
               <li
                 key={item.key}
                 className="py-3 flex items-center justify-between gap-4 text-sm"
               >
                 <div className="min-w-0">
-                  <p className="font-medium text-[#142419] truncate">
+                  <p className="font-medium text-[#111827] dark:text-[#F3F4F6] truncate">
                     {item.productName}
                   </p>
-                  <p className="text-xs text-[#4A5D50]">
+                  <p className="text-xs text-[#6B7280] dark:text-[#9CA3AF]">
                     {item.quantityLabel} × {item.units}
                   </p>
                 </div>
-                <span className="font-mono font-semibold text-[#142419] tabular-nums shrink-0">
+                <span className="font-semibold text-[#111827] dark:text-white tabular-nums shrink-0">
                   {formatINR(item.unitPrice * item.units)}
                 </span>
               </li>
             ))}
           </ul>
 
-          <div className="pt-4 border-t border-[#E2E8DF] space-y-2.5 text-sm">
-            <div className="flex justify-between text-[#4A5D50]">
+          <div className="pt-4 border-t border-[#E5E7EB] dark:border-[#26352C] space-y-2.5 text-sm">
+            <div className="flex justify-between text-[#4B5563] dark:text-[#9CA3AF]">
               <span>Items Subtotal</span>
-              <span className="font-mono tabular-nums text-[#142419]">
+              <span className="font-medium tabular-nums text-[#111827] dark:text-[#F3F4F6]">
                 {formatINR(cartSubtotal)}
               </span>
             </div>
-            <div className="flex justify-between text-[#4A5D50]">
+            <div className="flex justify-between text-[#4B5563] dark:text-[#9CA3AF]">
               <span>
                 Delivery &amp; Handling ({cartTotalWeightKg} kg)
               </span>
-              <span className="font-mono tabular-nums text-[#142419]">
+              <span className="font-medium tabular-nums text-[#111827] dark:text-[#F3F4F6]">
                 {formatINR(cartDeliveryCharge)}
               </span>
             </div>
-            <div className="flex justify-between text-[#4A5D50]">
+            <div className="flex justify-between gap-3 text-[#4B5563] dark:text-[#9CA3AF]">
               <span>Delivery Slot</span>
-              <span className="font-medium text-[#1B6E3A] text-right">
+              <span className="font-medium text-[#0C831F] dark:text-[#4ADE80] text-right">
                 {settings.deliveryTimingLabel} ({settings.deliveryWindow})
               </span>
             </div>
-            <div className="pt-3 border-t border-[#E2E8DF] flex justify-between items-baseline font-semibold text-[#142419]">
+            <div className="pt-3 border-t border-[#E5E7EB] dark:border-[#26352C] flex justify-between items-baseline font-bold text-[#111827] dark:text-white">
               <span>Total Amount</span>
-              <span className="font-mono text-xl tabular-nums">
+              <span className="text-xl tabular-nums">
                 {formatINR(cartFinalTotal)}
               </span>
             </div>
           </div>
 
-          <div className="p-3.5 bg-[#F2F5F0] rounded-xl text-xs text-[#4A5D50] flex items-start gap-2.5">
-            <ShieldCheck className="w-4 h-4 text-[#1B6E3A] shrink-0 mt-0.5" />
+          <div className="p-3.5 bg-[#F0FDF4] dark:bg-[#14301E] border border-[#DCFCE7] dark:border-[#1E5631] rounded-xl text-xs text-[#4B5563] dark:text-[#D1D5DB] flex items-start gap-2.5">
+            <ShieldCheck className="w-4 h-4 text-[#0C831F] dark:text-[#4ADE80] shrink-0 mt-0.5" />
             <span>
               Your order total and serviceable Visakhapatnam area are verified on the server. Payment is collected on delivery or upon dispatch confirmation.
             </span>

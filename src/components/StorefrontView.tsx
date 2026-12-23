@@ -1,9 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlertCircle,
   ArrowRight,
-  CalendarClock,
-  CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Clock,
   Mail,
   MapPin,
@@ -11,975 +10,958 @@ import {
   Search,
   ShieldCheck,
   Sprout,
-  Truck,
+  UtensilsCrossed,
   X,
 } from 'lucide-react';
-import { HERO_IMAGE_PATH } from '../data/seedCatalog.ts';
 import { useStore } from '../context/StoreContext.tsx';
-import { ScrollReveal, useScrollMetrics } from '../hooks/useScrollReveal.tsx';
 import {
-  findApprovedDeliveryArea,
-  formatINR,
-} from '../lib/pricing.ts';
+  ALL_ANDHRA_RECIPES,
+  ANDHRA_RECIPES_BY_PRODUCT_ID,
+  FEATURED_RECIPE_PRODUCT_IDS,
+  type AndhraRecipe,
+} from '../data/andhraRecipes.ts';
+import { HERO_IMAGE_PATH, PRODUCT_FRESH_IMAGE_BY_ID } from '../data/seedCatalog.ts';
+import { formatINR } from '../lib/pricing.ts';
+import type { Product } from '../types/ahar.ts';
+import { HarvestTimeline } from './HarvestTimeline.tsx';
 import { ProductCard } from './ProductCard.tsx';
+import { ProductImage } from './ProductImage.tsx';
+import { RecipeModal } from './RecipeModal.tsx';
 
-type SortOption = 'popular' | 'price_asc' | 'price_desc' | 'name_asc';
-type AvailabilityFilter = 'all' | 'available' | 'unavailable';
-type PolicyTab = 'freshness' | 'delivery' | 'privacy' | null;
-
-const SECONDARY_BACKDROP_PATH =
-  '/src/assets/images/hero_fresh_vegetables_1797583355079.jpg';
-
-const CATEGORY_IMAGE_MAP: Record<string, string> = {
-  'daily-staples': '/src/assets/images/veg_tomato_basket_1797583354373.jpg',
-  'leafy-greens': '/src/assets/images/veg_leafy_greens_1797583356719.jpg',
-  'roots-tubers': '/src/assets/images/veg_roots_tubers_1797583355076.jpg',
-  'gourds-beans': '/src/assets/images/veg_gourds_okra_1797583356804.jpg',
-  'herbs-aromatics': '/src/assets/images/veg_aromatics_spices_1797583357148.jpg',
-};
+type SortOption = 'popular' | 'price-asc' | 'price-desc' | 'name-asc';
 
 interface StorefrontViewProps {
   onOpenAdmin?: () => void;
-  onOpenOrders?: () => void;
+  onOpenOrders: () => void;
 }
 
-export function StorefrontView(_props: StorefrontViewProps = {}) {
+const AREA_STORAGE_KEY = 'ahaar_selected_area_v1';
+
+const CATEGORY_THUMBNAIL_BY_ID: Record<string, string> = {
+  'daily-staples': PRODUCT_FRESH_IMAGE_BY_ID['local-tomato'],
+  'leafy-greens': PRODUCT_FRESH_IMAGE_BY_ID['palak-spinach'],
+  'roots-tubers': PRODUCT_FRESH_IMAGE_BY_ID['ooty-carrot'],
+  'gourds-beans': PRODUCT_FRESH_IMAGE_BY_ID['tender-okra'],
+  'herbs-aromatics': PRODUCT_FRESH_IMAGE_BY_ID['curry-leaves'],
+};
+
+export function StorefrontView({ onOpenAdmin, onOpenOrders }: StorefrontViewProps) {
   const {
     categories,
     products,
     deliveryAreas,
     settings,
+    isAdmin,
     loadingCatalog,
     catalogError,
-    cartCount,
+    addToCart,
+    refreshCatalog,
   } = useStore();
 
-  const { scrollY } = useScrollMetrics();
-
-  const [searchQuery, setSearchQuery] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState<string>('all');
-  const [availabilityFilter, setAvailabilityFilter] = useState<AvailabilityFilter>('all');
+  const [selectedCategoryId, setSelectedCategoryId] = useState<string>('all');
+  const [selectedAreaId, setSelectedAreaId] = useState<string>(() => {
+    try {
+      return window.localStorage.getItem(AREA_STORAGE_KEY) || '';
+    } catch {
+      return '';
+    }
+  });
+  const [searchQuery, setSearchQuery] = useState<string>('');
+  const [searchOpen, setSearchOpen] = useState<boolean>(false);
+  const [highlightedProductId, setHighlightedProductId] = useState<string | null>(null);
+  const [inStockOnly, setInStockOnly] = useState<boolean>(false);
   const [sortBy, setSortBy] = useState<SortOption>('popular');
+  const [activeSlide, setActiveSlide] = useState<number>(0);
+  const [carouselPaused, setCarouselPaused] = useState<boolean>(false);
+  const [activePolicy, setActivePolicy] = useState<'freshness' | 'delivery' | 'privacy' | null>(null);
+  const [activeRecipe, setActiveRecipe] = useState<AndhraRecipe | null>(null);
+  const [showAllRecipes, setShowAllRecipes] = useState<boolean>(false);
 
-  const [areaCheckInput, setAreaCheckInput] = useState('');
-  const [areaCheckSubmitted, setAreaCheckSubmitted] = useState<string | null>(null);
-  const [activePolicy, setActivePolicy] = useState<PolicyTab>(null);
+  const searchBoxRef = useRef<HTMLDivElement | null>(null);
 
   const activeCategories = useMemo(
-    () => categories.filter((c) => c.isActive).sort((a, b) => a.sortOrder - b.sortOrder),
+    () =>
+      categories
+        .filter((cat) => cat.isActive)
+        .sort((a, b) => (a.sortOrder ?? 99) - (b.sortOrder ?? 99)),
     [categories],
   );
 
   const activeAreas = useMemo(
-    () => deliveryAreas.filter((a) => a.isActive),
+    () => deliveryAreas.filter((area) => area.isActive),
     [deliveryAreas],
   );
 
-  const popularProducts = useMemo(
-    () => products.filter((p) => p.isPopular && p.isAvailable && p.stockKg > 0).slice(0, 6),
-    [products],
+  const selectedArea = useMemo(
+    () => activeAreas.find((a) => a.id === selectedAreaId) || activeAreas[0] || null,
+    [activeAreas, selectedAreaId],
   );
 
-  const vegetableSlots = useMemo(() => {
-    const slots = activeCategories.map((cat) => {
-      const catProducts = products.filter((p) => p.categoryId === cat.id);
-      const inStockCount = catProducts.filter((p) => p.isAvailable && p.stockKg > 0).length;
-      const sampleNames = catProducts
-        .slice(0, 3)
-        .map((p) => p.name.split(' (')[0])
-        .join(', ');
-      return {
-        id: cat.id,
-        title: cat.name,
-        subtitle: sampleNames || cat.description || 'Farm-fresh daily picks',
-        count: catProducts.length,
-        inStockCount,
-        imageUrl:
-          CATEGORY_IMAGE_MAP[cat.id] ||
-          catProducts[0]?.imageUrl ||
-          HERO_IMAGE_PATH,
-      };
-    });
+  useEffect(() => {
+    try {
+      if (selectedAreaId) {
+        window.localStorage.setItem(AREA_STORAGE_KEY, selectedAreaId);
+      }
+    } catch {
+      // ignore storage errors
+    }
+  }, [selectedAreaId]);
 
-    const totalInStock = products.filter((p) => p.isAvailable && p.stockKg > 0).length;
-    slots.push({
-      id: 'all',
-      title: 'Complete Market Basket',
-      subtitle: 'All daily essentials, greens, gourds, roots & spices',
-      count: products.length,
-      inStockCount: totalInStock,
-      imageUrl: HERO_IMAGE_PATH,
-    });
+  useEffect(() => {
+    const onOutsideClick = (e: MouseEvent) => {
+      if (searchBoxRef.current && !searchBoxRef.current.contains(e.target as Node)) {
+        setSearchOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onOutsideClick);
+    return () => document.removeEventListener('mousedown', onOutsideClick);
+  }, []);
 
-    return slots;
-  }, [activeCategories, products]);
+  useEffect(() => {
+    if (!activePolicy) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setActivePolicy(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activePolicy]);
+
+  const searchMatches = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return [];
+    return products
+      .filter(
+        (p) =>
+          p.name.toLowerCase().includes(q) ||
+          (p.teluguName || '').toLowerCase().includes(q) ||
+          p.categoryName.toLowerCase().includes(q) ||
+          (p.originPlace || '').toLowerCase().includes(q),
+      )
+      .slice(0, 6);
+  }, [products, searchQuery]);
 
   const filteredProducts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    const list = products.filter((p) => {
-      const matchesCat =
-        selectedCategory === 'all' || p.categoryId === selectedCategory;
-      const isAvail = p.isAvailable && p.stockKg > 0;
-      const matchesAvail =
-        availabilityFilter === 'all' ||
-        (availabilityFilter === 'available' ? isAvail : !isAvail);
-      const matchesQuery =
-        !q ||
+    const list = products.filter((p: Product) => {
+      if (selectedCategoryId !== 'all' && p.categoryId !== selectedCategoryId) return false;
+      if (inStockOnly && (!p.isAvailable || p.stockKg <= 0)) return false;
+      if (!q) return true;
+      return (
         p.name.toLowerCase().includes(q) ||
         (p.teluguName || '').toLowerCase().includes(q) ||
-        p.categoryName.toLowerCase().includes(q);
-      return matchesCat && matchesAvail && matchesQuery;
+        p.categoryName.toLowerCase().includes(q) ||
+        (p.originPlace || '').toLowerCase().includes(q)
+      );
     });
 
-    return [...list].sort((a, b) => {
-      const aAvail = a.isAvailable && a.stockKg > 0 ? 1 : 0;
-      const bAvail = b.isAvailable && b.stockKg > 0 ? 1 : 0;
-      if (aAvail !== bAvail && availabilityFilter === 'all') {
-        return bAvail - aAvail;
-      }
-      if (sortBy === 'price_asc') return a.pricePerKg - b.pricePerKg;
-      if (sortBy === 'price_desc') return b.pricePerKg - a.pricePerKg;
-      if (sortBy === 'name_asc') return a.name.localeCompare(b.name);
-      if (a.isPopular !== b.isPopular) return a.isPopular ? -1 : 1;
+    const sorted = [...list];
+    sorted.sort((a, b) => {
+      const aOut = !a.isAvailable || a.stockKg <= 0;
+      const bOut = !b.isAvailable || b.stockKg <= 0;
+      if (aOut !== bOut) return aOut ? 1 : -1;
+
+      if (sortBy === 'price-asc') return a.pricePerKg - b.pricePerKg;
+      if (sortBy === 'price-desc') return b.pricePerKg - a.pricePerKg;
+      if (sortBy === 'name-asc') return a.name.localeCompare(b.name);
+      if (Boolean(b.isPopular) !== Boolean(a.isPopular)) return b.isPopular ? 1 : -1;
       return a.name.localeCompare(b.name);
     });
-  }, [products, searchQuery, selectedCategory, availabilityFilter, sortBy]);
 
-  const checkedAreaMatch = useMemo(() => {
-    if (!areaCheckSubmitted) return null;
-    return findApprovedDeliveryArea(areaCheckSubmitted, deliveryAreas) || null;
-  }, [areaCheckSubmitted, deliveryAreas]);
+    return sorted;
+  }, [products, selectedCategoryId, searchQuery, inStockOnly, sortBy]);
 
-  const heroParallaxY = Math.min(scrollY * 0.24, 130);
-  const heroScale = 1.02 + Math.min(scrollY / 2800, 0.08);
-  const secondaryParallaxY = Math.min(Math.max((scrollY - 650) * 0.14, -40), 65);
+  const activeCategoryName = useMemo(() => {
+    if (selectedCategoryId === 'all') return 'Fresh Vegetables';
+    return activeCategories.find((c) => c.id === selectedCategoryId)?.name || 'Fresh Vegetables';
+  }, [selectedCategoryId, activeCategories]);
 
-  const handleSelectSlot = (categoryId: string) => {
-    setSelectedCategory(categoryId);
+  const heroSlides = useMemo(
+    () => [
+      {
+        id: 'slot',
+        tag: `${settings.deliveryTimingLabel} · ${settings.deliveryWindow}`,
+        title: 'Fresh vegetables, delivered tomorrow evening.',
+        subtitle: `Clean, farm-picked produce delivered to ${selectedArea?.name || 'your Visakhapatnam area'} with Pay on Delivery.`,
+        cta: 'Shop Now',
+        onCta: () => scrollToSection('catalog'),
+        mode: 'photo' as const,
+        image: HERO_IMAGE_PATH,
+      },
+      {
+        id: 'rates',
+        tag: 'Simple Delivery Charges',
+        title: `${formatINR(settings.baseCharge)} up to ${settings.baseWeightLimitKg} kg, then +${formatINR(settings.extraChargePerKg)}/kg.`,
+        subtitle: 'No hidden charges. Pick 250 g, 500 g, 1 kg, or custom weight for every vegetable.',
+        cta: 'Browse Daily Essentials',
+        onCta: () => {
+          setSelectedCategoryId('daily-staples');
+          scrollToSection('catalog');
+        },
+        mode: 'showcase' as const,
+        thumbs: [
+          PRODUCT_FRESH_IMAGE_BY_ID['local-tomato'],
+          PRODUCT_FRESH_IMAGE_BY_ID['red-onion'],
+          PRODUCT_FRESH_IMAGE_BY_ID['washed-potato'],
+          PRODUCT_FRESH_IMAGE_BY_ID['palak-spinach'],
+        ],
+      },
+    ],
+    [settings, selectedArea],
+  );
+
+  useEffect(() => {
+    if (carouselPaused) return;
+    if (
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    ) {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      setActiveSlide((prev) => (prev + 1) % heroSlides.length);
+    }, 5500);
+    return () => window.clearInterval(timer);
+  }, [carouselPaused, heroSlides.length]);
+
+  const scrollToSection = (id: string) => {
+    const el = document.getElementById(id);
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
+  const jumpToProduct = (product: Product) => {
+    setSelectedCategoryId('all');
+    setInStockOnly(false);
     setSearchQuery('');
-    setAvailabilityFilter('all');
-    requestAnimationFrame(() => {
-      const el = document.getElementById('catalog');
+    setSearchOpen(false);
+    setHighlightedProductId(product.id);
+
+    window.setTimeout(() => {
+      const el = document.getElementById(`product-${product.id}`);
       if (el) {
-        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        el.scrollIntoView({ behavior: 'smooth', block: 'center' });
       }
-    });
+    }, 80);
+
+    window.setTimeout(() => {
+      setHighlightedProductId((curr) => (curr === product.id ? null : curr));
+    }, 2600);
   };
 
-  const handleCheckArea = (e: React.FormEvent) => {
+  const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!areaCheckInput.trim()) return;
-    setAreaCheckSubmitted(areaCheckInput.trim());
+    if (searchMatches.length > 0) {
+      jumpToProduct(searchMatches[0]);
+    } else if (filteredProducts.length > 0) {
+      jumpToProduct(filteredProducts[0]);
+    } else {
+      scrollToSection('catalog');
+    }
   };
+
+  const currentSlide = heroSlides[activeSlide] || heroSlides[0];
 
   return (
-    <div id="top" className="overflow-x-clip">
-      {/* Section 1: Cinematic Full-Bleed Realistic Photographic Hero */}
-      <section className="relative min-h-[580px] lg:min-h-[680px] flex items-end lg:items-center overflow-hidden bg-[#0B160F]">
-        {/* Layered Realistic Parallax + Ambient Ken Burns Backdrop */}
-        <div
-          aria-hidden="true"
-          style={{
-            transform: `translate3d(0, ${heroParallaxY}px, 0) scale(${heroScale})`,
-          }}
-          className="absolute inset-0 will-change-transform"
-        >
-          <img
-            src={HERO_IMAGE_PATH}
-            alt="Fresh Indian vegetables in woven bamboo baskets and wooden crates with morning sunlight"
-            referrerPolicy="no-referrer"
-            className="animate-ken-burns w-full h-full object-cover object-center"
-          />
-        </div>
+    <div id="top" className="min-h-screen bg-[#F5F6F7] dark:bg-[#0B110E] text-[#111827] dark:text-[#F3F4F6] pb-24 transition-colors duration-200">
+      {/* 1. Combined Search, Category & Vizag Area Filter Bar */}
+      <section className="bg-white dark:bg-[#0F1713] border-b border-[#E5E7EB] dark:border-[#223027] transition-colors">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-center">
+            {/* Search Box with Instant Jump-to-Item Autocomplete */}
+            <div ref={searchBoxRef} className="relative lg:col-span-6">
+              <form onSubmit={handleSearchSubmit} className="relative">
+                <Search
+                  className="w-4 h-4 text-[#6B7280] dark:text-[#9CA3AF] pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2"
+                  aria-hidden="true"
+                />
+                <input
+                  type="search"
+                  value={searchQuery}
+                  onFocus={() => setSearchOpen(true)}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    setSearchOpen(true);
+                  }}
+                  placeholder="Search tomato, palak, ginger, garlic, Telugu name..."
+                  aria-label="Search fresh vegetables"
+                  className="w-full h-11 pl-10 pr-20 rounded-lg bg-[#F5F6F7] dark:bg-[#16211B] border border-[#E5E7EB] dark:border-[#2C3E33] text-sm text-[#111827] dark:text-white placeholder:text-[#6B7280] dark:placeholder:text-[#7E9084] focus:bg-white dark:focus:bg-[#1A2820] focus:border-[#0C831F] dark:focus:border-[#22C55E] transition-colors"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    aria-label="Clear search"
+                    onClick={() => {
+                      setSearchQuery('');
+                      setSearchOpen(false);
+                    }}
+                    className="absolute right-14 top-1/2 -translate-y-1/2 w-7 h-7 rounded-md hover:bg-[#E5E7EB] dark:hover:bg-[#26352C] flex items-center justify-center text-[#6B7280] dark:text-[#9CA3AF] cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+                <button
+                  type="submit"
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 px-3 h-8 bg-[#0C831F] hover:bg-[#0A6E1A] text-white text-xs font-semibold rounded-md cursor-pointer transition-colors"
+                >
+                  Go
+                </button>
+              </form>
 
-        {/* Multi-layer Realistic Atmospheric Lighting & Contrast Scrims */}
-        <div
-          aria-hidden="true"
-          className="absolute inset-0 bg-[radial-gradient(ellipse_at_78%_28%,rgba(255,228,176,0.2)_0%,rgba(255,228,176,0)_54%)] pointer-events-none"
-        />
-        <div
-          aria-hidden="true"
-          className="absolute inset-0 bg-gradient-to-r from-[#08120C]/92 via-[#08120C]/64 to-[#08120C]/16"
-        />
-        <div
-          aria-hidden="true"
-          className="absolute inset-0 bg-gradient-to-t from-[#08120C]/85 via-transparent to-[#08120C]/32"
-        />
-
-        {/* Hero Foreground Content */}
-        <div className="relative z-10 max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-16 lg:py-24">
-          <div className="max-w-2xl">
-            <p className="animate-hero-up text-[11px] sm:text-xs font-semibold uppercase tracking-[0.14em] text-[#A7E0B8] mb-4">
-              Visakhapatnam Morning Harvest · {activeAreas.length} Serviceable Areas
-            </p>
-
-            <h1
-              className="animate-hero-up-delay-1 font-display font-bold text-white leading-[1.03] tracking-[-0.02em] mb-5"
-              style={{
-                fontSize: 'clamp(2.5rem, 4.9vw, 4.15rem)',
-                textWrap: 'balance',
-              }}
-            >
-              Farm-Fresh Vegetables, Delivered Tomorrow Evening
-            </h1>
-
-            <p className="animate-hero-up-delay-2 text-base sm:text-[17px] text-white/85 leading-relaxed max-w-xl mb-8">
-              Hand-sorted local produce weighed to the gram, packed in breathable crates, and brought directly from Visakhapatnam morning markets to your kitchen.
-            </p>
-
-            <div className="animate-hero-up-delay-2 flex flex-wrap items-center gap-3.5 mb-11">
-              <a
-                href="#catalog"
-                className="inline-flex items-center gap-2 px-6 py-3.5 bg-[#1B6E3A] text-white text-sm font-semibold rounded-xl hover:bg-[#228648] active:scale-[0.98] transition-all whitespace-nowrap shrink-0 min-h-[48px] shadow-[0_14px_30px_-10px_rgba(0,0,0,0.65)]"
-              >
-                <span>Shop Fresh Produce</span>
-                <ArrowRight className="w-4 h-4" aria-hidden="true" />
-              </a>
-              <a
-                href="#collections"
-                className="inline-flex items-center gap-2 px-5 py-3.5 bg-white/10 backdrop-blur-md border border-white/25 text-white text-sm font-semibold rounded-xl hover:bg-white/20 transition-all whitespace-nowrap shrink-0 min-h-[48px]"
-              >
-                <span>Explore Harvest Slots</span>
-              </a>
+              {searchOpen && searchQuery.trim().length > 0 && (
+                <div className="absolute left-0 right-0 mt-1.5 bg-white dark:bg-[#16211B] border border-[#E5E7EB] dark:border-[#2C3E33] rounded-xl shadow-xl overflow-hidden z-30">
+                  {searchMatches.length === 0 ? (
+                    <p className="px-4 py-3 text-sm text-[#6B7280] dark:text-[#9CA3AF]">
+                      No vegetable found for “{searchQuery.trim()}”.
+                    </p>
+                  ) : (
+                    <ul role="listbox" aria-label="Matching vegetables" className="divide-y divide-[#F3F4F6] dark:divide-[#26352C]">
+                      {searchMatches.map((item) => {
+                        const out = !item.isAvailable || item.stockKg <= 0;
+                        return (
+                          <li
+                            key={item.id}
+                            className="flex items-center justify-between gap-3 px-3 py-2 hover:bg-[#F5F9F5] dark:hover:bg-[#1E2C24] transition-colors"
+                          >
+                            <button
+                              type="button"
+                              onClick={() => jumpToProduct(item)}
+                              className="flex items-center gap-3 flex-1 min-w-0 text-left cursor-pointer"
+                            >
+                              <div className="w-10 h-10 rounded-lg overflow-hidden bg-[#F6F4EE] border border-[#E5E7EB] dark:border-[#2C3E33] shrink-0">
+                                <ProductImage src={item.imageUrl} alt={item.name} title={item.name} />
+                              </div>
+                              <div className="min-w-0">
+                                <p className="text-sm font-semibold text-[#111827] dark:text-white truncate">
+                                  {item.name}
+                                </p>
+                                <p className="text-xs text-[#6B7280] dark:text-[#9CA3AF] truncate">
+                                  {item.teluguName ? `${item.teluguName} · ` : ''}
+                                  <span className="tabular-nums font-medium text-[#111827] dark:text-[#E5E7EB]">
+                                    {formatINR(item.pricePerKg)}/kg
+                                  </span>
+                                </p>
+                              </div>
+                            </button>
+                            {!out && (
+                              <button
+                                type="button"
+                                onClick={() => addToCart(item, '500 g', 500)}
+                                className="px-3 h-8 border border-[#0C831F] dark:border-[#22C55E] text-[#0C831F] dark:text-[#4ADE80] hover:bg-[#0C831F] dark:hover:bg-[#22C55E] hover:text-white dark:hover:text-[#07160C] text-xs font-bold rounded-md transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                              >
+                                + 500g
+                              </button>
+                            )}
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                </div>
+              )}
             </div>
 
-            {/* Clean Atmospheric Delivery Promise Strip */}
-            <div className="animate-hero-card inline-flex flex-col sm:flex-row sm:items-center gap-4 sm:gap-8 bg-[#09150E]/75 backdrop-blur-md border border-white/15 rounded-2xl px-5 py-4 shadow-[0_20px_44px_-20px_rgba(0,0,0,0.6)]">
-              <div className="flex items-start gap-3">
-                <CalendarClock
-                  className="w-5 h-5 text-[#A7E0B8] shrink-0 mt-0.5"
-                  aria-hidden="true"
-                />
-                <div>
-                  <span className="block text-[10px] font-semibold uppercase tracking-[0.08em] text-[#A7E0B8]">
-                    Delivery Window
-                  </span>
-                  <span className="font-display text-base sm:text-lg font-semibold text-white leading-tight block mt-0.5">
-                    {settings.deliveryTimingLabel}
-                  </span>
-                  <span className="font-mono text-xs sm:text-sm text-white/95 tabular-nums font-semibold">
-                    {settings.deliveryWindow}
-                  </span>
-                </div>
+            {/* Category Dropdown + Vizag Neighborhood Dropdown */}
+            <div className="grid grid-cols-2 gap-2.5 lg:col-span-6">
+              <div className="relative">
+                <label htmlFor="top-category-select" className="sr-only">
+                  Filter by category
+                </label>
+                <select
+                  id="top-category-select"
+                  value={selectedCategoryId}
+                  onChange={(e) => {
+                    setSelectedCategoryId(e.target.value);
+                    scrollToSection('catalog');
+                  }}
+                  className="w-full h-11 px-3 rounded-lg bg-[#F5F6F7] dark:bg-[#16211B] border border-[#E5E7EB] dark:border-[#2C3E33] text-xs sm:text-sm font-medium text-[#111827] dark:text-[#F3F4F6] focus:bg-white dark:focus:bg-[#1A2820] focus:border-[#0C831F] cursor-pointer"
+                >
+                  <option value="all">All Categories</option>
+                  {activeCategories.map((cat) => (
+                    <option key={cat.id} value={cat.id}>
+                      {cat.name}
+                    </option>
+                  ))}
+                </select>
               </div>
 
-              <div className="hidden sm:block w-px h-11 bg-white/16" aria-hidden="true" />
-
-              <div className="flex items-start gap-3">
-                <Truck
-                  className="w-5 h-5 text-[#A7E0B8] shrink-0 mt-0.5"
+              <div className="relative">
+                <MapPin
+                  className="w-3.5 h-3.5 text-[#0C831F] dark:text-[#4ADE80] pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2"
                   aria-hidden="true"
                 />
-                <div>
-                  <span className="block text-[10px] font-semibold uppercase tracking-[0.08em] text-[#A7E0B8]">
-                    Weight-Based Handling
-                  </span>
-                  <span className="font-mono text-sm sm:text-base font-semibold text-white tabular-nums block mt-0.5">
-                    {formatINR(settings.baseCharge)} up to {settings.baseWeightLimitKg} kg
-                  </span>
-                  <span className="font-mono text-xs text-white/80 tabular-nums">
-                    +{formatINR(settings.extraChargePerKg)} per extra kg
-                  </span>
-                </div>
+                <label htmlFor="top-area-select" className="sr-only">
+                  Select Visakhapatnam delivery area
+                </label>
+                <select
+                  id="top-area-select"
+                  value={selectedArea?.id || ''}
+                  onChange={(e) => setSelectedAreaId(e.target.value)}
+                  className="w-full h-11 pl-7 pr-2 rounded-lg bg-[#F5F6F7] dark:bg-[#16211B] border border-[#E5E7EB] dark:border-[#2C3E33] text-xs sm:text-sm font-medium text-[#111827] dark:text-[#F3F4F6] focus:bg-white dark:focus:bg-[#1A2820] focus:border-[#0C831F] cursor-pointer"
+                >
+                  {activeAreas.map((area) => (
+                    <option key={area.id} value={area.id}>
+                      {area.name} ({area.pincode})
+                    </option>
+                  ))}
+                </select>
               </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* Section 2: Curated Vegetable Slots / Categories */}
+      {/* 2. BigBasket-Style Category Thumbnail Strip */}
       <section
         id="collections"
-        className="py-16 lg:py-20 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8"
+        aria-label="Vegetable categories"
+        className="bg-white dark:bg-[#0F1713] border-b border-[#E5E7EB] dark:border-[#223027] scroll-mt-16 transition-colors"
       >
-        <ScrollReveal>
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10 pb-5 border-b border-[#E2E8DF]">
-            <div>
-              <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#1B6E3A] mb-1.5">
-                Curated Vegetable Slots
-              </p>
-              <h2 className="font-display text-2xl sm:text-[34px] font-semibold text-[#142419] leading-tight">
-                Shop by Fresh Harvest Section
-              </h2>
-            </div>
-            <p className="text-xs sm:text-sm text-[#4A5D50] max-w-xs sm:text-right">
-              Select packs from 250 g, 500 g, 750 g, 1 kg, 2 kg, or custom weight
-            </p>
-          </div>
-        </ScrollReveal>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-          {vegetableSlots.map((slot, idx) => {
-            const isSelected = selectedCategory === slot.id;
-            return (
-              <ScrollReveal key={slot.id} delayMs={Math.min((idx % 3) * 65, 160)}>
-                <button
-                  type="button"
-                  onClick={() => handleSelectSlot(slot.id)}
-                  className={`group relative w-full text-left aspect-[16/10] rounded-2xl overflow-hidden bg-[#142419] cursor-pointer transition-all duration-300 hover:-translate-y-1 hover:shadow-[0_20px_38px_-16px_rgba(14,27,18,0.38)] ${
-                    isSelected ? 'ring-2 ring-[#1B6E3A] ring-offset-2' : ''
-                  }`}
-                >
-                  <img
-                    src={slot.imageUrl}
-                    alt={`${slot.title} fresh vegetables`}
-                    referrerPolicy="no-referrer"
-                    className="w-full h-full object-cover object-center transition-transform duration-500 group-hover:scale-[1.06]"
-                  />
-                  <div
-                    aria-hidden="true"
-                    className="absolute inset-0 bg-gradient-to-t from-[#09130D]/90 via-[#09130D]/38 to-transparent"
-                  />
-
-                  <div className="absolute inset-x-0 bottom-0 p-5 flex items-end justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="text-[11px] font-medium text-[#A7E0B8] mb-1">
-                        {slot.inStockCount} in stock · {slot.count} items
-                      </p>
-                      <h3 className="font-display text-xl font-semibold text-white leading-tight">
-                        {slot.title}
-                      </h3>
-                      <p className="text-xs text-white/80 line-clamp-1 mt-1">
-                        {slot.subtitle}
-                      </p>
-                    </div>
-                    <span className="w-9 h-9 rounded-full bg-white/15 backdrop-blur-sm border border-white/25 text-white flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:translate-x-1">
-                      <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                    </span>
-                  </div>
-                </button>
-              </ScrollReveal>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* Section 3: Popular Vegetables & Complete Searchable Catalog */}
-      <section
-        id="catalog"
-        className="py-14 lg:py-18 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 border-t border-[#E2E8DF]"
-      >
-        {catalogError && (
-          <div className="mb-6 p-3.5 bg-[#F2F5F0] border border-[#E2E8DF] rounded-xl text-xs text-[#4A5D50]">
-            {catalogError}
-          </div>
-        )}
-
-        {/* Popular Picks Strip */}
-        {popularProducts.length > 0 && selectedCategory === 'all' && !searchQuery && (
-          <div className="mb-16">
-            <ScrollReveal>
-              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
-                <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#1B6E3A] mb-1.5">
-                    Kitchen Favorites
-                  </p>
-                  <h2 className="font-display text-2xl sm:text-3xl font-semibold text-[#142419]">
-                    Popular Vegetables Today
-                  </h2>
-                </div>
-                <p className="text-xs text-[#4A5D50]">
-                  Handpicked daily essentials · Live inventory
-                </p>
-              </div>
-            </ScrollReveal>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-              {popularProducts.slice(0, 3).map((product, idx) => (
-                <ScrollReveal key={`pop-${product.id}`} delayMs={idx * 70}>
-                  <ProductCard product={product} />
-                </ScrollReveal>
-              ))}
-            </div>
-          </div>
-        )}
-
-        {/* Full Catalog Controls */}
-        <div
-          className={
-            popularProducts.length > 0 && selectedCategory === 'all' && !searchQuery
-              ? 'pt-12 border-t border-[#E2E8DF]'
-              : ''
-          }
-        >
-          <ScrollReveal>
-            <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5 mb-6">
-              <div>
-                <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#1B6E3A] mb-1.5">
-                  Complete Harvest Catalog
-                </p>
-                <h2 className="font-display text-2xl sm:text-[34px] font-semibold text-[#142419] leading-tight">
-                  Browse All Fresh Produce
-                </h2>
-              </div>
-
-              {/* Unified Search + Filter Toolbar */}
-              <div className="bg-white border border-[#E2E8DF] rounded-xl p-1.5 flex flex-col sm:flex-row items-stretch sm:items-center gap-1.5 shadow-[0_8px_24px_-18px_rgba(20,36,25,0.2)]">
-                <div className="relative min-w-[230px] flex-1">
-                  <Search
-                    className="w-4 h-4 text-[#4A5D50] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-                    aria-hidden="true"
-                  />
-                  <input
-                    type="search"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search English or Telugu name..."
-                    aria-label="Search vegetables by name"
-                    className="w-full pl-9 pr-3 py-2 text-sm bg-transparent rounded-lg text-[#142419] placeholder:text-[#4A5D50]/70 focus:outline-none focus:bg-[#FAFBF9] min-h-[38px]"
-                  />
-                </div>
-
-                <div className="hidden sm:block w-px h-6 bg-[#E2E8DF]" aria-hidden="true" />
-
-                <select
-                  aria-label="Filter by availability"
-                  value={availabilityFilter}
-                  onChange={(e) =>
-                    setAvailabilityFilter(e.target.value as AvailabilityFilter)
-                  }
-                  className="px-3 py-2 text-sm bg-transparent rounded-lg text-[#142419] focus:outline-none focus:bg-[#FAFBF9] min-h-[38px] cursor-pointer"
-                >
-                  <option value="all">All Stock</option>
-                  <option value="available">In Stock Only</option>
-                  <option value="unavailable">Unavailable</option>
-                </select>
-
-                <div className="hidden sm:block w-px h-6 bg-[#E2E8DF]" aria-hidden="true" />
-
-                <select
-                  aria-label="Sort vegetables"
-                  value={sortBy}
-                  onChange={(e) => setSortBy(e.target.value as SortOption)}
-                  className="px-3 py-2 text-sm bg-transparent rounded-lg text-[#142419] focus:outline-none focus:bg-[#FAFBF9] min-h-[38px] cursor-pointer"
-                >
-                  <option value="popular">Sort: Popular</option>
-                  <option value="price_asc">Price: Low to High</option>
-                  <option value="price_desc">Price: High to Low</option>
-                  <option value="name_asc">Name: A to Z</option>
-                </select>
-              </div>
-            </div>
-
-            {/* Horizontally Scrollable Segmented Category Tabs */}
-            <div
-              role="tablist"
-              aria-label="Product categories"
-              className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-2 mb-8 border-b border-[#E2E8DF]"
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3">
+          <div className="flex items-start gap-3 sm:gap-5 overflow-x-auto no-scrollbar snap-x snap-mandatory">
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedCategoryId('all');
+                scrollToSection('catalog');
+              }}
+              className="group snap-start flex flex-col items-center gap-1.5 w-[70px] sm:w-[88px] shrink-0 cursor-pointer"
             >
-              <button
-                type="button"
-                role="tab"
-                aria-selected={selectedCategory === 'all'}
-                onClick={() => setSelectedCategory('all')}
-                className={`relative px-4 py-2.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer border-b-2 -mb-[9px] ${
-                  selectedCategory === 'all'
-                    ? 'text-[#142419] border-[#1B6E3A]'
-                    : 'text-[#4A5D50] border-transparent hover:text-[#142419]'
+              <span
+                className={`w-14 h-14 sm:w-16 sm:h-16 rounded-xl overflow-hidden bg-[#F6F4EE] border-2 transition-all duration-150 ${
+                  selectedCategoryId === 'all'
+                    ? 'border-[#0C831F] dark:border-[#22C55E] scale-[1.03]'
+                    : 'border-[#E5E7EB] dark:border-[#2C3E33] group-hover:border-[#86C991]'
                 }`}
               >
-                All Vegetables{' '}
-                <span className="font-mono text-[11px] opacity-70 tabular-nums ml-1">
-                  {products.length}
-                </span>
-              </button>
-              {activeCategories.map((cat) => {
-                const count = products.filter((p) => p.categoryId === cat.id).length;
-                const isSelected = selectedCategory === cat.id;
-                return (
-                  <button
-                    key={cat.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={isSelected}
-                    onClick={() => setSelectedCategory(cat.id)}
-                    className={`relative px-4 py-2.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer border-b-2 -mb-[9px] ${
-                      isSelected
-                        ? 'text-[#142419] border-[#1B6E3A]'
-                        : 'text-[#4A5D50] border-transparent hover:text-[#142419]'
+                <img
+                  src={HERO_IMAGE_PATH}
+                  alt="All vegetables"
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-cover"
+                />
+              </span>
+              <span
+                className={`text-[11px] sm:text-xs leading-tight text-center ${
+                  selectedCategoryId === 'all'
+                    ? 'font-bold text-[#0C831F] dark:text-[#4ADE80]'
+                    : 'font-medium text-[#374151] dark:text-[#D1D5DB]'
+                }`}
+              >
+                All Items
+              </span>
+            </button>
+
+            {activeCategories.map((cat) => {
+              const active = selectedCategoryId === cat.id;
+              const thumb =
+                CATEGORY_THUMBNAIL_BY_ID[cat.id] ||
+                products.find((p) => p.categoryId === cat.id)?.imageUrl ||
+                HERO_IMAGE_PATH;
+              return (
+                <button
+                  key={cat.id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedCategoryId(cat.id);
+                    scrollToSection('catalog');
+                  }}
+                  className="group snap-start flex flex-col items-center gap-1.5 w-[70px] sm:w-[88px] shrink-0 cursor-pointer"
+                >
+                  <span
+                    className={`w-14 h-14 sm:w-16 sm:h-16 rounded-xl overflow-hidden bg-[#F6F4EE] border-2 transition-all duration-150 ${
+                      active
+                        ? 'border-[#0C831F] dark:border-[#22C55E] scale-[1.03]'
+                        : 'border-[#E5E7EB] dark:border-[#2C3E33] group-hover:border-[#86C991]'
                     }`}
                   >
-                    {cat.name}{' '}
-                    <span className="font-mono text-[11px] opacity-70 tabular-nums ml-1">
-                      {count}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </ScrollReveal>
+                    <ProductImage src={thumb} alt={cat.name} title={cat.name} />
+                  </span>
+                  <span
+                    className={`text-[11px] sm:text-xs leading-tight text-center line-clamp-2 ${
+                      active
+                        ? 'font-bold text-[#0C831F] dark:text-[#4ADE80]'
+                        : 'font-medium text-[#374151] dark:text-[#D1D5DB]'
+                    }`}
+                  >
+                    {cat.name}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </section>
 
-          {/* Product Grid */}
-          {loadingCatalog ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-              {[1, 2, 3, 4, 5, 6].map((n) => (
-                <div
-                  key={n}
-                  className="bg-white border border-[#E2E8DF] rounded-2xl overflow-hidden animate-pulse"
-                >
-                  <div className="aspect-[4/3] bg-[#F2F5F0]" />
-                  <div className="p-5 space-y-3">
-                    <div className="h-3 w-24 bg-[#F2F5F0] rounded" />
-                    <div className="h-5 w-44 bg-[#F2F5F0] rounded" />
-                    <div className="h-3 w-full bg-[#F2F5F0] rounded" />
-                    <div className="h-10 w-full bg-[#F2F5F0] rounded-lg mt-4" />
-                  </div>
-                </div>
-              ))}
+      {/* 3. Clean Compact Grocery Banner Carousel */}
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4">
+        <div
+          className="relative rounded-2xl overflow-hidden bg-[#14532D] min-h-[190px] sm:min-h-[230px] flex items-stretch shadow-sm"
+          onMouseEnter={() => setCarouselPaused(true)}
+          onMouseLeave={() => setCarouselPaused(false)}
+        >
+          {currentSlide.mode === 'photo' ? (
+            <div className="absolute inset-0">
+              <img
+                src={currentSlide.image}
+                alt="Fresh vegetables for Visakhapatnam delivery"
+                referrerPolicy="no-referrer"
+                className="w-full h-full object-cover"
+              />
+              <div
+                aria-hidden="true"
+                className="absolute inset-0 bg-gradient-to-r from-[#0B2A16]/90 via-[#0B2A16]/72 to-[#0B2A16]/25"
+              />
             </div>
-          ) : filteredProducts.length === 0 ? (
-            <div className="bg-white border border-[#E2E8DF] rounded-2xl p-12 text-center">
-              <p className="font-display text-xl font-semibold text-[#142419] mb-2">
-                No matching vegetables found
+          ) : (
+            <div
+              aria-hidden="true"
+              className="absolute inset-0 bg-gradient-to-r from-[#0F3F20] via-[#14532D] to-[#166534]"
+            />
+          )}
+
+          <div
+            key={currentSlide.id}
+            className="relative z-10 w-full p-5 sm:p-8 flex flex-col sm:flex-row sm:items-center justify-between gap-5 animate-slide-content"
+          >
+            <div className="max-w-xl">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#BBF7D0] mb-1.5">
+                {currentSlide.tag}
               </p>
-              <p className="text-sm text-[#4A5D50] mb-6">
-                Try clearing your search or switching back to All Vegetables.
+              <h1 className="text-xl sm:text-3xl font-extrabold text-white leading-tight tracking-tight mb-2">
+                {currentSlide.title}
+              </h1>
+              <p className="text-xs sm:text-sm text-white/85 leading-relaxed mb-4 max-w-md">
+                {currentSlide.subtitle}
               </p>
               <button
                 type="button"
-                onClick={() => {
-                  setSearchQuery('');
-                  setSelectedCategory('all');
-                  setAvailabilityFilter('all');
-                }}
-                className="px-5 py-2.5 bg-[#1B6E3A] text-white text-sm font-semibold rounded-xl hover:bg-[#14532D] transition-colors cursor-pointer"
+                onClick={currentSlide.onCta}
+                className="inline-flex items-center gap-1.5 px-5 h-10 bg-white hover:bg-[#F0FDF4] text-[#0C831F] text-sm font-bold rounded-lg transition-colors cursor-pointer whitespace-nowrap"
               >
-                Clear All Filters
+                <span>{currentSlide.cta}</span>
+                <ArrowRight className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
-          ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-              {filteredProducts.map((product, idx) => (
-                <ScrollReveal
-                  key={product.id}
-                  delayMs={Math.min((idx % 3) * 65, 180)}
-                >
-                  <ProductCard product={product} />
-                </ScrollReveal>
-              ))}
-            </div>
-          )}
+
+            {currentSlide.mode === 'showcase' && currentSlide.thumbs && (
+              <div className="hidden md:grid grid-cols-4 gap-2.5 shrink-0">
+                {currentSlide.thumbs.map((src, i) => (
+                  <div
+                    key={i}
+                    className="w-20 h-20 rounded-xl overflow-hidden bg-[#F6F4EE] border border-white/25"
+                  >
+                    <ProductImage src={src} alt="Fresh vegetable preview" title="Fresh vegetable" />
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <button
+            type="button"
+            aria-label="Previous banner"
+            onClick={() =>
+              setActiveSlide((prev) => (prev - 1 + heroSlides.length) % heroSlides.length)
+            }
+            className="hidden sm:flex items-center justify-center w-8 h-8 rounded-full bg-white/85 hover:bg-white text-[#111827] absolute left-2.5 top-1/2 -translate-y-1/2 cursor-pointer z-20"
+          >
+            <ChevronLeft className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            aria-label="Next banner"
+            onClick={() => setActiveSlide((prev) => (prev + 1) % heroSlides.length)}
+            className="hidden sm:flex items-center justify-center w-8 h-8 rounded-full bg-white/85 hover:bg-white text-[#111827] absolute right-2.5 top-1/2 -translate-y-1/2 cursor-pointer z-20"
+          >
+            <ChevronRight className="w-4 h-4" />
+          </button>
+
+          <div className="absolute bottom-3 left-5 sm:left-8 flex items-center gap-1.5 z-20">
+            {heroSlides.map((s, idx) => (
+              <button
+                key={s.id}
+                type="button"
+                aria-label={`Show banner ${idx + 1}`}
+                onClick={() => setActiveSlide(idx)}
+                className={`relative h-1.5 rounded-full overflow-hidden transition-all cursor-pointer ${
+                  idx === activeSlide ? 'w-8 bg-white/35' : 'w-3 bg-white/40'
+                }`}
+              >
+                {idx === activeSlide && !carouselPaused && (
+                  <span key={`p-${activeSlide}`} className="absolute inset-0 bg-white animate-slide-progress" />
+                )}
+              </button>
+            ))}
+          </div>
         </div>
       </section>
 
-      {/* Section 4: Editorial Photographic Delivery Timing Banner */}
-      <section className="relative overflow-hidden bg-[#0E1B12] py-16 lg:py-24 my-8">
-        <div
-          aria-hidden="true"
-          style={{
-            transform: `translate3d(0, ${secondaryParallaxY}px, 0) scale(1.08)`,
-          }}
-          className="absolute inset-0 will-change-transform"
-        >
-          <img
-            src={SECONDARY_BACKDROP_PATH}
-            alt="Morning vegetable harvest packed for evening delivery"
-            referrerPolicy="no-referrer"
-            className="w-full h-full object-cover object-center"
-          />
+      {/* Error State */}
+      {catalogError && (
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4">
+          <div className="bg-[#FEF2F2] dark:bg-[#2C1616] border border-[#FECACA] dark:border-[#7F1D1D] rounded-xl p-3.5 flex items-center justify-between gap-3">
+            <p className="text-sm text-[#991B1B] dark:text-[#FCA5A5]">{catalogError}</p>
+            <button
+              type="button"
+              onClick={() => refreshCatalog()}
+              className="px-3.5 h-9 bg-white dark:bg-[#1A251F] border border-[#FCA5A5] text-[#991B1B] dark:text-[#FCA5A5] text-xs font-semibold rounded-lg cursor-pointer"
+            >
+              Retry
+            </button>
+          </div>
         </div>
-        <div
-          aria-hidden="true"
-          className="absolute inset-0 bg-gradient-to-r from-[#08120C]/94 via-[#08120C]/82 to-[#08120C]/68"
-        />
+      )}
 
-        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <ScrollReveal>
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
-              <div className="lg:col-span-7 space-y-5">
-                <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-[#A7E0B8] flex items-center gap-2">
-                  <Clock className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Scheduled Evening Dispatch</span>
-                </p>
-                <h2 className="font-display text-3xl sm:text-4xl lg:text-5xl font-bold text-white leading-[1.08]">
-                  {settings.deliveryTimingLabel},{' '}
-                  <span className="font-mono text-[#A7E0B8] tabular-nums whitespace-nowrap text-[0.88em]">
-                    {settings.deliveryWindow}
-                  </span>
-                </h2>
-                <p className="text-sm sm:text-base text-white/82 leading-relaxed max-w-xl">
-                  Every order confirmed today is picked fresh from morning growers, weighed to the gram, packed in breathable crates, and delivered across {activeAreas.length} Visakhapatnam neighborhoods tomorrow evening.
-                </p>
-                <div className="pt-2 flex flex-wrap items-center gap-3">
-                  <a
-                    href="#delivery"
-                    className="inline-flex items-center gap-2 px-5 py-3 bg-white text-[#142419] text-sm font-semibold rounded-xl hover:bg-[#F2F5F0] transition-colors"
-                  >
-                    <MapPin className="w-4 h-4 text-[#1B6E3A]" aria-hidden="true" />
-                    <span>Check Serviceable Areas</span>
-                  </a>
-                  <a
-                    href="#catalog"
-                    className="inline-flex items-center gap-2 px-5 py-3 bg-white/10 backdrop-blur-md border border-white/25 text-white text-sm font-semibold rounded-xl hover:bg-white/20 transition-colors"
-                  >
-                    <span>Build Your Basket</span>
-                    <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                  </a>
-                </div>
-              </div>
-
-              <div className="lg:col-span-5">
-                <div className="bg-[#0B1710]/78 backdrop-blur-md border border-white/16 rounded-2xl p-6 sm:p-7 divide-y divide-white/12">
-                  <div className="pb-4 flex items-baseline justify-between gap-4">
-                    <span className="text-xs font-medium text-white/75">
-                      Base Handling (up to {settings.baseWeightLimitKg} kg)
-                    </span>
-                    <span className="font-mono text-2xl font-semibold text-white tabular-nums">
-                      {formatINR(settings.baseCharge)}
-                    </span>
-                  </div>
-                  <div className="py-4 flex items-baseline justify-between gap-4">
-                    <span className="text-xs font-medium text-white/75">
-                      Each Additional Kilogram
-                    </span>
-                    <span className="font-mono text-xl font-semibold text-[#A7E0B8] tabular-nums">
-                      +{formatINR(settings.extraChargePerKg)}
-                    </span>
-                  </div>
-                  <div className="pt-4 flex items-baseline justify-between gap-4">
-                    <span className="text-xs font-medium text-white/75">
-                      Payment Method
-                    </span>
-                    <span className="text-sm font-semibold text-white">
-                      Pay on Delivery (Cash / UPI)
-                    </span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </ScrollReveal>
-        </div>
-      </section>
-
-      {/* Section 5: Why Choose AHAAR & Approved Neighborhood Checker */}
+      {/* 4. Main Catalog Section with Embedded Harvest Timeline in Header */}
       <section
-        id="delivery"
-        className="bg-[#F4F7F2] border-y border-[#E2E8DF] py-16 lg:py-20"
+        id="catalog"
+        className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-5 sm:pt-7 scroll-mt-16"
       >
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-14">
-          <div>
-            <ScrollReveal>
-              <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#1B6E3A] mb-1.5">
-                Why Choose AHAAR
-              </p>
-              <h2 className="font-display text-2xl sm:text-[34px] font-semibold text-[#142419] mb-10 leading-tight">
-                Honest sourcing, transparent weights
+        <div className="bg-white dark:bg-[#131C17] border border-[#E5E7EB] dark:border-[#26352C] rounded-2xl p-4 sm:p-5 mb-4 space-y-4 transition-colors">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div>
+              <h2 className="text-lg sm:text-2xl font-bold text-[#111827] dark:text-white tracking-tight">
+                {activeCategoryName}
+                <span className="ml-2 text-sm font-medium text-[#6B7280] dark:text-[#9CA3AF] tabular-nums">
+                  ({filteredProducts.length})
+                </span>
               </h2>
-            </ScrollReveal>
+              <p className="text-xs text-[#4B5563] dark:text-[#9CA3AF] mt-0.5 tabular-nums">
+                {selectedArea
+                  ? `Delivering to ${selectedArea.name} (${selectedArea.pincode}) · ${settings.deliveryTimingLabel} ${settings.deliveryWindow}`
+                  : `${settings.deliveryTimingLabel} · ${settings.deliveryWindow}`}
+                {' · '}
+                {formatINR(settings.baseCharge)} up to {settings.baseWeightLimitKg} kg (+{formatINR(settings.extraChargePerKg)}/kg)
+              </p>
+            </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-8 lg:gap-10">
-              <ScrollReveal delayMs={0}>
-                <div className="pt-6 border-t border-[#CBD6C7]">
-                  <Sprout className="w-5 h-5 text-[#1B6E3A] mb-4" aria-hidden="true" />
-                  <h3 className="text-base font-semibold text-[#142419] mb-2">
-                    Morning Farm Harvest
-                  </h3>
-                  <p className="text-sm text-[#4A5D50] leading-relaxed">
-                    Vegetables are sourced directly from regional growers around Visakhapatnam and graded by hand before packing.
-                  </p>
-                </div>
-              </ScrollReveal>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              {(selectedCategoryId !== 'all' || searchQuery || inStockOnly) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedCategoryId('all');
+                    setSearchQuery('');
+                    setInStockOnly(false);
+                  }}
+                  className="px-3 h-9 rounded-lg border border-[#E5E7EB] dark:border-[#2C3E33] text-xs font-semibold text-[#111827] dark:text-[#E5E7EB] hover:bg-[#F5F6F7] dark:hover:bg-[#1A251F] cursor-pointer"
+                >
+                  Clear filters
+                </button>
+              )}
 
-              <ScrollReveal delayMs={80}>
-                <div className="pt-6 border-t border-[#CBD6C7]">
-                  <Truck className="w-5 h-5 text-[#1B6E3A] mb-4" aria-hidden="true" />
-                  <h3 className="text-base font-semibold text-[#142419] mb-2">
-                    {settings.deliveryTimingLabel} ({settings.deliveryWindow})
-                  </h3>
-                  <p className="text-sm text-[#4A5D50] leading-relaxed">
-                    Every confirmed order arrives reliably {settings.deliveryTimingLabel.toLowerCase()} between {settings.deliveryWindow} in ventilated crates.
-                  </p>
-                </div>
-              </ScrollReveal>
+              <button
+                type="button"
+                aria-pressed={inStockOnly}
+                onClick={() => setInStockOnly((prev) => !prev)}
+                className={`px-3 h-9 rounded-lg border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                  inStockOnly
+                    ? 'bg-[#0C831F] text-white border-[#0C831F]'
+                    : 'bg-white dark:bg-[#1A251F] text-[#374151] dark:text-[#D1D5DB] border-[#E5E7EB] dark:border-[#2C3E33] hover:border-[#0C831F]'
+                }`}
+              >
+                In Stock
+              </button>
 
-              <ScrollReveal delayMs={160}>
-                <div className="pt-6 border-t border-[#CBD6C7]">
-                  <ShieldCheck
-                    className="w-5 h-5 text-[#1B6E3A] mb-4"
-                    aria-hidden="true"
-                  />
-                  <h3 className="text-base font-semibold text-[#142419] mb-2">
-                    Live Pricing &amp; Freshness Guarantee
-                  </h3>
-                  <p className="text-sm text-[#4A5D50] leading-relaxed">
-                    Pay only for exact selected packs from 250 g to 2 kg or custom weights, with instant replacement for any quality issue.
-                  </p>
-                </div>
-              </ScrollReveal>
+              <label htmlFor="catalog-sort" className="sr-only">
+                Sort vegetables
+              </label>
+              <select
+                id="catalog-sort"
+                value={sortBy}
+                onChange={(e) => setSortBy(e.target.value as SortOption)}
+                className="h-9 px-3 rounded-lg bg-white dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#2C3E33] text-xs font-semibold text-[#111827] dark:text-[#F3F4F6] focus:border-[#0C831F] cursor-pointer"
+              >
+                <option value="popular">Popular first</option>
+                <option value="price-asc">Price: Low to High</option>
+                <option value="price-desc">Price: High to Low</option>
+                <option value="name-asc">Name: A to Z</option>
+              </select>
             </div>
           </div>
 
-          {/* Delivery Information & Approved Area Checker */}
-          <ScrollReveal variant="scale">
-            <div className="bg-white border border-[#E2E8DF] rounded-2xl p-6 sm:p-8 grid grid-cols-1 lg:grid-cols-12 gap-8">
-              <div className="lg:col-span-5 space-y-5">
-                <div>
-                  <p className="text-xs font-medium text-[#1B6E3A] mb-1">
-                    Serviceable Zones
-                  </p>
-                  <h3 className="font-display text-2xl font-semibold text-[#142419]">
-                    {settings.deliveryTimingLabel} · {settings.deliveryWindow}
-                  </h3>
-                </div>
+          <HarvestTimeline
+            deliveryTimingLabel={settings.deliveryTimingLabel}
+            deliveryWindow={settings.deliveryWindow}
+            activeAreaName={selectedArea?.name}
+          />
+        </div>
 
-                <div className="space-y-3 text-sm text-[#4A5D50]">
-                  <div className="flex items-start gap-3">
-                    <Clock
-                      className="w-4 h-4 text-[#1B6E3A] shrink-0 mt-0.5"
-                      aria-hidden="true"
-                    />
-                    <div>
-                      <span className="font-semibold text-[#142419]">
-                        Window: {settings.deliveryWindow}
-                      </span>
-                      <p className="text-xs text-[#4A5D50] mt-0.5">
-                        Scheduled for {settings.deliveryTimingLabel} doorstep arrival
-                      </p>
-                    </div>
-                  </div>
-                  <div className="flex items-start gap-3">
-                    <Truck
-                      className="w-4 h-4 text-[#1B6E3A] shrink-0 mt-0.5"
-                      aria-hidden="true"
-                    />
-                    <div>
-                      <span className="font-semibold text-[#142419] font-mono tabular-nums">
-                        {formatINR(settings.baseCharge)} up to {settings.baseWeightLimitKg} kg
-                      </span>
-                      <p className="text-xs text-[#4A5D50] mt-0.5 font-mono tabular-nums">
-                        +{formatINR(settings.extraChargePerKg)} per extra kg above {settings.baseWeightLimitKg} kg
-                      </p>
-                    </div>
-                  </div>
+        {loadingCatalog ? (
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
+            {Array.from({ length: 8 }).map((_, i) => (
+              <div
+                key={i}
+                className="bg-white dark:bg-[#131C17] border border-[#E5E7EB] dark:border-[#26352C] rounded-xl overflow-hidden animate-pulse"
+              >
+                <div className="aspect-[4/3] bg-[#EAE6DA] dark:bg-[#1F2D25]" />
+                <div className="p-3 space-y-2">
+                  <div className="h-3 w-1/2 bg-[#E5E7EB] dark:bg-[#26352C] rounded" />
+                  <div className="h-4 w-3/4 bg-[#E5E7EB] dark:bg-[#26352C] rounded" />
+                  <div className="h-9 w-full bg-[#F3F4F6] dark:bg-[#1A251F] rounded-lg mt-2" />
                 </div>
               </div>
-
-              <div className="lg:col-span-7 space-y-5 lg:border-l lg:border-[#E2E8DF] lg:pl-8">
-                <div>
-                  <h4 className="text-base font-semibold text-[#142419] mb-1">
-                    Approved Serviceable Neighborhoods ({activeAreas.length})
-                  </h4>
-                  <p className="text-xs text-[#4A5D50]">
-                    Enter your neighborhood below or select one of our active Visakhapatnam delivery zones.
-                  </p>
-                </div>
-
-                <form
-                  onSubmit={handleCheckArea}
-                  className="flex flex-col sm:flex-row gap-2.5"
-                >
-                  <div className="relative flex-1">
-                    <MapPin
-                      className="w-4 h-4 text-[#4A5D50] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
-                      aria-hidden="true"
-                    />
-                    <input
-                      type="text"
-                      value={areaCheckInput}
-                      onChange={(e) => {
-                        setAreaCheckInput(e.target.value);
-                        if (areaCheckSubmitted) setAreaCheckSubmitted(null);
-                      }}
-                      placeholder="Type neighborhood (e.g., MVP Colony)"
-                      aria-label="Check delivery availability for your area"
-                      className="w-full pl-10 pr-4 py-2.5 text-sm bg-[#FAFBF9] border border-[#E2E8DF] rounded-lg text-[#142419] focus:outline-none focus:border-[#1B6E3A] min-h-[42px]"
-                    />
-                  </div>
-                  <button
-                    type="submit"
-                    className="px-5 py-2.5 bg-[#1B6E3A] text-white text-sm font-semibold rounded-lg hover:bg-[#14532D] transition-colors whitespace-nowrap shrink-0 cursor-pointer min-h-[42px]"
-                  >
-                    Check Availability
-                  </button>
-                </form>
-
-                {areaCheckSubmitted && (
-                  <div
-                    className={`p-3.5 rounded-lg border text-xs flex items-start gap-2.5 ${
-                      checkedAreaMatch
-                        ? 'bg-[#F2F5F0] border-[#1B6E3A]/30 text-[#142419]'
-                        : 'bg-[#FDF4F2] border-[#993D2D]/30 text-[#7A2B1E]'
-                    }`}
-                  >
-                    {checkedAreaMatch ? (
-                      <>
-                        <CheckCircle2 className="w-4 h-4 text-[#1B6E3A] shrink-0 mt-0.5" />
-                        <span>
-                          Yes! We deliver to <strong>{checkedAreaMatch.name}</strong> ({checkedAreaMatch.pincode || 'Visakhapatnam'}) —{' '}
-                          <strong>
-                            {checkedAreaMatch.deliverySlot} ({settings.deliveryWindow})
-                          </strong>.
-                        </span>
-                      </>
-                    ) : (
-                      <>
-                        <AlertCircle className="w-4 h-4 text-[#993D2D] shrink-0 mt-0.5" />
-                        <span>
-                          Sorry, &ldquo;{areaCheckSubmitted}&rdquo; is not in our serviceable area list yet. Please choose one of the approved neighborhoods below.
-                        </span>
-                      </>
-                    )}
-                  </div>
-                )}
-
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                  {activeAreas.map((area) => (
-                    <button
-                      key={area.id}
-                      type="button"
-                      onClick={() => {
-                        setAreaCheckInput(area.name);
-                        setAreaCheckSubmitted(area.name);
-                      }}
-                      className="text-left px-3 py-2 rounded-lg border border-[#E2E8DF] bg-[#FAFBF9] hover:border-[#1B6E3A] text-xs font-medium text-[#142419] transition-colors cursor-pointer truncate"
-                    >
-                      {area.name}
-                    </button>
-                  ))}
-                </div>
+            ))}
+          </div>
+        ) : filteredProducts.length === 0 ? (
+          <div className="bg-white dark:bg-[#131C17] border border-[#E5E7EB] dark:border-[#26352C] rounded-2xl p-10 text-center">
+            <p className="text-lg font-bold text-[#111827] dark:text-white mb-1">
+              No vegetables match “{searchQuery || activeCategoryName}”
+            </p>
+            <p className="text-sm text-[#6B7280] dark:text-[#9CA3AF] mb-4">
+              Try another name or reset your filters to view all fresh items.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedCategoryId('all');
+                setSearchQuery('');
+                setInStockOnly(false);
+              }}
+              className="px-5 h-10 bg-[#0C831F] hover:bg-[#0A6E1A] text-white text-sm font-semibold rounded-lg cursor-pointer"
+            >
+              Show All Vegetables
+            </button>
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
+            {filteredProducts.map((product) => (
+              <div key={product.id} className="animate-card-enter h-full">
+                <ProductCard
+                  product={product}
+                  highlighted={highlightedProductId === product.id}
+                  onOpenRecipe={(productId) => {
+                    const recipe = ANDHRA_RECIPES_BY_PRODUCT_ID[productId];
+                    if (recipe) setActiveRecipe(recipe);
+                  }}
+                />
               </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      {/* 4b. Traditional Andhra Recipe Ideas Section */}
+      <section
+        id="recipes"
+        className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 sm:pt-10 scroll-mt-16"
+      >
+        <div className="bg-white dark:bg-[#131C17] border border-[#E5E7EB] dark:border-[#26352C] rounded-2xl p-4 sm:p-6 transition-colors">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-4">
+            <div>
+              <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#0C831F] dark:text-[#4ADE80] mb-1">
+                <UtensilsCrossed className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Traditional Andhra Kitchen</span>
+              </p>
+              <h2 className="text-lg sm:text-2xl font-bold text-[#111827] dark:text-white tracking-tight">
+                Recipe Ideas for Tomorrow’s Delivery
+              </h2>
+              <p className="text-xs sm:text-sm text-[#6B7280] dark:text-[#9CA3AF] mt-0.5">
+                Quick homestyle Andhra dishes matched to every fresh vegetable in our catalog.
+              </p>
             </div>
-          </ScrollReveal>
+            <button
+              type="button"
+              onClick={() => setShowAllRecipes((prev) => !prev)}
+              className="px-3.5 h-9 rounded-lg border border-[#E5E7EB] dark:border-[#2C3E33] hover:border-[#0C831F] dark:hover:border-[#4ADE80] text-xs font-semibold text-[#111827] dark:text-[#E5E7EB] transition-colors cursor-pointer whitespace-nowrap self-start sm:self-auto"
+            >
+              {showAllRecipes ? 'Show featured (8)' : `View all ${ALL_ANDHRA_RECIPES.length} recipes`}
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4">
+            {(showAllRecipes
+              ? ALL_ANDHRA_RECIPES
+              : FEATURED_RECIPE_PRODUCT_IDS.map((id) => ANDHRA_RECIPES_BY_PRODUCT_ID[id]).filter(Boolean)
+            ).map((recipe) => {
+              const veg = products.find((p) => p.id === recipe.productId);
+              const imgUrl = veg?.imageUrl || PRODUCT_FRESH_IMAGE_BY_ID[recipe.productId] || HERO_IMAGE_PATH;
+              return (
+                <button
+                  key={recipe.id}
+                  type="button"
+                  onClick={() => setActiveRecipe(recipe)}
+                  className="group text-left bg-[#F9FAFB] dark:bg-[#18231D] hover:bg-white dark:hover:bg-[#1D2B23] border border-[#E5E7EB] dark:border-[#26352C] hover:border-[#86C991] dark:hover:border-[#3E7A4D] rounded-xl overflow-hidden flex flex-col transition-all duration-200 cursor-pointer retail-card-shadow"
+                >
+                  <div className="aspect-[4/3] bg-[#F6F4EE] dark:bg-[#EDE9DE] overflow-hidden border-b border-[#EFECE4] dark:border-[#26352C]">
+                    <ProductImage
+                      src={imgUrl}
+                      alt={recipe.dishName}
+                      title={recipe.dishName}
+                      className="group-hover:scale-[1.04] transition-transform duration-300"
+                    />
+                  </div>
+                  <div className="p-2.5 sm:p-3 flex-1 flex flex-col">
+                    <div className="flex items-center justify-between gap-1 text-[10.5px] text-[#6B7280] dark:text-[#9CA3AF] mb-1">
+                      <span className="inline-flex items-center gap-1 font-medium text-[#0C831F] dark:text-[#4ADE80]">
+                        <Clock className="w-3 h-3 shrink-0" aria-hidden="true" />
+                        <span>{recipe.cookTime}</span>
+                      </span>
+                      <span>{recipe.difficulty}</span>
+                    </div>
+                    <h3 className="text-[13px] sm:text-sm font-bold text-[#111827] dark:text-white leading-snug line-clamp-1">
+                      {recipe.dishName}
+                    </h3>
+                    <p className="text-[11px] text-[#6B7280] dark:text-[#9CA3AF] truncate mt-0.5 mb-1.5">
+                      {recipe.teluguDishName}
+                    </p>
+                    <p className="mt-auto text-[11px] font-semibold text-[#0C831F] dark:text-[#4ADE80] inline-flex items-center gap-1">
+                      <span>View recipe</span>
+                      <ArrowRight className="w-3 h-3 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
+                    </p>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
         </div>
       </section>
 
-      {/* Section 6: Flagship 4-Column Editorial Footer */}
-      <footer
-        id="support"
-        className={`bg-[#0E1B12] text-white/80 ${
-          cartCount > 0 ? 'pb-28 sm:pb-28' : ''
-        }`}
+      {/* 5. Compact Visakhapatnam Service Areas Anchor */}
+      <section
+        id="delivery"
+        className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 sm:pt-10 scroll-mt-16"
       >
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-16 pb-10">
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-10 pb-12 border-b border-white/12">
-            {/* Column 1: Brand Story */}
-            <div className="lg:col-span-4 space-y-4">
-              <div className="flex items-center gap-2.5">
-                <span className="w-8 h-8 rounded-lg bg-[#1B6E3A] flex items-center justify-center shrink-0">
+        <div className="bg-white dark:bg-[#131C17] border border-[#E5E7EB] dark:border-[#26352C] rounded-2xl p-5 sm:p-6 transition-colors">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4">
+            <div>
+              <h2 className="text-base sm:text-lg font-bold text-[#111827] dark:text-white">
+                Visakhapatnam Delivery Areas ({activeAreas.length})
+              </h2>
+              <p className="text-xs text-[#6B7280] dark:text-[#9CA3AF] mt-0.5 tabular-nums">
+                {formatINR(settings.baseCharge)} up to {settings.baseWeightLimitKg} kg · +{formatINR(settings.extraChargePerKg)}/kg extra · Cash or UPI on delivery
+              </p>
+            </div>
+            <div className="flex items-center gap-1.5 text-xs font-medium text-[#0C831F] dark:text-[#4ADE80]">
+              <ShieldCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>12-hour freshness guarantee</span>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-3 gap-2">
+            {activeAreas.map((area) => {
+              const active = selectedArea?.id === area.id;
+              return (
+                <button
+                  key={area.id}
+                  type="button"
+                  onClick={() => {
+                    setSelectedAreaId(area.id);
+                    scrollToSection('catalog');
+                  }}
+                  className={`flex items-center justify-between gap-2 px-3 py-2.5 rounded-lg border text-left transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-[#F0FDF4] dark:bg-[#193022] border-[#0C831F] dark:border-[#22C55E] text-[#0C831F] dark:text-[#4ADE80]'
+                      : 'bg-[#F9FAFB] dark:bg-[#18231D] border-[#E5E7EB] dark:border-[#26352C] text-[#111827] dark:text-[#E5E7EB] hover:border-[#86C991]'
+                  }`}
+                >
+                  <span className="text-xs sm:text-sm font-semibold truncate">{area.name}</span>
+                  <span className="text-[11px] text-[#6B7280] dark:text-[#9CA3AF] tabular-nums shrink-0">
+                    {area.pincode}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* 6. Clean 4-Column Dark Footer */}
+      <footer id="support" className="mt-10 bg-[#111827] dark:bg-[#070B09] text-white scroll-mt-16 border-t border-transparent dark:border-[#1E2B23]">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-10 pb-8">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-8 pb-8 border-b border-white/10">
+            <div className="lg:col-span-4 space-y-3">
+              <div className="inline-flex items-center gap-2">
+                <span className="w-8 h-8 rounded-lg bg-[#0C831F] flex items-center justify-center shrink-0">
                   <Sprout className="w-4 h-4 text-white" aria-hidden="true" />
                 </span>
-                <span className="font-display text-2xl font-bold tracking-tight text-white">
-                  AHAAR
-                </span>
+                <span className="text-xl font-extrabold tracking-tight">AHAAR</span>
               </div>
               <p className="text-sm text-white/70 leading-relaxed max-w-sm">
-                Morning-harvested fresh vegetables from regional Visakhapatnam growers, graded by hand and delivered to your doorstep every evening.
+                Fresh morning-harvested vegetables delivered to Visakhapatnam homes during the evening slot.
               </p>
-              <p className="text-xs font-mono text-[#A7E0B8] tabular-nums">
-                {settings.deliveryTimingLabel} · {settings.deliveryWindow}
+              <p className="text-xs text-[#86EFAC] tabular-nums">
+                {settings.deliveryTimingLabel}: {settings.deliveryWindow}
               </p>
             </div>
 
-            {/* Column 2: Shop & Explore */}
-            <div className="lg:col-span-2 space-y-3.5">
-              <h3 className="text-xs font-semibold uppercase tracking-[0.1em] text-white">
-                Shop
-              </h3>
-              <ul className="space-y-2.5 text-sm text-white/70">
+            <div className="lg:col-span-2 space-y-3">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-white">Shop</h3>
+              <ul className="space-y-2 text-sm text-white/70">
                 <li>
-                  <a href="#collections" className="hover:text-white transition-colors">
-                    Vegetable Slots
-                  </a>
+                  <button type="button" onClick={() => scrollToSection('catalog')} className="hover:text-white cursor-pointer">
+                    All Vegetables
+                  </button>
                 </li>
                 <li>
-                  <a href="#catalog" className="hover:text-white transition-colors">
-                    All Produce
-                  </a>
+                  <button type="button" onClick={() => scrollToSection('recipes')} className="hover:text-white cursor-pointer">
+                    Recipe Ideas
+                  </button>
                 </li>
                 <li>
-                  <a href="#delivery" className="hover:text-white transition-colors">
-                    Delivery Zones
-                  </a>
+                  <button type="button" onClick={() => scrollToSection('delivery')} className="hover:text-white cursor-pointer">
+                    Delivery Areas
+                  </button>
                 </li>
-                {_props.onOpenOrders && (
+                <li>
+                  <button type="button" onClick={onOpenOrders} className="hover:text-white cursor-pointer">
+                    My Orders
+                  </button>
+                </li>
+                {isAdmin && onOpenAdmin && (
                   <li>
-                    <button
-                      type="button"
-                      onClick={_props.onOpenOrders}
-                      className="hover:text-white transition-colors cursor-pointer"
-                    >
-                      My Orders
+                    <button type="button" onClick={onOpenAdmin} className="text-[#86EFAC] hover:text-white cursor-pointer">
+                      Admin Panel
                     </button>
                   </li>
                 )}
               </ul>
             </div>
 
-            {/* Column 3: Delivery & Policies */}
-            <div className="lg:col-span-3 space-y-3.5">
-              <h3 className="text-xs font-semibold uppercase tracking-[0.1em] text-white">
-                Delivery &amp; Policies
-              </h3>
-              <p className="text-xs text-white/65 leading-relaxed font-mono tabular-nums">
-                {formatINR(settings.baseCharge)} up to {settings.baseWeightLimitKg} kg · +{formatINR(settings.extraChargePerKg)}/kg extra
-              </p>
-              <ul className="space-y-2.5 text-sm text-white/70 pt-1">
+            <div className="lg:col-span-3 space-y-3">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-white">Policies</h3>
+              <ul className="space-y-2 text-sm text-white/70">
                 <li>
-                  <button
-                    type="button"
-                    onClick={() => setActivePolicy('freshness')}
-                    className="hover:text-white transition-colors cursor-pointer text-left"
-                  >
+                  <button type="button" onClick={() => setActivePolicy('freshness')} className="hover:text-white cursor-pointer text-left">
                     Freshness &amp; Refund Policy
                   </button>
                 </li>
                 <li>
-                  <button
-                    type="button"
-                    onClick={() => setActivePolicy('delivery')}
-                    className="hover:text-white transition-colors cursor-pointer text-left"
-                  >
+                  <button type="button" onClick={() => setActivePolicy('delivery')} className="hover:text-white cursor-pointer text-left">
                     Delivery Terms
                   </button>
                 </li>
                 <li>
-                  <button
-                    type="button"
-                    onClick={() => setActivePolicy('privacy')}
-                    className="hover:text-white transition-colors cursor-pointer text-left"
-                  >
+                  <button type="button" onClick={() => setActivePolicy('privacy')} className="hover:text-white cursor-pointer text-left">
                     Privacy Policy
                   </button>
                 </li>
               </ul>
             </div>
 
-            {/* Column 4: Customer Support */}
-            <div className="lg:col-span-3 space-y-3.5">
-              <h3 className="text-xs font-semibold uppercase tracking-[0.1em] text-white">
-                Customer Support
-              </h3>
-              <p className="text-xs text-white/65 leading-relaxed">
-                Daily dispatch desk open 7:00 AM – 10:00 PM across {activeAreas.length} Visakhapatnam neighborhoods.
-              </p>
-              <div className="space-y-2.5 pt-1 text-sm">
+            <div className="lg:col-span-3 space-y-3">
+              <h3 className="text-xs font-semibold uppercase tracking-wider text-white">Support</h3>
+              <div className="space-y-2 text-sm">
                 <a
                   href={`tel:${(settings.supportPhone || '+91 891 255 0140').replace(/\s+/g, '')}`}
-                  className="flex items-center gap-2.5 text-white/85 hover:text-[#A7E0B8] transition-colors"
+                  className="flex items-center gap-2 text-white/85 hover:text-[#86EFAC]"
                 >
-                  <Phone className="w-4 h-4 text-[#A7E0B8] shrink-0" aria-hidden="true" />
-                  <span className="font-mono tabular-nums">
-                    {settings.supportPhone || '+91 891 255 0140'}
-                  </span>
+                  <Phone className="w-4 h-4 text-[#86EFAC] shrink-0" aria-hidden="true" />
+                  <span className="tabular-nums">{settings.supportPhone || '+91 891 255 0140'}</span>
                 </a>
                 <a
                   href={`mailto:${settings.supportEmail || 'care@ahaarfresh.in'}`}
-                  className="flex items-center gap-2.5 text-white/85 hover:text-[#A7E0B8] transition-colors"
+                  className="flex items-center gap-2 text-white/85 hover:text-[#86EFAC]"
                 >
-                  <Mail className="w-4 h-4 text-[#A7E0B8] shrink-0" aria-hidden="true" />
-                  <span className="truncate">
-                    {settings.supportEmail || 'care@ahaarfresh.in'}
-                  </span>
+                  <Mail className="w-4 h-4 text-[#86EFAC] shrink-0" aria-hidden="true" />
+                  <span className="truncate">{settings.supportEmail || 'care@ahaarfresh.in'}</span>
                 </a>
               </div>
             </div>
           </div>
 
-          <div className="pt-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs text-white/55">
-            <span>
-              © {new Date().getFullYear()} AHAAR Fresh Vegetables · Visakhapatnam, Andhra Pradesh
-            </span>
-            <span>Pay on Delivery (Cash or UPI) · 12-hour freshness guarantee</span>
+          <div className="pt-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-xs text-white/55">
+            <span>© {new Date().getFullYear()} AHAAR Fresh Vegetables · Visakhapatnam</span>
+            <span>Pay on Delivery (Cash or UPI)</span>
           </div>
         </div>
       </footer>
@@ -987,14 +969,18 @@ export function StorefrontView(_props: StorefrontViewProps = {}) {
       {/* Policy Modal */}
       {activePolicy && (
         <div
-          className="fixed inset-0 z-50 bg-[#142419]/45 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-[#0B110E]/65 backdrop-blur-[2px] flex items-center justify-center p-4"
           role="dialog"
           aria-modal="true"
           aria-label="Store policy details"
+          onClick={() => setActivePolicy(null)}
         >
-          <div className="bg-white border border-[#E2E8DF] rounded-xl max-w-lg w-full p-6 sm:p-8 shadow-xl">
-            <div className="flex items-center justify-between gap-4 mb-4">
-              <h3 className="font-display text-xl font-semibold text-[#142419]">
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="animate-toast-pop bg-white dark:bg-[#131C17] border border-[#E5E7EB] dark:border-[#26352C] rounded-2xl max-w-lg w-full p-6 shadow-2xl"
+          >
+            <div className="flex items-center justify-between gap-4 mb-3">
+              <h3 className="text-lg font-bold text-[#111827] dark:text-white">
                 {activePolicy === 'freshness' && 'Freshness & Refund Policy'}
                 {activePolicy === 'delivery' && 'Delivery Terms'}
                 {activePolicy === 'privacy' && 'Privacy Policy'}
@@ -1003,19 +989,19 @@ export function StorefrontView(_props: StorefrontViewProps = {}) {
                 type="button"
                 onClick={() => setActivePolicy(null)}
                 aria-label="Close policy dialog"
-                className="p-2 rounded-lg text-[#4A5D50] hover:bg-[#F2F5F0] cursor-pointer"
+                className="p-2 rounded-lg text-[#6B7280] dark:text-[#9CA3AF] hover:bg-[#F3F4F6] dark:hover:bg-[#1F2D25] cursor-pointer"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
-            <div className="text-sm text-[#4A5D50] leading-relaxed space-y-3">
+            <div className="text-sm text-[#4B5563] dark:text-[#D1D5DB] leading-relaxed space-y-2.5">
               {activePolicy === 'freshness' && (
                 <>
                   <p>
                     Every item delivered by AHAAR is inspected for freshness before dispatch. If any vegetable arrives damaged, wilted, or short in weight, contact us within 12 hours of delivery with your Order ID.
                   </p>
                   <p>
-                    Verified quality issues receive an immediate replacement pack in the next evening slot or a prompt refund adjustment.
+                    Verified quality issues receive a replacement pack in the next evening slot or a prompt refund adjustment.
                   </p>
                 </>
               )}
@@ -1023,30 +1009,31 @@ export function StorefrontView(_props: StorefrontViewProps = {}) {
                 <>
                   <p>
                     Orders confirmed before midnight are scheduled for{' '}
-                    <strong className="text-[#142419]">
+                    <strong className="text-[#111827] dark:text-white">
                       {settings.deliveryTimingLabel} ({settings.deliveryWindow})
                     </strong>{' '}
-                    across our {activeAreas.length} approved Visakhapatnam neighborhoods.
+                    across {activeAreas.length} Visakhapatnam neighborhoods.
                   </p>
                   <p>
-                    Delivery and handling is {formatINR(settings.baseCharge)} for orders up to {settings.baseWeightLimitKg} kg, plus {formatINR(settings.extraChargePerKg)} per additional kg.
+                    Delivery and handling is {formatINR(settings.baseCharge)} up to {settings.baseWeightLimitKg} kg, plus {formatINR(settings.extraChargePerKg)} per additional kg.
                   </p>
                 </>
               )}
               {activePolicy === 'privacy' && (
                 <>
                   <p>
-                    AHAAR collects your name, phone number, and delivery address strictly to fulfill your vegetable deliveries and send WhatsApp order confirmations.
+                    AHAAR collects your name, phone number, and delivery address strictly to fulfill your vegetable deliveries and send order confirmations.
                   </p>
-                  <p>
-                    Your contact details are never sold or shared with third-party marketers.
-                  </p>
+                  <p>Your contact details are never sold or shared with third-party marketers.</p>
                 </>
               )}
             </div>
           </div>
         </div>
       )}
+
+      {/* Interactive Traditional Andhra Recipe Modal */}
+      <RecipeModal recipe={activeRecipe} onClose={() => setActiveRecipe(null)} />
     </div>
   );
 }

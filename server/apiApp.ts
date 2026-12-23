@@ -605,14 +605,21 @@ async function loadAuthoritativeStoreData(): Promise<{
     fetchFirestoreDocument<DeliverySettings>('settings/delivery'),
   ]);
 
+  const isLegacySeedSettings =
+    !!liveSettings &&
+    (!liveSettings.deliveryWindow ||
+      liveSettings.deliveryWindow.trim() === '5:00 PM – 8:30 PM');
+
   const resolvedSettings: DeliverySettings = liveSettings
     ? {
         ...liveSettings,
-        deliveryWindow:
-          !liveSettings.deliveryWindow ||
-          liveSettings.deliveryWindow.trim() === '5:00 PM – 8:30 PM'
-            ? SEED_DELIVERY_SETTINGS.deliveryWindow
-            : liveSettings.deliveryWindow,
+        extraChargePerKg:
+          isLegacySeedSettings && liveSettings.extraChargePerKg === 15
+            ? SEED_DELIVERY_SETTINGS.extraChargePerKg
+            : liveSettings.extraChargePerKg,
+        deliveryWindow: isLegacySeedSettings
+          ? SEED_DELIVERY_SETTINGS.deliveryWindow
+          : liveSettings.deliveryWindow,
       }
     : SEED_DELIVERY_SETTINGS;
 
@@ -942,8 +949,8 @@ export function createApiApp(): express.Express {
 
         const totalWeightKg = Number((totalGrams / 1000).toFixed(2));
         const deliveryCharge = computeDeliveryCharge(totalWeightKg, settings);
-        const finalTotal = Math.round(subtotal + deliveryCharge);
-        const amountPaise = finalTotal * 100;
+        const finalTotal = Math.round((subtotal + deliveryCharge) * 100) / 100;
+        const amountPaise = Math.round(finalTotal * 100);
 
         const orderId = `ord_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
         const orderNumber = generateOrderNumber();
@@ -1458,7 +1465,7 @@ export function createApiApp(): express.Express {
 
         const totalWeightKg = Number((totalGrams / 1000).toFixed(2));
         const deliveryCharge = computeDeliveryCharge(totalWeightKg, settings);
-        const finalTotal = Math.round(subtotal + deliveryCharge);
+        const finalTotal = Math.round((subtotal + deliveryCharge) * 100) / 100;
         const orderId = `ord_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
         const orderNumber = generateOrderNumber();
         const deliveryTiming = `${settings.deliveryTimingLabel || 'Tomorrow Evening'} (${settings.deliveryWindow || '5:30 PM – 10:00 PM'})`.slice(0, 60);

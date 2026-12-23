@@ -15,9 +15,9 @@ const STEPS: { key: OrderStatus; label: string }[] = [
 export function OrderProgressStepper({ status }: OrderProgressStepperProps) {
   if (status === 'cancelled') {
     return (
-      <div className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-[#FDF4F2] border border-[#993D2D]/25 text-xs font-medium text-[#7A2B1E]">
-        <XCircle className="w-4 h-4 text-[#993D2D] shrink-0" aria-hidden="true" />
-        <span>This order was cancelled. Reach out to support if you need assistance.</span>
+      <div className="flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-[#FEF2F2] dark:bg-[#2C1616] border border-[#FECACA] dark:border-[#7F1D1D] text-xs font-medium text-[#991B1B] dark:text-[#FCA5A5]">
+        <XCircle className="w-4 h-4 text-[#DC2626] dark:text-[#F87171] shrink-0" aria-hidden="true" />
+        <span>This order was cancelled. Contact support if you need help.</span>
       </div>
     );
   }
@@ -28,10 +28,7 @@ export function OrderProgressStepper({ status }: OrderProgressStepperProps) {
   );
 
   return (
-    <div
-      aria-label="Order fulfillment progress"
-      className="pt-1 pb-2"
-    >
+    <div aria-label="Order fulfillment progress" className="pt-1 pb-1">
       <div className="grid grid-cols-4 gap-2 relative">
         {STEPS.map((step, idx) => {
           const isCompleted = idx < activeIndex || (idx === activeIndex && status === 'delivered');
@@ -42,18 +39,18 @@ export function OrderProgressStepper({ status }: OrderProgressStepperProps) {
               {!isLast && (
                 <div
                   aria-hidden="true"
-                  className={`absolute top-3.5 left-[50%] w-full h-[2px] ${
-                    idx < activeIndex ? 'bg-[#1B6E3A]' : 'bg-[#E2E8DF]'
+                  className={`absolute top-3.5 left-[50%] w-full h-[2px] transition-colors duration-300 ${
+                    idx < activeIndex ? 'bg-[#0C831F] dark:bg-[#22C55E]' : 'bg-[#E5E7EB] dark:bg-[#26352C]'
                   }`}
                 />
               )}
               <span
-                className={`relative z-10 w-7 h-7 rounded-full flex items-center justify-center text-[11px] font-semibold transition-colors ${
+                className={`relative z-10 w-7 h-7 rounded-full flex items-center justify-center text-[11px] font-bold transition-all duration-300 ${
                   isCompleted
-                    ? 'bg-[#1B6E3A] text-white'
+                    ? 'bg-[#0C831F] text-white'
                     : isCurrent
-                      ? 'bg-[#142419] text-white ring-4 ring-[#1B6E3A]/15'
-                      : 'bg-[#F2F5F0] text-[#4A5D50] border border-[#DCE5D9]'
+                      ? 'bg-[#111827] dark:bg-[#22C55E] text-white dark:text-[#07160C] ring-4 ring-[#0C831F]/15 dark:ring-[#22C55E]/20'
+                      : 'bg-[#F3F4F6] dark:bg-[#1A251F] text-[#6B7280] dark:text-[#9CA3AF] border border-[#E5E7EB] dark:border-[#2C3E33]'
                 }`}
               >
                 {isCompleted ? (
@@ -67,10 +64,10 @@ export function OrderProgressStepper({ status }: OrderProgressStepperProps) {
                 )}
               </span>
               <span
-                className={`mt-2 text-[10px] sm:text-[11px] leading-tight ${
+                className={`mt-1.5 text-[10px] sm:text-[11px] leading-tight ${
                   isCompleted || isCurrent
-                    ? 'font-semibold text-[#142419]'
-                    : 'font-medium text-[#4A5D50]'
+                    ? 'font-semibold text-[#111827] dark:text-white'
+                    : 'font-medium text-[#6B7280] dark:text-[#9CA3AF]'
                 }`}
               >
                 {step.label}

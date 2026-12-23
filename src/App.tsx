@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { ArrowUp } from 'lucide-react';
 import { AdminDashboard } from './components/AdminDashboard.tsx';
 import { AuthModal } from './components/AuthModal.tsx';
 import { CartDrawer } from './components/CartDrawer.tsx';
@@ -10,6 +11,7 @@ import { Navbar, type AppView } from './components/Navbar.tsx';
 import { OrderConfirmationView } from './components/OrderConfirmationView.tsx';
 import { StorefrontView } from './components/StorefrontView.tsx';
 import { StoreProvider, useStore } from './context/StoreContext.tsx';
+import { ThemeProvider } from './context/ThemeContext.tsx';
 import type { Order } from './types/ahar.ts';
 
 function getInitialViewFromUrl(): AppView {
@@ -19,7 +21,35 @@ function getInitialViewFromUrl(): AppView {
   if (path === '/admin' || path === '/admin/' || hash === '#admin') {
     return 'admin';
   }
+  if (path === '/orders' || path === '/orders/' || hash === '#orders') {
+    return 'orders';
+  }
   return 'store';
+}
+
+function BackToTopButton() {
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    const onScroll = () => setVisible(window.scrollY > 600);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  if (!visible) return null;
+
+  return (
+    <button
+      type="button"
+      onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+      aria-label="Scroll back to top"
+      title="Back to top"
+      className="animate-toast-pop fixed bottom-20 md:bottom-5 left-4 z-30 w-10 h-10 rounded-full bg-white dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#2C3E33] text-[#111827] dark:text-[#E5E7EB] hover:border-[#0C831F] dark:hover:border-[#22C55E] hover:text-[#0C831F] dark:hover:text-[#4ADE80] shadow-md flex items-center justify-center transition-colors cursor-pointer"
+    >
+      <ArrowUp className="w-4 h-4" aria-hidden="true" />
+    </button>
+  );
 }
 
 function AhaarAppShell() {
@@ -41,7 +71,7 @@ function AhaarAppShell() {
 
   const handleNavigate = (view: AppView, sectionId?: string) => {
     setActiveView(view);
-    const targetPath = view === 'admin' ? '/admin' : '/';
+    const targetPath = view === 'admin' ? '/admin' : view === 'orders' ? '/orders' : '/';
     if (window.location.pathname !== targetPath) {
       window.history.pushState({}, '', targetPath);
     }
@@ -69,7 +99,7 @@ function AhaarAppShell() {
     activeView !== 'checkout' && activeView !== 'confirmation';
 
   return (
-    <div className="min-h-screen bg-[#FAFBF9] text-[#142419] flex flex-col">
+    <div className="min-h-screen bg-[#F5F6F7] dark:bg-[#0B110E] text-[#111827] dark:text-[#F3F4F6] flex flex-col transition-colors duration-200">
       <Navbar activeView={activeView} onNavigate={handleNavigate} />
 
       <main className="flex-1">
@@ -110,6 +140,7 @@ function AhaarAppShell() {
       </main>
 
       {showFloatingCartBar && <CartPopBar />}
+      <BackToTopButton />
 
       <CartDrawer onProceedToCheckout={() => handleNavigate('checkout')} />
 
@@ -126,9 +157,11 @@ function AhaarAppShell() {
 export default function App() {
   return (
     <ErrorBoundary>
-      <StoreProvider>
-        <AhaarAppShell />
-      </StoreProvider>
+      <ThemeProvider>
+        <StoreProvider>
+          <AhaarAppShell />
+        </StoreProvider>
+      </ThemeProvider>
     </ErrorBoundary>
   );
 }
