@@ -20,6 +20,7 @@ import {
   authFetch,
   formatFirebaseAuthError,
   logOut,
+  safeParseJson,
   signInWithGoogle,
   testFirestoreConnection,
 } from '../lib/firebase.ts';
@@ -198,15 +199,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           setAdminOtpVerified(false);
           return false;
         }
-        const data = (await res.json()) as {
+        const { data } = await safeParseJson<{
           isAdmin?: boolean;
           otpVerified?: boolean;
           emailDeliveryConfigured?: boolean;
-        };
-        const adminOk = Boolean(data.isAdmin);
+        }>(res);
+        const adminOk = Boolean(data?.isAdmin);
         setIsAdmin(adminOk);
-        setAdminOtpVerified(Boolean(data.otpVerified));
-        setEmailOtpConfigured(Boolean(data.emailDeliveryConfigured));
+        setAdminOtpVerified(Boolean(data?.otpVerified));
+        setEmailOtpConfigured(Boolean(data?.emailDeliveryConfigured));
         return adminOk;
       } catch {
         setIsAdmin(false);
@@ -221,7 +222,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     testFirestoreConnection();
     refreshCatalog();
     fetch('/api/config/integrations')
-      .then((r) => (r.ok ? r.json() : null))
+      .then(async (r) => {
+        if (!r.ok) return null;
+        const parsed = await safeParseJson<IntegrationCapabilities>(r);
+        return parsed.isJson ? parsed.data : null;
+      })
       .then((data) => {
         if (data) setIntegrations(data);
       })
@@ -369,9 +374,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const requestAdminOtp = useCallback(async () => {
     const res = await authFetch('/api/admin/otp/request', { method: 'POST' });
-    const data = await res.json();
-    if (!res.ok) {
-      throw new Error(data.error || 'Could not send email verification code.');
+    const { data, isJson } = await safeParseJson<{
+      error?: string;
+      challengeToken?: string;
+      sent?: boolean;
+      deliveryMethod?: string;
+      message?: string;
+      previewOtp?: string;
+    }>(res);
+    if (!res.ok || !isJson || !data) {
+      throw new Error(data?.error || 'Could not send email verification code right now.');
     }
     otpChallengeTokenRef.current =
       typeof data.challengeToken === 'string' ? data.challengeToken : null;
@@ -391,9 +403,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         challengeToken: otpChallengeTokenRef.current || undefined,
       }),
     });
-    const data = await res.json();
-    if (!res.ok || !data.verified || !data.adminOtpToken) {
-      throw new Error(data.error || 'Verification failed.');
+    const { data, isJson } = await safeParseJson<{
+      error?: string;
+      verified?: boolean;
+      adminOtpToken?: string;
+    }>(res);
+    if (!res.ok || !isJson || !data?.verified || !data.adminOtpToken) {
+      throw new Error(data?.error || 'Verification failed.');
     }
     otpChallengeTokenRef.current = null;
     adminOtpTokenRef.current = data.adminOtpToken;

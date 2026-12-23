@@ -24,6 +24,8 @@ import {
 } from '../data/seedCatalog.ts';
 import type {
   Category,
+  CartItem,
+  CheckoutFormInput,
   DeliveryArea,
   DeliverySettings,
   Order,
@@ -34,6 +36,12 @@ import type {
   UserProfile,
 } from '../types/ahar.ts';
 import { db, handleFirestoreError, OperationType } from './firebase.ts';
+import {
+  computeDeliveryCharge,
+  computeUnitPrice,
+  findApprovedDeliveryArea,
+  parseWeightGrams,
+} from './pricing.ts';
 
 export async function loadStorefrontCatalog(): Promise<{
   categories: Category[];
@@ -519,4 +527,218 @@ export async function checkIsUserAdmin(): Promise<{
   otpVerified: boolean;
 }> {
   return { isAdmin: false, otpVerified: false };
+}
+
+function generateClientOrderNumber(): string {
+  const now = new Date();
+  const yymmdd = `${String(now.getFullYear()).slice(-2)}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}`;
+  const rand = Math.floor(0x1000 + Math.random() * 0xefff)
+    .toString(16)
+    .toUpperCase()
+    .slice(0, 4);
+  return `AHR-${yymmdd}-${rand}`;
+}
+
+/**
+ * Direct Firestore order commit used strictly as a resilient fallback if /api/orders/place
+ * fails with a serverless error (e.g., Vercel cold-start/crash).
+ * Re-validates prices, stock, pack sizes, and approved Visakhapatnam delivery area
+ * against fresh Firestore docs and writes strictly within firestore.rules constraints.
+ */
+export async function placeVerifiedDirectOrder(params: {
+  uid: string;
+  userEmail: string;
+  items: CartItem[];
+  customer: CheckoutFormInput;
+}): Promise<Order> {
+  const { uid, userEmail, items, customer } = params;
+
+  if (!items || items.length === 0) {
+    throw new Error('Your cart is empty.');
+  }
+  if (items.length > 50) {
+    throw new Error('Too many line items in a single order.');
+  }
+
+  const customerName = String(customer.customerName || '').trim().slice(0, 120);
+  const rawMobile = String(customer.mobileNumber || '').trim();
+  const sanitizedMobile = rawMobile
+    .replace(/[^0-9+\-\s]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const digitsOnly = sanitizedMobile.replace(/\D/g, '');
+  if (customerName.length < 2) {
+    throw new Error('Please enter a valid customer name.');
+  }
+  if (
+    digitsOnly.length < 10 ||
+    digitsOnly.length > 13 ||
+    !/^[0-9+\-\s]{10,15}$/.test(sanitizedMobile)
+  ) {
+    throw new Error('Please enter a valid 10-digit mobile number.');
+  }
+  const fullAddress = String(customer.fullAddress || '').trim().slice(0, 300);
+  const flatNumber = String(customer.flatNumber || '').trim().slice(0, 80);
+  const landmark = String(customer.landmark || '').trim().slice(0, 120);
+  const deliveryInstructions = String(customer.deliveryInstructions || '').trim().slice(0, 300);
+  if (fullAddress.length < 5 || !flatNumber || !landmark) {
+    throw new Error('Please complete your flat/house number, full address, and landmark.');
+  }
+
+  const catalog = await loadStorefrontCatalog();
+  const approvedArea = findApprovedDeliveryArea(customer.deliveryArea, catalog.deliveryAreas);
+  if (!approvedArea) {
+    throw new Error(
+      `Sorry, we do not currently deliver to "${customer.deliveryArea || 'this location'}".`,
+    );
+  }
+
+  const productMap = new Map(catalog.products.map((p) => [p.id, p]));
+  let subtotal = 0;
+  let totalGrams = 0;
+  const verifiedItems: OrderItem[] = [];
+
+  for (let idx = 0; idx < items.length; idx++) {
+    const line = items[idx];
+    const product = productMap.get(line.productId);
+    if (!product) {
+      throw new Error(`Product "${line.productName}" was not found.`);
+    }
+    if (!product.isAvailable || product.stockKg <= 0) {
+      throw new Error(`${product.name} is currently unavailable. Please remove it from your cart.`);
+    }
+    const units = Number(line.units || 0);
+    if (!Number.isInteger(units) || units < 1 || units > 50) {
+      throw new Error(`Invalid quantity for ${product.name}.`);
+    }
+
+    const weightGrams = parseWeightGrams(line.quantityLabel, line.weightGrams);
+    const lineWeightKg = (weightGrams * units) / 1000;
+    if (lineWeightKg > product.stockKg) {
+      throw new Error(`Only ${product.stockKg} kg of ${product.name} is available right now.`);
+    }
+
+    const unitPrice = computeUnitPrice(product.pricePerKg, weightGrams);
+    const lineTotal = unitPrice * units;
+    subtotal += lineTotal;
+    totalGrams += weightGrams * units;
+
+    const itemRand = Math.random().toString(36).slice(2, 8);
+    verifiedItems.push({
+      id: `item_${idx + 1}_${itemRand}`,
+      productId: product.id,
+      productName: product.name,
+      teluguName: product.teluguName || '',
+      quantityLabel:
+        line.quantityLabel.toLowerCase() === 'custom'
+          ? `${weightGrams} g`
+          : line.quantityLabel.slice(0, 40),
+      weightGrams,
+      units,
+      unitPrice,
+      lineTotal,
+    });
+  }
+
+  const totalWeightKg = Number((totalGrams / 1000).toFixed(2));
+  const deliveryCharge = computeDeliveryCharge(totalWeightKg, catalog.settings);
+  const finalTotal = Math.round((subtotal + deliveryCharge) * 100) / 100;
+  const orderRand = Math.random().toString(36).slice(2, 10);
+  const orderId = `ord_${Date.now()}_${orderRand}`;
+  const orderNumber = generateClientOrderNumber();
+  const deliveryTiming =
+    `${catalog.settings.deliveryTimingLabel || 'Tomorrow Evening'} (${catalog.settings.deliveryWindow || '5:30 PM – 10:00 PM'})`.slice(
+      0,
+      60,
+    );
+  const itemsSummary = verifiedItems
+    .map((i) => `${i.productName} (${i.quantityLabel} x${i.units})`)
+    .join(', ')
+    .slice(0, 490);
+
+  const orderDoc: Record<string, unknown> = {
+    id: orderId,
+    orderNumber,
+    userId: uid,
+    userEmail: (userEmail || '').slice(0, 160),
+    customerName,
+    mobileNumber: sanitizedMobile,
+    deliveryArea: approvedArea.name,
+    fullAddress,
+    flatNumber,
+    landmark,
+    deliveryInstructions,
+    deliveryTiming,
+    itemCount: verifiedItems.length,
+    itemsSummary,
+    totalWeightKg,
+    subtotal,
+    deliveryCharge,
+    finalTotal,
+    paymentStatus: 'pending',
+    paymentProvider: 'pay_on_delivery',
+    razorpayOrderId: 'deferred',
+    razorpayPaymentId: 'pending',
+    orderStatus: 'confirmed',
+    n8nStatus: 'not_configured',
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+
+  // Step 1: commit parent order doc first so firestore.rules exists() check on /items passes
+  try {
+    await setDoc(doc(db, 'orders', orderId), orderDoc);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `orders/${orderId}`);
+  }
+
+  // Step 2: commit line items subcollection
+  try {
+    const batch = writeBatch(db);
+    for (const item of verifiedItems) {
+      batch.set(doc(db, 'orders', orderId, 'items', item.id), {
+        id: item.id,
+        productId: item.productId,
+        productName: item.productName,
+        teluguName: item.teluguName || '',
+        quantityLabel: item.quantityLabel,
+        weightGrams: item.weightGrams,
+        units: item.units,
+        unitPrice: item.unitPrice,
+        lineTotal: item.lineTotal,
+        createdAt: serverTimestamp(),
+      });
+    }
+    await batch.commit();
+  } catch (err) {
+    console.warn('Order items subcollection write warning:', err);
+  }
+
+  return {
+    id: orderId,
+    orderNumber,
+    userId: uid,
+    userEmail,
+    customerName,
+    mobileNumber: sanitizedMobile,
+    deliveryArea: approvedArea.name,
+    fullAddress,
+    flatNumber,
+    landmark,
+    deliveryInstructions,
+    deliveryTiming,
+    itemCount: verifiedItems.length,
+    itemsSummary,
+    totalWeightKg,
+    subtotal,
+    deliveryCharge,
+    finalTotal,
+    paymentStatus: 'pending',
+    paymentProvider: 'pay_on_delivery',
+    razorpayOrderId: 'deferred',
+    razorpayPaymentId: 'pending',
+    orderStatus: 'confirmed',
+    n8nStatus: 'not_configured',
+    items: verifiedItems,
+  };
 }

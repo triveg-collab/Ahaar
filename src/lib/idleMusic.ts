@@ -69,6 +69,19 @@ const SCENE_MELODIES: { tempoMs: number; notes: (number | null)[]; wave: Oscilla
       587.33, 659.25, 783.99, 1046.5, null, null, 783.99, null,
     ],
   },
+  // Scene 5: Monster vs Genie Rescue — dramatic suspense to heroic victory fanfare
+  {
+    tempoMs: 220,
+    wave: 'triangle',
+    volume: 0.05,
+    notes: [
+      293.66, null, 311.13, 293.66, 261.63, null, 246.94, null,
+      293.66, 349.23, 440.0, 415.3, 440.0, null, 349.23, null,
+      392.0, 493.88, 587.33, null, 587.33, 659.25, 783.99, null,
+      659.25, 783.99, 987.77, 1046.5, 987.77, 880.0, 783.99, null,
+      523.25, 659.25, 783.99, 1046.5, null, 1046.5, null, null,
+    ],
+  },
 ];
 
 let sharedCtx: AudioContext | null = null;

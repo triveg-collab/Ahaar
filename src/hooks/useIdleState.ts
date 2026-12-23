@@ -8,7 +8,7 @@ import {
 } from '../lib/idleMusic.ts';
 
 const PREF_KEY = 'ahaar_idle_fx_v2';
-export const TOTAL_IDLE_SCENES = 5;
+export const TOTAL_IDLE_SCENES = 6;
 
 interface UseIdleStateOptions {
   /** Milliseconds of inactivity before entering idle mode */

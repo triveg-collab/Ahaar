@@ -384,6 +384,26 @@ export function StorefrontView({
                 </button>
               </form>
 
+              {searchOpen && !showSearchIdleFx && searchQuery.trim().length === 0 && (
+                <div className="absolute left-0 right-0 mt-1.5 bg-white dark:bg-[#16211B] border border-[#E5E7EB] dark:border-[#2C3E33] rounded-xl shadow-xl p-3 z-30">
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-[#6B7280] dark:text-[#9CA3AF] mb-2">
+                    Popular Daily Staples
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {products.slice(0, 6).map((item) => (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => jumpToProduct(item)}
+                        className="px-2.5 py-1.5 text-xs font-medium rounded-lg bg-[#F5F6F7] dark:bg-[#1E2C24] border border-[#E5E7EB] dark:border-[#2C3E33] text-[#111827] dark:text-[#E5E7EB] hover:border-[#0C831F] dark:hover:border-[#22C55E] hover:text-[#0C831F] dark:hover:text-[#4ADE80] transition-colors cursor-pointer"
+                      >
+                        {item.name}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {searchOpen && searchQuery.trim().length > 0 && (
                 <div className="absolute left-0 right-0 mt-1.5 bg-white dark:bg-[#16211B] border border-[#E5E7EB] dark:border-[#2C3E33] rounded-xl shadow-xl overflow-hidden z-30">
                   {searchMatches.length === 0 ? (

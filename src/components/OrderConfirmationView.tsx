@@ -1,4 +1,14 @@
-import { CheckCircle2, Clock, MapPin, MessageSquare, Receipt } from 'lucide-react';
+import { useState } from 'react';
+import {
+  Check,
+  CheckCircle2,
+  Clock,
+  Copy,
+  MapPin,
+  MessageSquare,
+  Receipt,
+  Share2,
+} from 'lucide-react';
 import { formatINR } from '../lib/pricing.ts';
 import type { Order } from '../types/ahar.ts';
 import { OrderProgressStepper } from './OrderProgressStepper.tsx';
@@ -14,6 +24,22 @@ export function OrderConfirmationView({
   onContinueShopping,
   onViewOrders,
 }: OrderConfirmationViewProps) {
+  const [copiedId, setCopiedId] = useState(false);
+
+  const handleCopyOrderId = () => {
+    try {
+      navigator.clipboard?.writeText(order.orderNumber).catch(() => {});
+      setCopiedId(true);
+      window.setTimeout(() => setCopiedId(false), 1800);
+    } catch {
+      // ignore clipboard errors
+    }
+  };
+
+  const whatsappReceiptText = encodeURIComponent(
+    `AHAAR Order Confirmed!\nOrder ID: ${order.orderNumber}\nSlot: ${order.deliveryTiming}\nArea: ${order.deliveryArea}\nItems: ${order.itemsSummary}\nTotal (${order.totalWeightKg} kg): ${formatINR(order.finalTotal)} (Pay on Delivery)`,
+  );
+
   return (
     <div className="max-w-3xl mx-auto px-4 sm:px-6 py-8 sm:py-12 pb-24">
       <div className="bg-white dark:bg-[#131C17] border border-[#E5E7EB] dark:border-[#26352C] rounded-2xl p-6 sm:p-10 space-y-8 retail-card-shadow">
@@ -35,9 +61,24 @@ export function OrderConfirmationView({
 
           <div className="text-left sm:text-right">
             <span className="block text-xs text-[#6B7280] dark:text-[#9CA3AF]">Order ID</span>
-            <span className="font-mono text-base font-bold text-[#111827] dark:text-white tabular-nums">
-              {order.orderNumber}
-            </span>
+            <button
+              type="button"
+              onClick={handleCopyOrderId}
+              className="inline-flex items-center gap-1.5 font-mono text-base font-bold text-[#111827] dark:text-white hover:text-[#0C831F] dark:hover:text-[#4ADE80] tabular-nums transition-colors cursor-pointer"
+              title="Tap to copy Order ID"
+            >
+              <span>{order.orderNumber}</span>
+              {copiedId ? (
+                <Check className="w-4 h-4 text-[#0C831F] dark:text-[#4ADE80]" />
+              ) : (
+                <Copy className="w-3.5 h-3.5 text-[#6B7280] dark:text-[#9CA3AF]" />
+              )}
+            </button>
+            {copiedId && (
+              <span className="block text-[11px] font-medium text-[#0C831F] dark:text-[#4ADE80]">
+                Copied!
+              </span>
+            )}
           </div>
         </div>
 
@@ -209,6 +250,15 @@ export function OrderConfirmationView({
           >
             View My Orders
           </button>
+          <a
+            href={`https://wa.me/?text=${whatsappReceiptText}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-2 px-5 h-11 bg-[#F0FDF4] dark:bg-[#14301E] border border-[#BBF7D0] dark:border-[#1E5631] text-[#0C831F] dark:text-[#4ADE80] text-sm font-semibold rounded-xl hover:bg-[#DCFCE7] dark:hover:bg-[#1B4229] transition-colors"
+          >
+            <Share2 className="w-4 h-4" aria-hidden="true" />
+            <span>Save to WhatsApp</span>
+          </a>
         </div>
       </div>
     </div>

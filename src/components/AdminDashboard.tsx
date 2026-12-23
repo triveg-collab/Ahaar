@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 import { STUDIO_IMAGE_OPTIONS } from '../data/seedCatalog.ts';
 import { useStore } from '../context/StoreContext.tsx';
-import { authFetch } from '../lib/firebase.ts';
+import { authFetch, safeParseJson } from '../lib/firebase.ts';
 import {
   deleteCategoryDoc,
   deleteDeliveryAreaDoc,
@@ -580,13 +580,19 @@ export function AdminDashboard() {
         method: 'POST',
         headers,
       });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || 'Webhook trigger failed.');
-      await updateOrderStatusAdmin(orderId, { n8nStatus: data.n8nStatus });
+      const { data, isJson } = await safeParseJson<{
+        n8nStatus?: 'sent' | 'not_configured' | 'failed';
+        error?: string;
+      }>(res);
+      if (!res.ok || !isJson || !data?.n8nStatus) {
+        throw new Error(data?.error || 'Webhook trigger failed.');
+      }
+      const nextN8nStatus = data.n8nStatus;
+      await updateOrderStatusAdmin(orderId, { n8nStatus: nextN8nStatus });
       setOrders((prev) =>
-        prev.map((o) => (o.id === orderId ? { ...o, n8nStatus: data.n8nStatus } : o)),
+        prev.map((o) => (o.id === orderId ? { ...o, n8nStatus: nextN8nStatus } : o)),
       );
-      flashSuccess(`n8n WhatsApp webhook status: ${data.n8nStatus}`);
+      flashSuccess(`n8n WhatsApp webhook status: ${nextN8nStatus}`);
     } catch (err) {
       setErrorNotice(err instanceof Error ? err.message : 'Webhook failed.');
     }

@@ -135,3 +135,17 @@ export async function authFetch(input: string, init: RequestInit = {}): Promise<
   }
   return fetch(input, { ...init, headers });
 }
+
+export async function safeParseJson<T = Record<string, unknown>>(
+  res: Response,
+): Promise<{ data: T | null; rawText: string; isJson: boolean }> {
+  const rawText = await res.text().catch(() => '');
+  if (!rawText) {
+    return { data: null, rawText: '', isJson: false };
+  }
+  try {
+    return { data: JSON.parse(rawText) as T, rawText, isJson: true };
+  } catch {
+    return { data: null, rawText, isJson: false };
+  }
+}

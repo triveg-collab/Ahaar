@@ -1,9 +1,10 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import * as dotenv from 'dotenv';
 import { getApp, getApps, initializeApp } from 'firebase-admin/app';
-import { getAuth, type DecodedIdToken } from 'firebase-admin/auth';
-import firebaseConfig from '../firebase-applet-config.json' with { type: 'json' };
+import { getAuth, type Auth, type DecodedIdToken } from 'firebase-admin/auth';
 import {
   SEED_DELIVERY_AREAS,
   SEED_DELIVERY_SETTINGS,
@@ -25,18 +26,65 @@ import type {
 
 dotenv.config();
 
+interface FirebaseAppletConfig {
+  projectId: string;
+  appId: string;
+  apiKey: string;
+  firestoreDatabaseId: string;
+}
+
+function loadFirebaseAppletConfig(): FirebaseAppletConfig {
+  const candidates = [
+    path.resolve(process.cwd(), 'firebase-applet-config.json'),
+    path.resolve(process.cwd(), '../firebase-applet-config.json'),
+  ];
+  for (const filePath of candidates) {
+    try {
+      if (fs.existsSync(filePath)) {
+        const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8')) as Partial<FirebaseAppletConfig>;
+        if (parsed.projectId && parsed.firestoreDatabaseId) {
+          return {
+            projectId: parsed.projectId,
+            appId: parsed.appId || '',
+            apiKey: parsed.apiKey || '',
+            firestoreDatabaseId: parsed.firestoreDatabaseId,
+          };
+        }
+      }
+    } catch {
+      // Try next candidate or environment variables
+    }
+  }
+  return {
+    projectId: process.env.FIREBASE_PROJECT_ID?.trim() || 'gen-lang-client-0401270426',
+    appId: process.env.FIREBASE_APP_ID?.trim() || '',
+    apiKey: process.env.FIREBASE_API_KEY?.trim() || '',
+    firestoreDatabaseId:
+      process.env.FIREBASE_DATABASE_ID?.trim() ||
+      'ai-studio-390b5798-2fdb-4f67-8017-c88b4866c3b1',
+  };
+}
+
+const firebaseConfig = loadFirebaseAppletConfig();
+
 const PRIVATE_ADMIN_EMAIL = 'triveg3@gmail.com';
 const SESSION_SECRET =
   process.env.AHAAR_SESSION_SECRET?.trim() ||
   crypto
-    .createHmac('sha256', firebaseConfig.appId)
-    .update(process.env.RAZORPAY_KEY_SECRET?.trim() || firebaseConfig.apiKey)
+    .createHmac('sha256', firebaseConfig.appId || firebaseConfig.projectId)
+    .update(process.env.RAZORPAY_KEY_SECRET?.trim() || firebaseConfig.apiKey || firebaseConfig.projectId)
     .digest('hex');
 
-const adminApp = getApps().length
-  ? getApp()
-  : initializeApp({ projectId: firebaseConfig.projectId });
-const adminAuth = getAuth(adminApp);
+let cachedAdminAuth: Auth | null = null;
+function getAdminAuth(): Auth {
+  if (!cachedAdminAuth) {
+    const adminApp = getApps().length
+      ? getApp()
+      : initializeApp({ projectId: firebaseConfig.projectId });
+    cachedAdminAuth = getAuth(adminApp);
+  }
+  return cachedAdminAuth;
+}
 
 const FIRESTORE_BASE_URL = `https://firestore.googleapis.com/v1/projects/${firebaseConfig.projectId}/databases/${firebaseConfig.firestoreDatabaseId}/documents`;
 
@@ -456,7 +504,7 @@ async function requireAuth(
     return;
   }
   try {
-    const decoded = await adminAuth.verifyIdToken(token);
+    const decoded = await getAdminAuth().verifyIdToken(token);
     if (!decoded.email_verified) {
       res.status(403).json({ error: 'A verified email account is required.' });
       return;
@@ -1616,6 +1664,19 @@ export function createApiApp(): express.Express {
       }
     },
   );
+
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ error: 'API endpoint not found.' });
+  });
+
+  app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    console.error('Unhandled API error:', err);
+    if (!res.headersSent) {
+      res.status(500).json({
+        error: err instanceof Error ? err.message : 'Internal server error.',
+      });
+    }
+  });
 
   return app;
 }
