@@ -822,8 +822,8 @@ export function SearchBarIdleAnimation({ visible, sceneIndex }: SearchBarIdleAni
       const mode = sceneIndex % 5;
 
       if (mode === 0) {
-        // Mini Search Bar preview of Genie Cup story
-        const loopT = elapsed % 9;
+        // Mini Search Bar preview of Genie Cup story (plays once, holds joyful finale until next chapter)
+        const loopT = Math.min(elapsed, 13.5);
         const cupX = Math.max(40, Math.min(72, width * 0.2));
         drawGenieCup(ctx, cupX, groundY, 0.72, loopT > 1 && loopT < 1.6 ? Math.sin(elapsed * 30) * 0.14 : 0, loopT > 1.2);
         const genieScale = loopT < 1.5 ? 0 : Math.min(0.56, ((loopT - 1.5) / 1.1) * 0.56);
@@ -855,7 +855,8 @@ export function SearchBarIdleAnimation({ visible, sceneIndex }: SearchBarIdleAni
           drawCuteVeggie(ctx, sk.kind, sk.x, sk.y, 0.88, sk.dir, elapsed + sk.phase, sk.scarfColor, true, true);
         }
       } else if (mode === 2) {
-        const leadX = ((elapsed * 46) % (width + 140)) - 90;
+        const progress = Math.min(1, elapsed / SCENE_DURATIONS_SEC[2]);
+        const leadX = -90 + progress * (width + 200);
         drawBigGenie(ctx, leadX + 54, groundY + 4, 0.52, 1, elapsed, true);
         VEGGIE_CREW.slice(0, 3).forEach((v, idx) => {
           const vx = leadX - idx * 28;
@@ -896,6 +897,7 @@ interface ScreenIdleOverlayProps {
   visible: boolean;
   sceneIndex: number;
   onDismiss: () => void;
+  onSceneComplete?: () => void;
 }
 
 const SCENE_LABELS = [
@@ -906,21 +908,36 @@ const SCENE_LABELS = [
   'Veggie trampoline party',
 ];
 
+// Each chapter plays once for its full story duration, then smoothly continues to the next
+const SCENE_DURATIONS_SEC = [14.0, 10.5, 10.5, 10.0, 10.0];
+
 /**
  * Full-clarity mobile-HD idle stage (`dpr <= 2`, 30fps cap, compact canvas only!).
+ * Plays all 5 chapters sequentially like a continuous story when idle—never repeats a finished scene.
  * Scene 0 plays the exact requested center-screen Genie Cup Story:
  * Basket -> veggie falls -> hits Genie Cup -> smoke rises -> BIG Genie grows ->
  * Genie lifts the veggie -> sees basket & zaps magic -> veggies spill out ->
  * all vibrate -> POP into happy living dancing vegetables!
  */
-export function ScreenIdleOverlay({ visible, sceneIndex, onDismiss }: ScreenIdleOverlayProps) {
+export function ScreenIdleOverlay({
+  visible,
+  sceneIndex,
+  onDismiss,
+  onSceneComplete,
+}: ScreenIdleOverlayProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const onSceneCompleteRef = useRef(onSceneComplete);
   const { theme } = useTheme();
   const [showBanner, setShowBanner] = useState(false);
+
+  useEffect(() => {
+    onSceneCompleteRef.current = onSceneComplete;
+  }, [onSceneComplete]);
 
   const mode = sceneIndex % 5;
   const isCenterStage = mode === 0 || mode === 3 || mode === 4;
 
+  // Show the notice pill strictly when idle mode first begins (not on every chapter advance)
   useEffect(() => {
     if (!visible) {
       setShowBanner(false);
@@ -931,7 +948,7 @@ export function ScreenIdleOverlay({ visible, sceneIndex, onDismiss }: ScreenIdle
       setShowBanner(false);
     }, 2400);
     return () => window.clearTimeout(hideTimer);
-  }, [visible, sceneIndex]);
+  }, [visible]);
 
   useEffect(() => {
     if (!visible) return;
@@ -976,7 +993,12 @@ export function ScreenIdleOverlay({ visible, sceneIndex, onDismiss }: ScreenIdle
 
     let lastTs = performance.now();
     let elapsed = 0;
+    let completed = false;
+    const duration = SCENE_DURATIONS_SEC[mode];
+    const FADE_SEC = 0.5;
     const FRAME_MS = 33;
+
+    canvas.style.opacity = '0';
 
     const frame = (ts: number) => {
       rafId = requestAnimationFrame(frame);
@@ -987,6 +1009,19 @@ export function ScreenIdleOverlay({ visible, sceneIndex, onDismiss }: ScreenIdle
       lastTs = ts;
       elapsed += dt;
 
+      // Smooth fade-in and fade-out at chapter boundaries (GPU-composited, zero React re-renders)
+      const fadeIn = Math.min(1, elapsed / FADE_SEC);
+      const fadeOut = Math.min(1, Math.max(0, (duration - elapsed) / FADE_SEC));
+      canvas.style.opacity = String(Math.min(fadeIn, fadeOut));
+
+      if (elapsed >= duration) {
+        if (!completed) {
+          completed = true;
+          onSceneCompleteRef.current?.();
+        }
+        return;
+      }
+
       const isDark = theme === 'dark';
       ctx.clearRect(0, 0, width, height);
 
@@ -996,9 +1031,9 @@ export function ScreenIdleOverlay({ visible, sceneIndex, onDismiss }: ScreenIdle
 
       if (mode === 0) {
         // ============================================================
-        // SCENE 0: THE CENTER-SCREEN GENIE CUP MAGIC STORY (14s loop)
+        // SCENE 0: THE CENTER-SCREEN GENIE CUP MAGIC STORY (plays once, then advances)
         // ============================================================
-        const t = elapsed % 14.5;
+        const t = Math.min(elapsed, duration);
 
         // Soft glowing snow stage ground disc under the center story
         ctx.fillStyle = isDark ? 'rgba(15, 39, 54, 0.72)' : 'rgba(255, 255, 255, 0.84)';
@@ -1217,8 +1252,9 @@ export function ScreenIdleOverlay({ visible, sceneIndex, onDismiss }: ScreenIdle
         }
         drawBigGenie(ctx, width - (isCompact ? 50 : 82), groundY - 20, isCompact ? 0.85 : 1.1, -1, elapsed, true);
       } else if (mode === 2) {
-        // Scene 2: Joyful Harvest Hop Conga with music notes
-        const leadX = ((elapsed * 68) % (width + 260)) - 140;
+        // Scene 2: Joyful Harvest Hop Conga marching completely across once
+        const progress = Math.min(1, elapsed / duration);
+        const leadX = -100 + progress * (width + (isCompact ? 260 : 340));
         const vScale = isCompact ? 1.1 : 1.35;
         drawBigGenie(ctx, leadX + 74, groundY - 24, isCompact ? 0.88 : 1.12, 1, elapsed, true);
         VEGGIE_CREW.forEach((v, idx) => {

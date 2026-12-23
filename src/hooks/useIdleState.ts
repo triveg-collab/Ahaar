@@ -50,6 +50,13 @@ export function useIdleState({ timeoutMs = 4000, active = true }: UseIdleStateOp
     setIsIdle(true);
   }, []);
 
+  const advanceScene = useCallback(() => {
+    if (!isIdleRef.current) return;
+    const nextScene = (sceneRef.current + 1) % TOTAL_IDLE_SCENES;
+    sceneRef.current = nextScene;
+    setSceneIndex(nextScene);
+  }, []);
+
   const exitIdle = useCallback(() => {
     previewStampRef.current = 0;
     if (isIdleRef.current) {
@@ -200,6 +207,7 @@ export function useIdleState({ timeoutMs = 4000, active = true }: UseIdleStateOp
     toggleFxEnabled,
     toggleMusicEnabled,
     triggerPreview,
+    advanceScene,
     dismissIdle,
   };
 }

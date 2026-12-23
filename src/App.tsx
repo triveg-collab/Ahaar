@@ -174,6 +174,7 @@ function AhaarAppShell() {
           visible={idleState.isIdle}
           sceneIndex={idleState.sceneIndex}
           onDismiss={idleState.dismissIdle}
+          onSceneComplete={idleState.advanceScene}
         />
       )}
 
