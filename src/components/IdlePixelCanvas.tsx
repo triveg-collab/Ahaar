@@ -22,6 +22,12 @@ interface VeggieSkater {
   trail: TrailPoint[];
 }
 
+function getCrispDpr(): number {
+  if (typeof window === 'undefined') return 1;
+  // Cap at 2 for razor-sharp Retina rendering on mobile without exceeding GPU fill budgets
+  return Math.min(window.devicePixelRatio || 1, 2);
+}
+
 function fillRoundedRect(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -45,6 +51,311 @@ function fillRoundedRect(
   ctx.fill();
 }
 
+function drawSparkleStar(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  r: number,
+  color: string,
+  alpha: number,
+) {
+  if (alpha <= 0.02 || r <= 0.5) return;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(x, y - r);
+  ctx.lineTo(x + r * 0.28, y - r * 0.28);
+  ctx.lineTo(x + r, y);
+  ctx.lineTo(x + r * 0.28, y + r * 0.28);
+  ctx.lineTo(x, y + r);
+  ctx.lineTo(x - r * 0.28, y + r * 0.28);
+  ctx.lineTo(x - r, y);
+  ctx.lineTo(x - r * 0.28, y - r * 0.28);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawMusicNote(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  scale: number,
+  color: string,
+  alpha: number,
+) {
+  if (alpha <= 0.05) return;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = color;
+  ctx.strokeStyle = color;
+  ctx.lineWidth = Math.max(1.2, 1.4 * scale);
+  ctx.beginPath();
+  ctx.ellipse(x, y, 2.8 * scale, 2.1 * scale, -0.3, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(x + 2.3 * scale, y);
+  ctx.lineTo(x + 2.3 * scale, y - 9 * scale);
+  ctx.lineTo(x + 6.5 * scale, y - 7 * scale);
+  ctx.stroke();
+  ctx.restore();
+}
+
+/**
+ * Shiny golden Genie Cup / Lamp pedestal in the center stage.
+ */
+function drawGenieCup(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  scale: number,
+  wobble = 0,
+  glow = false,
+) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(wobble);
+  ctx.scale(scale, scale);
+
+  if (glow) {
+    ctx.fillStyle = 'rgba(253, 224, 71, 0.26)';
+    ctx.beginPath();
+    ctx.ellipse(0, -13, 24, 16, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Soft shadow on snow
+  ctx.fillStyle = 'rgba(0, 0, 0, 0.25)';
+  ctx.beginPath();
+  ctx.ellipse(0, 2, 14, 3.2, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Golden chalice base
+  ctx.fillStyle = '#B45309';
+  fillRoundedRect(ctx, -9, -4, 18, 4.2, 1.8);
+  ctx.fillStyle = '#D97706';
+  fillRoundedRect(ctx, -4, -9, 8, 5.5, 1.5);
+
+  // Cup / lamp bowl
+  ctx.fillStyle = '#F59E0B';
+  ctx.beginPath();
+  ctx.moveTo(-13, -21);
+  ctx.quadraticCurveTo(-15, -8, -4, -8);
+  ctx.lineTo(4, -8);
+  ctx.quadraticCurveTo(15, -8, 13, -21);
+  ctx.closePath();
+  ctx.fill();
+
+  // Ornate cup rim & dark interior opening
+  ctx.fillStyle = '#FDE047';
+  ctx.beginPath();
+  ctx.ellipse(0, -21, 13.5, 3.6, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#0F766E';
+  ctx.beginPath();
+  ctx.ellipse(0, -21, 10.2, 2.2, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Side handles
+  ctx.strokeStyle = '#F59E0B';
+  ctx.lineWidth = 2.4;
+  ctx.beginPath();
+  ctx.arc(-13, -15.5, 4, Math.PI * 0.45, Math.PI * 1.55);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(13, -15.5, 4, -Math.PI * 0.55, Math.PI * 0.55);
+  ctx.stroke();
+
+  // Highlight stripe
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.5)';
+  ctx.beginPath();
+  ctx.ellipse(-5.5, -14, 2.2, 4.6, 0.15, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Emerald jewel center
+  ctx.fillStyle = '#10B981';
+  ctx.beginPath();
+  ctx.ellipse(0, -14.5, 2.3, 3, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+}
+
+/**
+ * Swirling turquoise smoke cloud rising from the Genie Cup before morphing into the Genie.
+ */
+function drawGenieSmoke(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  progress: number,
+  time: number,
+) {
+  if (progress <= 0.01) return;
+  ctx.save();
+  ctx.globalAlpha = Math.min(1, progress * 1.2);
+  const puffs = 5;
+  for (let i = 0; i < puffs; i += 1) {
+    const t = i / (puffs - 1);
+    const py = y - t * 68 * progress;
+    const px = x + Math.sin(time * 7 + i * 1.4) * (6 + t * 8);
+    const r = (6 + t * 14) * progress;
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(45, 212, 191, 0.72)' : 'rgba(153, 246, 228, 0.65)';
+    ctx.beginPath();
+    ctx.arc(px, py, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  drawSparkleStar(ctx, x + 16, y - 40 * progress, 7, '#FDE047', 0.9);
+  drawSparkleStar(ctx, x - 18, y - 54 * progress, 5.5, '#FFFFFF', 0.85);
+  ctx.restore();
+}
+
+/**
+ * Crisp big friendly turquoise Genie character.
+ */
+function drawBigGenie(
+  ctx: CanvasRenderingContext2D,
+  cx: number,
+  cy: number,
+  scale: number,
+  facing: 1 | -1,
+  time: number,
+  castingMagic: boolean,
+  holdingArmUp = false,
+) {
+  if (scale <= 0.03) return;
+  ctx.save();
+  ctx.translate(cx, cy);
+  const floatY = Math.sin(time * 3.1) * 3.5 * scale;
+  ctx.translate(0, floatY);
+  ctx.scale(facing * scale, scale);
+
+  // Swirling smoke tail
+  const tailWave = Math.sin(time * 4.5) * 4;
+  ctx.fillStyle = '#0D9488';
+  ctx.beginPath();
+  ctx.moveTo(-10, -6);
+  ctx.quadraticCurveTo(-15 + tailWave * 0.4, 10, -3 + tailWave, 24);
+  ctx.quadraticCurveTo(7 + tailWave * 0.5, 11, 9, -6);
+  ctx.closePath();
+  ctx.fill();
+
+  // Soft aura
+  ctx.fillStyle = 'rgba(45, 212, 191, 0.16)';
+  ctx.beginPath();
+  ctx.arc(0, -24, 24, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Torso
+  ctx.fillStyle = '#14B8A6';
+  ctx.beginPath();
+  ctx.moveTo(-9, -6);
+  ctx.quadraticCurveTo(-17, -18, -14, -27);
+  ctx.quadraticCurveTo(0, -32, 14, -27);
+  ctx.quadraticCurveTo(17, -18, 9, -6);
+  ctx.closePath();
+  ctx.fill();
+
+  // Golden sash
+  ctx.fillStyle = '#F59E0B';
+  fillRoundedRect(ctx, -10.5, -8.5, 21, 5, 2.2);
+  ctx.fillStyle = '#EF4444';
+  ctx.beginPath();
+  ctx.arc(0, -6, 2.1, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Back arm (optionally lifted to hold/inspect the bumped vegetable!)
+  ctx.strokeStyle = '#0F766E';
+  ctx.lineWidth = 5.4;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  if (holdingArmUp) {
+    ctx.moveTo(-13, -24);
+    ctx.quadraticCurveTo(-24, -28, -28, -32);
+  } else {
+    const bw = Math.sin(time * 5) * 2.5;
+    ctx.moveTo(-13, -24);
+    ctx.quadraticCurveTo(-20, -20 + bw, -22, -13);
+  }
+  ctx.stroke();
+
+  // Casting front arm
+  const castRaise = castingMagic ? Math.sin(time * 9) * 3.5 : Math.sin(time * 3.5) * 2;
+  ctx.strokeStyle = '#14B8A6';
+  ctx.lineWidth = 5.8;
+  ctx.beginPath();
+  ctx.moveTo(13, -24);
+  ctx.quadraticCurveTo(21, -26 - castRaise * 0.6, 26, -30 - castRaise);
+  ctx.stroke();
+  ctx.fillStyle = '#FACC15';
+  fillRoundedRect(ctx, 21.5, -29 - castRaise * 0.7, 5.5, 3, 1.3);
+  ctx.fillStyle = '#2DD4BF';
+  ctx.beginPath();
+  ctx.arc(27, -30.5 - castRaise, 3.2, 0, Math.PI * 2);
+  ctx.fill();
+
+  if (castingMagic) {
+    drawSparkleStar(ctx, 32, -32 - castRaise, 6.5, '#FDE047', 0.95);
+    drawSparkleStar(ctx, 38, -24 - castRaise * 0.5, 4.2, '#7DD3FC', 0.85);
+    drawSparkleStar(ctx, 28, -40 - castRaise * 0.4, 3.8, '#FFFFFF', 0.9);
+  }
+
+  // Head
+  ctx.fillStyle = '#2DD4BF';
+  ctx.beginPath();
+  ctx.ellipse(0, -36, 9.5, 10, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Golden turban + emerald jewel
+  ctx.fillStyle = '#FDE68A';
+  ctx.beginPath();
+  ctx.ellipse(0, -45, 11.2, 6.2, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#F59E0B';
+  fillRoundedRect(ctx, -10.5, -43.5, 21, 3.2, 1.5);
+  ctx.fillStyle = '#10B981';
+  ctx.beginPath();
+  ctx.ellipse(0, -45.5, 2.4, 3.2, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#FFFFFF';
+  ctx.beginPath();
+  ctx.ellipse(2, -52.5, 2.1, 5.2, 0.35, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Crisp expressive eyes
+  ctx.fillStyle = '#111827';
+  ctx.beginPath();
+  ctx.arc(-3.5, -36.5, 1.7, 0, Math.PI * 2);
+  ctx.arc(3.8, -36.5, 1.7, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#FFFFFF';
+  ctx.beginPath();
+  ctx.arc(-4, -37.1, 0.65, 0, Math.PI * 2);
+  ctx.arc(3.3, -37.1, 0.65, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Goatee + cheerful grin
+  ctx.fillStyle = '#0F172A';
+  ctx.beginPath();
+  ctx.moveTo(-4, -30);
+  ctx.quadraticCurveTo(0, -24, 4, -30);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = '#FFFFFF';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.arc(0.2, -32.2, 3.6, 0.15, Math.PI - 0.15);
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+/**
+ * Draws a cute vegetable character.
+ * Supports: sleeping (`isAlive=false`), vibrating anticipation (`vibrateAmount`),
+ * spinning tumble (`rotation`), and full living bouncing joy (`isAlive=true`).
+ */
 function drawCuteVeggie(
   ctx: CanvasRenderingContext2D,
   kind: VeggieKind,
@@ -55,74 +366,89 @@ function drawCuteVeggie(
   time: number,
   scarfColor: string,
   isMoving: boolean,
+  isAlive = true,
+  vibrateAmount = 0,
+  rotation = 0,
 ) {
   ctx.save();
-  ctx.translate(cx | 0, cy | 0);
+  const vx = vibrateAmount > 0 ? Math.sin(time * 68) * vibrateAmount : 0;
+  const vy = vibrateAmount > 0 ? Math.cos(time * 54) * (vibrateAmount * 0.55) : 0;
+  ctx.translate(cx + vx, cy + vy);
 
-  const bounce = isMoving
-    ? Math.abs(Math.sin(time * 8)) * 3 * scale
-    : Math.sin(time * 3.2) * 1 * scale;
+  const bounce = !isAlive
+    ? 0
+    : isMoving
+      ? Math.abs(Math.sin(time * 8)) * 3 * scale
+      : Math.sin(time * 4.2) * 2 * scale;
 
-  ctx.fillStyle = 'rgba(0,0,0,0.18)';
-  ctx.beginPath();
-  ctx.ellipse(0, 1.5 * scale, 8.5 * scale, 2 * scale, 0, 0, Math.PI * 2);
-  ctx.fill();
+  if (rotation === 0) {
+    ctx.fillStyle = 'rgba(0,0,0,0.2)';
+    ctx.beginPath();
+    ctx.ellipse(0, 1.5 * scale, 8.5 * scale, 2 * scale, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
 
-  ctx.translate(0, -bounce);
+  ctx.translate(0, -bounce + (isAlive ? 0 : 4.2 * scale));
+  if (rotation !== 0) {
+    ctx.translate(0, -11 * scale);
+    ctx.rotate(rotation);
+    ctx.translate(0, 11 * scale);
+  }
   ctx.scale(facing * scale, scale);
 
-  const legSwing = isMoving ? Math.sin(time * 10) * 3.2 : 0;
-  ctx.lineCap = 'round';
-  ctx.lineWidth = 2;
-  ctx.strokeStyle = '#3B2820';
+  if (isAlive) {
+    const legSwing = isMoving ? Math.sin(time * 10) * 3.2 : Math.sin(time * 5.2) * 1.4;
+    ctx.lineCap = 'round';
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#3B2820';
 
-  // Legs
-  ctx.beginPath();
-  ctx.moveTo(-2.8, -5.5);
-  ctx.lineTo(-3.4 - legSwing, -0.5);
-  ctx.moveTo(2.8, -5.5);
-  ctx.lineTo(3.4 + legSwing, -0.5);
-  ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-2.8, -5.5);
+    ctx.lineTo(-3.4 - legSwing, -0.5);
+    ctx.moveTo(2.8, -5.5);
+    ctx.lineTo(3.4 + legSwing, -0.5);
+    ctx.stroke();
 
-  // Shoes
-  ctx.fillStyle = '#292524';
-  ctx.beginPath();
-  ctx.ellipse(-3.6 - legSwing, -0.2, 2.1, 1.1, 0, 0, Math.PI * 2);
-  ctx.ellipse(3.6 + legSwing, -0.2, 2.1, 1.1, 0, 0, Math.PI * 2);
-  ctx.fill();
+    ctx.fillStyle = '#292524';
+    ctx.beginPath();
+    ctx.ellipse(-3.6 - legSwing, -0.2, 2.1, 1.1, 0, 0, Math.PI * 2);
+    ctx.ellipse(3.6 + legSwing, -0.2, 2.1, 1.1, 0, 0, Math.PI * 2);
+    ctx.fill();
 
-  // Arms
-  const armWave = Math.sin(time * 7.5) * 2.6;
-  ctx.strokeStyle = '#3B2820';
-  ctx.lineWidth = 1.8;
-  ctx.beginPath();
-  ctx.moveTo(-6.8, -11.5);
-  ctx.lineTo(-10.2, -13.2 + armWave * 0.6);
-  ctx.moveTo(6.8, -11.5);
-  ctx.lineTo(10.5, -14.2 - armWave * 0.8);
-  ctx.stroke();
+    const armWave = Math.sin(time * 8) * 3;
+    ctx.strokeStyle = '#3B2820';
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(-6.8, -11.5);
+    ctx.lineTo(-10.2, -13.2 + armWave * 0.6);
+    ctx.moveTo(6.8, -11.5);
+    ctx.lineTo(10.5, -14.2 - armWave * 0.8);
+    ctx.stroke();
 
-  // Mittens
-  ctx.fillStyle = '#FFFFFF';
-  ctx.beginPath();
-  ctx.arc(-10.4, -13.3 + armWave * 0.6, 1.6, 0, Math.PI * 2);
-  ctx.arc(10.7, -14.3 - armWave * 0.8, 1.6, 0, Math.PI * 2);
-  ctx.fill();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.arc(-10.4, -13.3 + armWave * 0.6, 1.6, 0, Math.PI * 2);
+    ctx.arc(10.7, -14.3 - armWave * 0.8, 1.6, 0, Math.PI * 2);
+    ctx.fill();
 
-  // Flowing scarf tail
-  const scarfWave = Math.sin(time * 9) * 2;
-  ctx.strokeStyle = scarfColor;
-  ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(-5, -8.5);
-  ctx.quadraticCurveTo(-11, -9 + scarfWave * 0.5, -14.5, -7 + scarfWave);
-  ctx.stroke();
+    const scarfWave = Math.sin(time * 9) * 2;
+    ctx.strokeStyle = scarfColor;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(-5, -8.5);
+    ctx.quadraticCurveTo(-11, -9 + scarfWave * 0.5, -14.5, -7 + scarfWave);
+    ctx.stroke();
+  }
 
   let faceY = -12.5;
   if (kind === 'tomato') {
     ctx.fillStyle = '#EF4444';
     ctx.beginPath();
-    ctx.ellipse(0, -12, 8.5, 7.5, 0, 0, Math.PI * 2);
+    ctx.ellipse(0, -12, 8.6, 7.6, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.32)';
+    ctx.beginPath();
+    ctx.ellipse(-3.2, -15, 2.2, 1.2, -0.4, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = '#16A34A';
     ctx.beginPath();
@@ -151,6 +477,10 @@ function drawCuteVeggie(
     ctx.quadraticCurveTo(-6.4, -10.5, -6.6, -19.5);
     ctx.closePath();
     ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.28)';
+    ctx.beginPath();
+    ctx.ellipse(-2.8, -16.5, 1.3, 2.6, -0.2, 0, Math.PI * 2);
+    ctx.fill();
     faceY = -13.5;
   } else if (kind === 'brinjal') {
     ctx.fillStyle = '#7E22CE';
@@ -160,6 +490,10 @@ function drawCuteVeggie(
     ctx.quadraticCurveTo(0, -3.8, 4, -5);
     ctx.bezierCurveTo(9, -6.5, 8.5, -14, 5, -19);
     ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.25)';
+    ctx.beginPath();
+    ctx.ellipse(-3.4, -12, 1.4, 3, 0.2, 0, Math.PI * 2);
     ctx.fill();
     ctx.fillStyle = '#15803D';
     ctx.beginPath();
@@ -178,76 +512,133 @@ function drawCuteVeggie(
     ctx.bezierCurveTo(-9.2, -11, -8, -20, 0, -23);
     ctx.closePath();
     ctx.fill();
+    ctx.fillStyle = 'rgba(134,239,172,0.32)';
+    ctx.beginPath();
+    ctx.ellipse(-2.5, -14.5, 1.8, 3.6, 0.25, 0, Math.PI * 2);
+    ctx.fill();
     faceY = -12.6;
   }
 
-  // Scarf wrap
-  ctx.fillStyle = scarfColor;
-  fillRoundedRect(ctx, -6.6, -8.8, 13.2, 2.7, 1.3);
+  if (isAlive) {
+    ctx.fillStyle = scarfColor;
+    fillRoundedRect(ctx, -6.6, -8.8, 13.2, 2.7, 1.3);
 
-  // Cute blinking eyes
-  const isBlinking = Math.sin(time * 1.3 + (kind === 'carrot' ? 2 : 0)) > 0.96;
-  if (isBlinking) {
-    ctx.strokeStyle = '#111827';
-    ctx.lineWidth = 1.3;
+    const isBlinking = Math.sin(time * 1.3 + (kind === 'carrot' ? 2 : 0)) > 0.96;
+    if (isBlinking) {
+      ctx.strokeStyle = '#111827';
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.moveTo(-3.6, faceY - 0.5);
+      ctx.lineTo(-1.4, faceY - 0.5);
+      ctx.moveTo(1.8, faceY - 0.5);
+      ctx.lineTo(4, faceY - 0.5);
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = '#111827';
+      ctx.beginPath();
+      ctx.arc(-2.5, faceY - 0.8, 1.45, 0, Math.PI * 2);
+      ctx.arc(2.9, faceY - 0.8, 1.45, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.arc(-2.9, faceY - 1.3, 0.55, 0, Math.PI * 2);
+      ctx.arc(2.5, faceY - 1.3, 0.55, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.fillStyle = 'rgba(255, 228, 230, 0.68)';
     ctx.beginPath();
-    ctx.moveTo(-3.6, faceY - 0.5);
-    ctx.lineTo(-1.4, faceY - 0.5);
-    ctx.moveTo(1.8, faceY - 0.5);
-    ctx.lineTo(4, faceY - 0.5);
+    ctx.arc(-4.8, faceY + 1, 1.2, 0, Math.PI * 2);
+    ctx.arc(5.1, faceY + 1, 1.2, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.strokeStyle = '#111827';
+    ctx.lineWidth = 1.25;
+    ctx.beginPath();
+    ctx.arc(0.2, faceY + 0.6, 2.2, 0.2, Math.PI - 0.2);
     ctx.stroke();
   } else {
-    ctx.fillStyle = '#111827';
+    ctx.strokeStyle = 'rgba(17,24,39,0.58)';
+    ctx.lineWidth = 1.1;
     ctx.beginPath();
-    ctx.arc(-2.5, faceY - 0.8, 1.4, 0, Math.PI * 2);
-    ctx.arc(2.9, faceY - 0.8, 1.4, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = '#FFFFFF';
+    ctx.arc(-2.4, faceY - 0.4, 1.4, 0.2, Math.PI - 0.2);
+    ctx.stroke();
     ctx.beginPath();
-    ctx.arc(-2.9, faceY - 1.3, 0.5, 0, Math.PI * 2);
-    ctx.arc(2.5, faceY - 1.3, 0.5, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.arc(2.8, faceY - 0.4, 1.4, 0.2, Math.PI - 0.2);
+    ctx.stroke();
   }
-
-  // Rosy cheeks
-  ctx.fillStyle = 'rgba(255, 228, 230, 0.65)';
-  ctx.beginPath();
-  ctx.arc(-4.8, faceY + 1, 1.15, 0, Math.PI * 2);
-  ctx.arc(5.1, faceY + 1, 1.15, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Happy mouth
-  ctx.strokeStyle = '#111827';
-  ctx.lineWidth = 1.2;
-  ctx.beginPath();
-  ctx.arc(0.2, faceY + 0.6, 2.1, 0.2, Math.PI - 0.2);
-  ctx.stroke();
 
   ctx.restore();
 }
 
-function drawHarvestBasket(ctx: CanvasRenderingContext2D, x: number, y: number, scale: number) {
+function drawHarvestBasket(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  scale: number,
+  tilt = 0,
+) {
   ctx.save();
-  ctx.translate(x | 0, y | 0);
+  ctx.translate(x, y);
+  ctx.rotate(tilt);
   ctx.scale(scale, scale);
 
   ctx.strokeStyle = '#92400E';
-  ctx.lineWidth = 2.2;
+  ctx.lineWidth = 2.4;
   ctx.beginPath();
-  ctx.arc(0, -10, 9.5, Math.PI, 0);
+  ctx.arc(0, -10, 10.5, Math.PI, 0);
   ctx.stroke();
 
   ctx.fillStyle = '#D97706';
   ctx.beginPath();
-  ctx.moveTo(-12, -9);
-  ctx.lineTo(12, -9);
-  ctx.lineTo(9, 0);
-  ctx.lineTo(-9, 0);
+  ctx.moveTo(-13, -9);
+  ctx.lineTo(13, -9);
+  ctx.lineTo(9.5, 0);
+  ctx.lineTo(-9.5, 0);
   ctx.closePath();
   ctx.fill();
 
+  ctx.strokeStyle = 'rgba(120,53,15,0.45)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(-11.2, -5);
+  ctx.lineTo(11.2, -5);
+  ctx.moveTo(-4, -8.5);
+  ctx.lineTo(-3, 0);
+  ctx.moveTo(4, -8.5);
+  ctx.lineTo(3, 0);
+  ctx.stroke();
+
   ctx.fillStyle = '#B45309';
-  fillRoundedRect(ctx, -13, -11, 26, 3.2, 1.6);
+  fillRoundedRect(ctx, -14, -11.5, 28, 3.4, 1.6);
+  ctx.restore();
+}
+
+function drawMagicBeam(
+  ctx: CanvasRenderingContext2D,
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  time: number,
+) {
+  ctx.save();
+  ctx.strokeStyle = 'rgba(253, 224, 71, 0.78)';
+  ctx.lineWidth = 2.5;
+  ctx.setLineDash([5, 5]);
+  ctx.lineDashOffset = -time * 40;
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.lineTo(x2, y2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  for (let i = 0; i < 4; i += 1) {
+    const t = ((time * 1.8 + i * 0.25) % 1);
+    const sx = x1 + (x2 - x1) * t;
+    const sy = y1 + (y2 - y1) * t + Math.sin(time * 12 + i * 2) * 5;
+    drawSparkleStar(ctx, sx, sy, 4.5, i % 2 === 0 ? '#FDE047' : '#7DD3FC', 0.95);
+  }
   ctx.restore();
 }
 
@@ -276,7 +667,6 @@ interface WinterSnowCanvasProps {
 
 /**
  * Zero-lag GPU-composited CSS snowfall overlay.
- * Uses pure CSS transform3d animations — zero JS per frame and zero canvas redraw cost on phones/tablets.
  */
 export function WinterSnowCanvas({ enabled, intensify = false }: WinterSnowCanvasProps) {
   const { theme } = useTheme();
@@ -340,13 +730,13 @@ export function WinterSnowCanvas({ enabled, intensify = false }: WinterSnowCanva
 
 interface SearchBarIdleAnimationProps {
   visible: boolean;
+  sceneIndex: number;
 }
 
 /**
- * Lightweight 30fps dpr=1 cute vegetable idle animation inside the search bar.
- * Completely unmounted when not idle (0 CPU / 0 memory while shopping).
+ * Razor-sharp Retina-scaled (`dpr <= 2`) search bar idle animation.
  */
-export function SearchBarIdleAnimation({ visible }: SearchBarIdleAnimationProps) {
+export function SearchBarIdleAnimation({ visible, sceneIndex }: SearchBarIdleAnimationProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const { theme } = useTheme();
 
@@ -360,16 +750,18 @@ export function SearchBarIdleAnimation({ visible }: SearchBarIdleAnimationProps)
     let rafId = 0;
     let width = 0;
     let height = 0;
+    let dpr = 1;
     let skaters: VeggieSkater[] = [];
 
     const resize = () => {
       const rect = canvas.getBoundingClientRect();
       if (!rect.width || !rect.height) return;
-      width = Math.round(rect.width);
-      height = Math.round(rect.height);
-      // Use dpr=1 for ultra-fast rendering on mobile/tablet GPUs
-      canvas.width = width;
-      canvas.height = height;
+      width = rect.width;
+      height = rect.height;
+      dpr = getCrispDpr();
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
       skaters = VEGGIE_CREW.slice(0, 3).map((v, i) => ({
         kind: v.kind,
@@ -378,7 +770,7 @@ export function SearchBarIdleAnimation({ visible }: SearchBarIdleAnimationProps)
         freq: 2 + i * 0.3,
         phase: i * 1.8,
         speed: 44 + i * 10,
-        dir: i % 2 === 0 ? 1 : -1,
+        dir: sceneIndex === 2 ? 1 : i % 2 === 0 ? 1 : -1,
         x: (width / 3) * i + 26,
         y: height * 0.84,
         scarfColor: v.scarf,
@@ -389,7 +781,7 @@ export function SearchBarIdleAnimation({ visible }: SearchBarIdleAnimationProps)
     resize();
     let lastTs = performance.now();
     let elapsed = 0;
-    const FRAME_MS = 33; // Smooth ~30fps cap for cool battery & zero lag
+    const FRAME_MS = 33;
 
     const frame = (ts: number) => {
       rafId = requestAnimationFrame(frame);
@@ -405,23 +797,48 @@ export function SearchBarIdleAnimation({ visible }: SearchBarIdleAnimationProps)
 
       ctx.clearRect(0, 0, width, height);
 
-      // Flat fast frosted tint (no expensive per-frame gradients)
-      ctx.fillStyle = isDark ? 'rgba(13, 40, 52, 0.88)' : 'rgba(224, 244, 252, 0.90)';
-      ctx.fillRect(0, 0, width, height);
+      const sceneBg = isDark
+        ? [
+            'rgba(12, 42, 48, 0.90)',
+            'rgba(13, 36, 56, 0.90)',
+            'rgba(22, 44, 30, 0.90)',
+            'rgba(19, 28, 52, 0.92)',
+            'rgba(28, 36, 22, 0.92)',
+          ][sceneIndex % 5]
+        : [
+            'rgba(224, 247, 250, 0.92)',
+            'rgba(224, 242, 254, 0.92)',
+            'rgba(220, 252, 231, 0.92)',
+            'rgba(238, 242, 255, 0.92)',
+            'rgba(240, 253, 244, 0.92)',
+          ][sceneIndex % 5];
 
+      ctx.fillStyle = sceneBg;
+      ctx.fillRect(0, 0, width, height);
       ctx.fillStyle = isDark ? 'rgba(224, 242, 254, 0.22)' : 'rgba(255, 255, 255, 0.9)';
       ctx.fillRect(0, height - 5, width, 5);
 
-      const loopT = elapsed % 12;
-      if (loopT < 4.5) {
-        const basketX = Math.max(52, Math.min(82, width * 0.18));
-        const groundY = height - 4;
-        drawCuteVeggie(ctx, 'tomato', basketX + 26, groundY, 0.9, 1, elapsed, '#FCD34D', false);
-        drawCuteVeggie(ctx, 'carrot', basketX - 24, groundY, 0.86, 1, elapsed + 1, '#38BDF8', false);
-        drawHarvestBasket(ctx, basketX, groundY, 0.92);
-      } else {
+      const groundY = height - 4;
+      const mode = sceneIndex % 5;
+
+      if (mode === 0) {
+        // Mini Search Bar preview of Genie Cup story
+        const loopT = elapsed % 9;
+        const cupX = Math.max(40, Math.min(72, width * 0.2));
+        drawGenieCup(ctx, cupX, groundY, 0.72, loopT > 1 && loopT < 1.6 ? Math.sin(elapsed * 30) * 0.14 : 0, loopT > 1.2);
+        const genieScale = loopT < 1.5 ? 0 : Math.min(0.56, ((loopT - 1.5) / 1.1) * 0.56);
+        if (genieScale > 0) {
+          drawBigGenie(ctx, cupX, groundY - 6, genieScale, 1, elapsed, loopT > 2.6 && loopT < 6);
+        }
+        VEGGIE_CREW.slice(0, 3).forEach((v, idx) => {
+          const vx = cupX + 44 + idx * 30;
+          if (vx > width - 36) return;
+          const alive = loopT > 4.2 + idx * 0.35;
+          drawCuteVeggie(ctx, v.kind, vx, groundY, 0.85, -1, elapsed + idx, v.scarf, false, alive, !alive && loopT > 3.2 ? 1.8 : 0);
+        });
+      } else if (mode === 1) {
         ctx.lineWidth = 1.4;
-        const trailColor = isDark ? 'rgba(224, 242, 254, 0.48)' : 'rgba(12, 131, 31, 0.28)';
+        const trailColor = isDark ? 'rgba(224, 242, 254, 0.5)' : 'rgba(12, 131, 31, 0.3)';
         for (const sk of skaters) {
           sk.x += sk.dir * sk.speed * dt;
           if (sk.dir === 1 && sk.x > width + 24) {
@@ -434,16 +851,35 @@ export function SearchBarIdleAnimation({ visible }: SearchBarIdleAnimationProps)
           sk.y = sk.baseY + Math.sin(elapsed * sk.freq + sk.phase) * sk.ampY;
           sk.trail.push({ x: sk.x, y: sk.y });
           if (sk.trail.length > 18) sk.trail.shift();
-
           drawSingleTrail(ctx, sk.trail, trailColor);
-          drawCuteVeggie(ctx, sk.kind, sk.x, sk.y, 0.92, sk.dir, elapsed + sk.phase, sk.scarfColor, true);
+          drawCuteVeggie(ctx, sk.kind, sk.x, sk.y, 0.88, sk.dir, elapsed + sk.phase, sk.scarfColor, true, true);
         }
+      } else if (mode === 2) {
+        const leadX = ((elapsed * 46) % (width + 140)) - 90;
+        drawBigGenie(ctx, leadX + 54, groundY + 4, 0.52, 1, elapsed, true);
+        VEGGIE_CREW.slice(0, 3).forEach((v, idx) => {
+          const vx = leadX - idx * 28;
+          drawCuteVeggie(ctx, v.kind, vx, groundY, 0.86, 1, elapsed + idx * 0.7, v.scarf, true, true);
+        });
+      } else if (mode === 3) {
+        const midX = Math.max(76, width * 0.34);
+        drawHarvestBasket(ctx, midX, groundY, 0.88);
+        drawCuteVeggie(ctx, 'tomato', midX - 24, groundY, 0.86, 1, elapsed, '#FCD34D', false, true);
+        drawCuteVeggie(ctx, 'carrot', midX + 24, groundY, 0.85, -1, elapsed + 0.8, '#38BDF8', false, true);
+        drawBigGenie(ctx, midX + 64, groundY + 4, 0.52, -1, elapsed, true);
+      } else {
+        // Scene 4: Mini Trampoline Bounce inside search bar
+        const midX = Math.max(96, width * 0.42);
+        VEGGIE_CREW.slice(0, 3).forEach((v, idx) => {
+          const bounce = Math.abs(Math.sin(elapsed * 4.5 + idx * 1.1)) * 12;
+          drawCuteVeggie(ctx, v.kind, midX - 36 + idx * 36, groundY - bounce, 0.82, 1, elapsed + idx, v.scarf, false, true);
+        });
       }
     };
 
     rafId = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(rafId);
-  }, [visible, theme]);
+  }, [visible, theme, sceneIndex]);
 
   if (!visible) return null;
 
@@ -458,18 +894,32 @@ export function SearchBarIdleAnimation({ visible }: SearchBarIdleAnimationProps)
 
 interface ScreenIdleOverlayProps {
   visible: boolean;
+  sceneIndex: number;
   onDismiss: () => void;
 }
 
+const SCENE_LABELS = [
+  'Magic Genie Cup story',
+  'Winter skate parade',
+  'Harvest hop conga',
+  'Starlight basket picnic',
+  'Veggie trampoline party',
+];
+
 /**
- * Lightweight 30fps dpr=1 full-screen idle cute vegetable parade overlay.
- * Completely unmounted when not idle so phones/tablets stay 100% lag-free.
- * Notice pill automatically hides after 2.4 seconds.
+ * Full-clarity mobile-HD idle stage (`dpr <= 2`, 30fps cap, compact canvas only!).
+ * Scene 0 plays the exact requested center-screen Genie Cup Story:
+ * Basket -> veggie falls -> hits Genie Cup -> smoke rises -> BIG Genie grows ->
+ * Genie lifts the veggie -> sees basket & zaps magic -> veggies spill out ->
+ * all vibrate -> POP into happy living dancing vegetables!
  */
-export function ScreenIdleOverlay({ visible, onDismiss }: ScreenIdleOverlayProps) {
+export function ScreenIdleOverlay({ visible, sceneIndex, onDismiss }: ScreenIdleOverlayProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const { theme } = useTheme();
   const [showBanner, setShowBanner] = useState(false);
+
+  const mode = sceneIndex % 5;
+  const isCenterStage = mode === 0 || mode === 3 || mode === 4;
 
   useEffect(() => {
     if (!visible) {
@@ -481,7 +931,7 @@ export function ScreenIdleOverlay({ visible, onDismiss }: ScreenIdleOverlayProps
       setShowBanner(false);
     }, 2400);
     return () => window.clearTimeout(hideTimer);
-  }, [visible]);
+  }, [visible, sceneIndex]);
 
   useEffect(() => {
     if (!visible) return;
@@ -493,27 +943,29 @@ export function ScreenIdleOverlay({ visible, onDismiss }: ScreenIdleOverlayProps
     let rafId = 0;
     let width = 0;
     let height = 0;
+    let dpr = 1;
     let skaters: VeggieSkater[] = [];
 
     const resize = () => {
-      width = window.innerWidth;
-      height = window.innerHeight;
-      // Only allocate a compact bottom strip canvas height (140px) instead of full 2400px screen!
-      // Saves >90% GPU memory and fill rate on phones & tablets!
-      canvas.width = width;
-      canvas.height = 140;
+      const rect = canvas.getBoundingClientRect();
+      width = Math.max(280, Math.round(rect.width || window.innerWidth));
+      height = Math.round(rect.height || (isCenterStage ? 270 : 160));
+      dpr = getCrispDpr();
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(height * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-      const count = width < 640 ? 3 : 4;
+      const count = width < 520 ? 3 : 4;
       skaters = VEGGIE_CREW.slice(0, count).map((v, i) => ({
         kind: v.kind,
-        baseY: 112 + (i % 2 === 0 ? -6 : 10),
+        baseY: height - 28 + (i % 2 === 0 ? -5 : 9),
         ampY: 5,
         freq: 1.5 + i * 0.3,
         phase: i * 1.9,
         speed: 58 + i * 12,
         dir: i % 2 === 0 ? 1 : -1,
         x: (width / count) * i + 40,
-        y: 112,
+        y: height - 28,
         scarfColor: v.scarf,
         trail: [],
       }));
@@ -524,7 +976,7 @@ export function ScreenIdleOverlay({ visible, onDismiss }: ScreenIdleOverlayProps
 
     let lastTs = performance.now();
     let elapsed = 0;
-    const FRAME_MS = 33; // ~30fps cap for silky zero-lag performance
+    const FRAME_MS = 33;
 
     const frame = (ts: number) => {
       rafId = requestAnimationFrame(frame);
@@ -536,63 +988,359 @@ export function ScreenIdleOverlay({ visible, onDismiss }: ScreenIdleOverlayProps
       elapsed += dt;
 
       const isDark = theme === 'dark';
-      ctx.clearRect(0, 0, width, 140);
+      ctx.clearRect(0, 0, width, height);
 
-      // Gentle basket on bottom-left
-      drawHarvestBasket(ctx, 48, 122, 1.05);
+      const cx = width / 2;
+      const groundY = height - 22;
+      const isCompact = width < 420;
 
-      ctx.lineWidth = 2;
-      const trailColor = isDark ? 'rgba(224, 242, 254, 0.45)' : 'rgba(14, 116, 144, 0.28)';
+      if (mode === 0) {
+        // ============================================================
+        // SCENE 0: THE CENTER-SCREEN GENIE CUP MAGIC STORY (14s loop)
+        // ============================================================
+        const t = elapsed % 14.5;
 
-      for (const sk of skaters) {
-        sk.x += sk.dir * sk.speed * dt;
-        if (sk.dir === 1 && sk.x > width + 40) {
-          sk.x = -40;
-          sk.trail = [];
-        } else if (sk.dir === -1 && sk.x < -40) {
-          sk.x = width + 40;
-          sk.trail = [];
+        // Soft glowing snow stage ground disc under the center story
+        ctx.fillStyle = isDark ? 'rgba(15, 39, 54, 0.72)' : 'rgba(255, 255, 255, 0.84)';
+        ctx.beginPath();
+        ctx.ellipse(cx, groundY + 4, Math.min(cx - 12, 195), 20, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = isDark ? 'rgba(125, 211, 252, 0.32)' : 'rgba(14, 165, 233, 0.25)';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        const cupX = cx;
+        const cupY = groundY;
+        const basketBaseX = cx - (isCompact ? 98 : 126);
+        const basketBaseY = 66;
+
+        // 1. Basket tilting when magic strikes it (5.9s - 7.3s)
+        let basketTilt = 0;
+        let basketShake = 0;
+        if (t >= 5.9 && t < 7.2) {
+          const p = (t - 5.9) / 1.3;
+          basketTilt = Math.sin(p * Math.PI) * 0.95;
+          basketShake = Math.sin(elapsed * 45) * 2.5;
         }
-        sk.y = sk.baseY + Math.sin(elapsed * sk.freq + sk.phase) * sk.ampY;
-        sk.trail.push({ x: sk.x, y: sk.y });
-        if (sk.trail.length > 26) sk.trail.shift();
+        drawHarvestBasket(ctx, basketBaseX + basketShake, basketBaseY, isCompact ? 1.05 : 1.2, basketTilt);
 
-        drawSingleTrail(ctx, sk.trail, trailColor);
+        // 2. Genie Cup wobbles right when tomato hits it (1.65s - 2.3s)
+        const cupWobble = t >= 1.65 && t < 2.3 ? Math.sin((t - 1.65) * 38) * 0.18 : 0;
+        const cupGlow = t >= 1.65 && t < 9;
+        drawGenieCup(ctx, cupX, cupY, isCompact ? 1.25 : 1.45, cupWobble, cupGlow);
+
+        // 3. First Tomato falls from basket, hits the Genie Cup, then Genie lifts it!
+        const tomatoStart = { x: basketBaseX + 10, y: basketBaseY - 12 };
+        const cupHit = { x: cupX - 6, y: cupY - 26 };
+        const tomatoRest = { x: cupX - (isCompact ? 54 : 68), y: groundY };
+        const liftedPos = { x: cupX - (isCompact ? 42 : 52), y: groundY - 90 };
+
+        let tomX = tomatoStart.x;
+        let tomY = tomatoStart.y;
+        let tomRot = 0;
+        let tomAlive = false;
+        let tomVib = 0;
+
+        if (t < 0.7) {
+          // Sitting inside basket edge
+          tomX = tomatoStart.x;
+          tomY = tomatoStart.y;
+        } else if (t < 1.65) {
+          // Tumbling downward toward Genie Cup
+          const p = (t - 0.7) / 0.95;
+          tomX = tomatoStart.x + (cupHit.x - tomatoStart.x) * p;
+          tomY = tomatoStart.y + (cupHit.y - tomatoStart.y) * (p * p);
+          tomRot = p * Math.PI * 1.4;
+        } else if (t < 2.3) {
+          // Bounce off the Genie Cup to the ground beside it
+          const p = (t - 1.65) / 0.65;
+          tomX = cupHit.x + (tomatoRest.x - cupHit.x) * p;
+          tomY = cupHit.y + (tomatoRest.y - cupHit.y) * p - Math.sin(p * Math.PI) * 34;
+          tomRot = (1 - p) * 0.8;
+          drawSparkleStar(ctx, cupHit.x, cupHit.y, 12 * (1 - p * 0.6), '#FDE047', 1 - p * 0.5);
+        } else if (t < 4.1) {
+          // Resting on snow while Genie rises
+          tomX = tomatoRest.x;
+          tomY = tomatoRest.y;
+        } else if (t < 5.0) {
+          // Genie magically lifts the tomato up to look at it!
+          const p = (t - 4.1) / 0.9;
+          const ease = 1 - Math.pow(1 - p, 3);
+          tomX = tomatoRest.x + (liftedPos.x - tomatoRest.x) * ease;
+          tomY = tomatoRest.y + (liftedPos.y - tomatoRest.y) * ease;
+          drawSparkleStar(ctx, tomX, tomY - 14, 7, '#FDE047', 0.9);
+        } else if (t < 6.4) {
+          // Held floating beside the Genie while he aims at basket
+          tomX = liftedPos.x;
+          tomY = liftedPos.y + Math.sin(elapsed * 4) * 4;
+        } else if (t < 7.2) {
+          // Gently floats back down beside the other fallen veggies
+          const p = (t - 6.4) / 0.8;
+          tomX = liftedPos.x + (tomatoRest.x - liftedPos.x) * p;
+          tomY = liftedPos.y + (tomatoRest.y - liftedPos.y) * p;
+        } else if (t < 8.9) {
+          // Vibrates eagerly with the rest!
+          tomX = tomatoRest.x;
+          tomY = tomatoRest.y;
+          tomVib = 3.2;
+        } else {
+          // POP! Living happy dancing Tomato!
+          tomX = tomatoRest.x;
+          tomY = tomatoRest.y;
+          tomAlive = true;
+        }
+
+        // 4. Smoke pours out of Genie Cup -> morphs into Big Friendly Genie!
+        if (t >= 2.15 && t < 3.5) {
+          const sp = Math.min(1, (t - 2.15) / 0.9);
+          drawGenieSmoke(ctx, cupX, cupY - 22, sp, elapsed);
+        }
+
+        if (t >= 2.75) {
+          const growP = Math.min(1, (t - 2.75) / 1.15);
+          // Smooth overshoot pop so Genie genuinely feels like he grows BIGGER!
+          const overshoot = growP < 1 ? 1 + Math.sin(growP * Math.PI) * 0.16 : 1;
+          const baseGenieScale = isCompact ? 1.18 : 1.38;
+          const genieScale = baseGenieScale * growP * overshoot;
+          const facing: 1 | -1 = t >= 4.0 && t < 7.2 ? -1 : 1;
+          const isCasting = (t >= 5.3 && t < 7.0) || (t >= 8.7 && t < 10.2);
+          const holdingUp = t >= 4.1 && t < 6.4;
+
+          drawBigGenie(ctx, cupX, cupY - 28, genieScale, facing, elapsed, isCasting, holdingUp);
+
+          // Magic beam shoots straight from Genie's palm into the vegetable basket!
+          if (t >= 5.45 && t < 6.85) {
+            drawMagicBeam(ctx, cupX - 30, cupY - 68, basketBaseX + 4, basketBaseY - 4, elapsed);
+          }
+        }
+
+        // 5. Other vegetables spill out of the basket when hit by Genie's magic!
+        const fallenCrew = [
+          { kind: 'carrot' as VeggieKind, scarf: '#38BDF8', restX: cx + (isCompact ? 56 : 74) },
+          { kind: 'brinjal' as VeggieKind, scarf: '#F472B6', restX: cx + (isCompact ? 98 : 128) },
+          { kind: 'leaf' as VeggieKind, scarf: '#FB7185', restX: cx - (isCompact ? 98 : 124) },
+        ];
+
+        fallenCrew.forEach((veg, idx) => {
+          const dropStart = 6.1 + idx * 0.22;
+          const dropDur = 0.85;
+          if (t < dropStart) return;
+
+          let vx = veg.restX;
+          let vy = groundY;
+          let vRot = 0;
+          let vVib = 0;
+          let vAlive = false;
+
+          if (t < dropStart + dropDur) {
+            const p = (t - dropStart) / dropDur;
+            vx = basketBaseX + (veg.restX - basketBaseX) * p;
+            vy = basketBaseY + (groundY - basketBaseY) * (p * p) - Math.sin(p * Math.PI) * 28;
+            vRot = (1 - p) * Math.PI * 1.6;
+          } else if (t < 8.9) {
+            // Vibrating!
+            vVib = 3.2;
+            drawSparkleStar(
+              ctx,
+              vx,
+              vy - 24,
+              4 + Math.sin(elapsed * 20 + idx) * 2,
+              '#FDE047',
+              0.8,
+            );
+          } else {
+            // Living dancing vegetables!
+            vAlive = true;
+            if (t < 9.7) {
+              const popP = (t - 8.9) / 0.8;
+              drawSparkleStar(ctx, vx, vy - 22, 13 * (1 - popP * 0.4), '#FDE047', 1 - popP);
+              drawSparkleStar(ctx, vx + 12, vy - 36, 8 * (1 - popP * 0.4), '#7DD3FC', 1 - popP);
+            }
+          }
+
+          drawCuteVeggie(
+            ctx,
+            veg.kind,
+            vx,
+            vy,
+            isCompact ? 1.08 : 1.25,
+            vx < cx ? 1 : -1,
+            elapsed + idx * 0.8,
+            veg.scarf,
+            vAlive,
+            vAlive,
+            vVib,
+            vRot,
+          );
+        });
+
+        // Draw Tomato on top layer when lifted or dancing
+        if (t >= 8.9 && t < 9.7) {
+          const popP = (t - 8.9) / 0.8;
+          drawSparkleStar(ctx, tomX, tomY - 22, 13 * (1 - popP * 0.4), '#FDE047', 1 - popP);
+        }
         drawCuteVeggie(
           ctx,
-          sk.kind,
-          sk.x,
-          sk.y,
-          width < 640 ? 1.15 : 1.38,
-          sk.dir,
-          elapsed + sk.phase,
-          sk.scarfColor,
-          true,
+          'tomato',
+          tomX,
+          tomY,
+          isCompact ? 1.12 : 1.3,
+          1,
+          elapsed,
+          '#FCD34D',
+          tomAlive,
+          tomAlive,
+          tomVib,
+          tomRot,
         );
+      } else if (mode === 1) {
+        // Scene 1: Crisp Winter Skate Parade along bottom edge
+        drawHarvestBasket(ctx, 48, groundY, 1.05);
+        ctx.lineWidth = 2;
+        const trailColor = isDark ? 'rgba(224, 242, 254, 0.45)' : 'rgba(14, 116, 144, 0.3)';
+        const vScale = isCompact ? 1.1 : 1.35;
+        for (const sk of skaters) {
+          sk.x += sk.dir * sk.speed * dt;
+          if (sk.dir === 1 && sk.x > width + 40) {
+            sk.x = -40;
+            sk.trail = [];
+          } else if (sk.dir === -1 && sk.x < -40) {
+            sk.x = width + 40;
+            sk.trail = [];
+          }
+          sk.y = sk.baseY + Math.sin(elapsed * sk.freq + sk.phase) * sk.ampY;
+          sk.trail.push({ x: sk.x, y: sk.y });
+          if (sk.trail.length > 26) sk.trail.shift();
+
+          drawSingleTrail(ctx, sk.trail, trailColor);
+          drawCuteVeggie(ctx, sk.kind, sk.x, sk.y, vScale, sk.dir, elapsed + sk.phase, sk.scarfColor, true, true);
+        }
+        drawBigGenie(ctx, width - (isCompact ? 50 : 82), groundY - 20, isCompact ? 0.85 : 1.1, -1, elapsed, true);
+      } else if (mode === 2) {
+        // Scene 2: Joyful Harvest Hop Conga with music notes
+        const leadX = ((elapsed * 68) % (width + 260)) - 140;
+        const vScale = isCompact ? 1.1 : 1.35;
+        drawBigGenie(ctx, leadX + 74, groundY - 24, isCompact ? 0.88 : 1.12, 1, elapsed, true);
+        VEGGIE_CREW.forEach((v, idx) => {
+          const vx = leadX - idx * (isCompact ? 42 : 56);
+          drawCuteVeggie(ctx, v.kind, vx, groundY, vScale, 1, elapsed + idx * 0.65, v.scarf, true, true);
+          drawMusicNote(
+            ctx,
+            vx + 6,
+            groundY - 40 - ((elapsed * 22 + idx * 12) % 24),
+            1,
+            isDark ? '#FDE047' : '#0C831F',
+            0.88,
+          );
+        });
+      } else if (mode === 3) {
+        // Scene 3: Center Starlight Basket Picnic
+        ctx.fillStyle = isDark ? 'rgba(15, 23, 42, 0.72)' : 'rgba(255, 255, 255, 0.84)';
+        ctx.beginPath();
+        ctx.ellipse(cx, groundY + 4, Math.min(cx - 12, 185), 18, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        drawGenieCup(ctx, cx - (isCompact ? 68 : 98), groundY, 1.15, 0, true);
+        drawHarvestBasket(ctx, cx, groundY, 1.25);
+        drawBigGenie(ctx, cx + (isCompact ? 76 : 112), groundY - 28, isCompact ? 1.05 : 1.25, -1, elapsed, true);
+
+        const offsets = isCompact ? [-106, -42, 42] : [-152, -56, 56, 148];
+        VEGGIE_CREW.slice(0, offsets.length).forEach((v, idx) => {
+          const vx = cx + offsets[idx];
+          drawCuteVeggie(
+            ctx,
+            v.kind,
+            vx,
+            groundY,
+            isCompact ? 1.05 : 1.22,
+            offsets[idx] < 0 ? 1 : -1,
+            elapsed + idx * 0.9,
+            v.scarf,
+            false,
+            true,
+          );
+          drawMusicNote(
+            ctx,
+            vx + 4,
+            groundY - 48 - ((elapsed * 18 + idx * 10) % 22),
+            0.9,
+            isDark ? '#7DD3FC' : '#0284C7',
+            0.82,
+          );
+        });
+
+        drawSparkleStar(ctx, cx - 50, 48 + Math.sin(elapsed * 2) * 5, 7, '#FDE047', 0.9);
+        drawSparkleStar(ctx, cx + 45, 36 + Math.cos(elapsed * 2.3) * 5, 6, '#7DD3FC', 0.9);
+      } else {
+        // Scene 4: Veggie Trampoline Party in center!
+        ctx.fillStyle = isDark ? 'rgba(14, 42, 26, 0.76)' : 'rgba(240, 253, 244, 0.9)';
+        ctx.beginPath();
+        ctx.ellipse(cx, groundY + 4, Math.min(cx - 12, 180), 18, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Cozy leafy trampoline pad
+        const padBounce = Math.sin(elapsed * 8) * 3;
+        ctx.fillStyle = '#15803D';
+        fillRoundedRect(ctx, cx - 96, groundY - 12 + padBounce * 0.3, 192, 10, 5);
+        ctx.fillStyle = '#4ADE80';
+        fillRoundedRect(ctx, cx - 88, groundY - 10 + padBounce * 0.3, 176, 4, 2);
+
+        // Genie cheering & juggling sparkles above
+        drawBigGenie(ctx, cx, groundY - 98, isCompact ? 0.96 : 1.12, 1, elapsed, true);
+        drawSparkleStar(ctx, cx - 64, 52 + Math.sin(elapsed * 4) * 12, 6, '#FDE047', 0.9);
+        drawSparkleStar(ctx, cx + 64, 52 + Math.cos(elapsed * 4) * 12, 6, '#7DD3FC', 0.9);
+
+        VEGGIE_CREW.forEach((v, idx) => {
+          const phase = elapsed * 4.6 + idx * 1.1;
+          const jump = Math.abs(Math.sin(phase)) * (isCompact ? 56 : 74);
+          const vx = cx - (isCompact ? 66 : 78) + idx * (isCompact ? 44 : 52);
+          drawCuteVeggie(
+            ctx,
+            v.kind,
+            vx,
+            groundY - 12 - jump,
+            isCompact ? 1.0 : 1.18,
+            idx < 2 ? 1 : -1,
+            elapsed + idx,
+            v.scarf,
+            false,
+            true,
+            0,
+            Math.sin(phase) * 0.25,
+          );
+          drawMusicNote(ctx, vx + 8, groundY - 54 - jump * 0.6, 0.85, isDark ? '#FDE047' : '#0C831F', 0.82);
+        });
       }
     };
 
     rafId = requestAnimationFrame(frame);
-
     return () => {
       cancelAnimationFrame(rafId);
       window.removeEventListener('resize', resize);
     };
-  }, [visible, theme]);
+  }, [visible, theme, mode, isCenterStage]);
 
   if (!visible) return null;
 
   return (
     <div aria-hidden="true" className="fixed inset-0 z-20 pointer-events-none">
-      {/* Compact bottom-edge canvas only (140px tall) — 90% less GPU work than full-screen canvas */}
-      <canvas
-        ref={canvasRef}
-        className="fixed bottom-0 left-0 right-0 w-full h-[140px] pointer-events-none"
-      />
+      {isCenterStage ? (
+        <div className="fixed inset-0 flex items-center justify-center p-3 pointer-events-none">
+          <canvas
+            ref={canvasRef}
+            className="w-[94vw] max-w-[440px] h-[270px] rounded-2xl pointer-events-none"
+          />
+        </div>
+      ) : (
+        <canvas
+          ref={canvasRef}
+          className="fixed bottom-0 left-0 right-0 w-full h-[160px] pointer-events-none"
+        />
+      )}
 
-      {/* Clean solid notice pill (no expensive backdrop-blur), auto-hides after 2.4s */}
+      {/* Clean single-line idle notice pill, auto-hides after 2.4s */}
       <div
-        className={`fixed bottom-32 sm:bottom-28 left-1/2 -translate-x-1/2 px-2 max-w-[96vw] transition-all duration-300 ${
+        className={`fixed bottom-24 sm:bottom-20 left-1/2 -translate-x-1/2 px-2 max-w-[96vw] transition-all duration-300 ${
           showBanner
             ? 'opacity-100 translate-y-0'
             : 'opacity-0 translate-y-2 pointer-events-none'
@@ -601,6 +1349,7 @@ export function ScreenIdleOverlay({ visible, onDismiss }: ScreenIdleOverlayProps
         <button
           type="button"
           onClick={onDismiss}
+          title={SCENE_LABELS[mode]}
           className={`px-3.5 py-1.5 rounded-full bg-[#0F2736]/95 text-[#F0F9FF] border border-[#7DD3FC]/35 text-[10.5px] sm:text-xs font-medium shadow-md whitespace-nowrap max-w-full cursor-pointer ${
             showBanner ? 'pointer-events-auto' : 'pointer-events-none'
           }`}

@@ -12,6 +12,8 @@ import {
   Sparkles,
   Sprout,
   UtensilsCrossed,
+  Volume2,
+  VolumeX,
   Wallet,
   X,
 } from 'lucide-react';
@@ -38,10 +40,12 @@ interface StorefrontViewProps {
   onOpenAdmin?: () => void;
   onOpenOrders: () => void;
   isIdle?: boolean;
+  sceneIndex?: number;
   idleFxEnabled?: boolean;
+  idleMusicEnabled?: boolean;
   onPreviewIdle?: () => void;
   onDismissIdle?: () => void;
-  onToggleIdleFx?: () => void;
+  onToggleIdleMusic?: () => void;
 }
 
 const AREA_STORAGE_KEY = 'ahaar_selected_area_v1';
@@ -58,9 +62,12 @@ export function StorefrontView({
   onOpenAdmin,
   onOpenOrders,
   isIdle = false,
+  sceneIndex = 0,
   idleFxEnabled = true,
+  idleMusicEnabled = true,
   onPreviewIdle,
   onDismissIdle,
+  onToggleIdleMusic,
 }: StorefrontViewProps) {
   const {
     categories,
@@ -301,10 +308,10 @@ export function StorefrontView({
                   }}
                   placeholder="Search tomato, palak, ginger, garlic..."
                   aria-label="Search fresh vegetables"
-                  className="w-full h-11 pl-10 pr-28 rounded-lg bg-[#F5F6F7] dark:bg-[#16211B] border border-[#E5E7EB] dark:border-[#2C3E33] text-sm text-[#111827] dark:text-white placeholder:text-[#6B7280] dark:placeholder:text-[#7E9084] focus:bg-white dark:focus:bg-[#1A2820] focus:border-[#0C831F] dark:focus:border-[#22C55E] transition-colors"
+                  className="w-full h-11 pl-10 pr-36 rounded-lg bg-[#F5F6F7] dark:bg-[#16211B] border border-[#E5E7EB] dark:border-[#2C3E33] text-sm text-[#111827] dark:text-white placeholder:text-[#6B7280] dark:placeholder:text-[#7E9084] focus:bg-white dark:focus:bg-[#1A2820] focus:border-[#0C831F] dark:focus:border-[#22C55E] transition-colors"
                 />
-                {/* Frosted pixel-art character idle animation overlay */}
-                <SearchBarIdleAnimation visible={showSearchIdleFx} />
+                {/* Genie + living vegetables idle animation overlay */}
+                <SearchBarIdleAnimation visible={showSearchIdleFx} sceneIndex={sceneIndex} />
 
                 {searchQuery && (
                   <button
@@ -314,21 +321,41 @@ export function StorefrontView({
                       setSearchQuery('');
                       setSearchOpen(false);
                     }}
-                    className="absolute right-[88px] top-1/2 -translate-y-1/2 z-10 w-7 h-7 rounded-md hover:bg-[#E5E7EB] dark:hover:bg-[#26352C] flex items-center justify-center text-[#6B7280] dark:text-[#9CA3AF] cursor-pointer"
+                    className="absolute right-[118px] top-1/2 -translate-y-1/2 z-10 w-7 h-7 rounded-md hover:bg-[#E5E7EB] dark:hover:bg-[#26352C] flex items-center justify-center text-[#6B7280] dark:text-[#9CA3AF] cursor-pointer"
                   >
                     <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+
+                {onToggleIdleMusic && (
+                  <button
+                    type="button"
+                    aria-label={idleMusicEnabled ? 'Mute idle music' : 'Unmute idle music'}
+                    title={idleMusicEnabled ? 'Idle music ON (click to mute)' : 'Idle music OFF (click to enable)'}
+                    onClick={onToggleIdleMusic}
+                    className={`absolute right-[86px] top-1/2 -translate-y-1/2 z-10 w-7 h-7 rounded-md flex items-center justify-center transition-colors cursor-pointer ${
+                      idleMusicEnabled
+                        ? 'text-[#0C831F] dark:text-[#4ADE80] hover:bg-[#E5E7EB] dark:hover:bg-[#26352C]'
+                        : 'text-[#9CA3AF] dark:text-[#6B7280] hover:bg-[#E5E7EB] dark:hover:bg-[#26352C]'
+                    }`}
+                  >
+                    {idleMusicEnabled ? (
+                      <Volume2 className="w-3.5 h-3.5" />
+                    ) : (
+                      <VolumeX className="w-3.5 h-3.5" />
+                    )}
                   </button>
                 )}
 
                 {onPreviewIdle && (
                   <button
                     type="button"
-                    aria-label={isIdle ? 'Stop idle animation preview' : 'Preview idle veggie animation'}
+                    aria-label={isIdle ? 'Stop idle animation preview' : 'Play next idle veggie animation'}
                     title={
                       isIdle
                         ? 'Tap to return to shopping'
                         : idleFxEnabled
-                          ? 'Preview cute veggie idle animation'
+                          ? 'Preview next Genie & veggie scene'
                           : 'Turn on cute veggie idle animation'
                     }
                     onClick={() => {

@@ -65,7 +65,7 @@ function AhaarAppShell() {
   } = useStore();
 
   const idleState = useIdleState({
-    timeoutMs: 3500,
+    timeoutMs: 4000,
     active: activeView === 'store' && !isAuthModalOpen && !isCartOpen,
   });
 
@@ -116,10 +116,12 @@ function AhaarAppShell() {
             onOpenAdmin={() => handleNavigate('admin')}
             onOpenOrders={() => handleNavigate('orders')}
             isIdle={idleState.isIdle}
+            sceneIndex={idleState.sceneIndex}
             idleFxEnabled={idleState.fxEnabled}
+            idleMusicEnabled={idleState.musicEnabled}
             onPreviewIdle={idleState.triggerPreview}
             onDismissIdle={idleState.dismissIdle}
-            onToggleIdleFx={idleState.toggleFxEnabled}
+            onToggleIdleMusic={idleState.toggleMusicEnabled}
           />
         )}
 
@@ -143,9 +145,12 @@ function AhaarAppShell() {
             onOpenAdmin={() => handleNavigate('admin')}
             onOpenOrders={() => handleNavigate('orders')}
             isIdle={false}
+            sceneIndex={idleState.sceneIndex}
             idleFxEnabled={idleState.fxEnabled}
+            idleMusicEnabled={idleState.musicEnabled}
             onPreviewIdle={idleState.triggerPreview}
-            onToggleIdleFx={idleState.toggleFxEnabled}
+            onDismissIdle={idleState.dismissIdle}
+            onToggleIdleMusic={idleState.toggleMusicEnabled}
           />
         )}
 
@@ -167,6 +172,7 @@ function AhaarAppShell() {
       {activeView === 'store' && (
         <ScreenIdleOverlay
           visible={idleState.isIdle}
+          sceneIndex={idleState.sceneIndex}
           onDismiss={idleState.dismissIdle}
         />
       )}

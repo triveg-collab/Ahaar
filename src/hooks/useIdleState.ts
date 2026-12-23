@@ -1,6 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  getSavedMusicEnabled,
+  setSavedMusicEnabled,
+  startIdleMusic,
+  stopIdleMusic,
+  unlockIdleAudio,
+} from '../lib/idleMusic.ts';
 
 const PREF_KEY = 'ahaar_idle_fx_v2';
+export const TOTAL_IDLE_SCENES = 5;
 
 interface UseIdleStateOptions {
   /** Milliseconds of inactivity before entering idle mode */
@@ -21,13 +29,35 @@ export function useIdleState({ timeoutMs = 4000, active = true }: UseIdleStateOp
     return true;
   });
 
+  const [musicEnabled, setMusicEnabled] = useState<boolean>(() => getSavedMusicEnabled());
   const [isIdle, setIsIdle] = useState(false);
+  const [sceneIndex, setSceneIndex] = useState<number>(0);
+
   const isIdleRef = useRef(false);
+  const sceneRef = useRef(-1);
   const previewStampRef = useRef(0);
 
   useEffect(() => {
     isIdleRef.current = isIdle;
   }, [isIdle]);
+
+  const enterIdle = useCallback(() => {
+    // Rotate to a different animation scene every single time idle activates
+    const nextScene = (sceneRef.current + 1) % TOTAL_IDLE_SCENES;
+    sceneRef.current = nextScene;
+    setSceneIndex(nextScene);
+    isIdleRef.current = true;
+    setIsIdle(true);
+  }, []);
+
+  const exitIdle = useCallback(() => {
+    previewStampRef.current = 0;
+    if (isIdleRef.current) {
+      isIdleRef.current = false;
+      setIsIdle(false);
+    }
+    stopIdleMusic();
+  }, []);
 
   const toggleFxEnabled = useCallback(() => {
     setFxEnabled((prev) => {
@@ -37,15 +67,32 @@ export function useIdleState({ timeoutMs = 4000, active = true }: UseIdleStateOp
       } catch {
         // ignore storage errors
       }
-      if (!next && isIdleRef.current) {
+      if (!next) {
         isIdleRef.current = false;
         setIsIdle(false);
+        stopIdleMusic();
+      }
+      return next;
+    });
+  }, []);
+
+  const toggleMusicEnabled = useCallback(() => {
+    unlockIdleAudio();
+    setMusicEnabled((prev) => {
+      const next = !prev;
+      setSavedMusicEnabled(next);
+      if (!next) {
+        stopIdleMusic();
+      } else if (isIdleRef.current) {
+        startIdleMusic(sceneRef.current);
       }
       return next;
     });
   }, []);
 
   const triggerPreview = useCallback(() => {
+    // Unlock audio immediately inside the user's tap/click gesture
+    unlockIdleAudio();
     setFxEnabled(true);
     try {
       window.localStorage.setItem(PREF_KEY, '1');
@@ -53,26 +100,28 @@ export function useIdleState({ timeoutMs = 4000, active = true }: UseIdleStateOp
       // ignore
     }
     previewStampRef.current = Date.now();
-    if (!isIdleRef.current) {
-      isIdleRef.current = true;
-      setIsIdle(true);
-    }
-  }, []);
+    enterIdle();
+  }, [enterIdle]);
 
   const dismissIdle = useCallback(() => {
-    previewStampRef.current = 0;
-    if (isIdleRef.current) {
-      isIdleRef.current = false;
-      setIsIdle(false);
+    exitIdle();
+  }, [exitIdle]);
+
+  // Play gentle scene-matched music strictly while idle & music is enabled
+  useEffect(() => {
+    if (fxEnabled && isIdle && musicEnabled && active) {
+      startIdleMusic(sceneIndex);
+    } else {
+      stopIdleMusic();
     }
-  }, []);
+    return () => {
+      stopIdleMusic();
+    };
+  }, [fxEnabled, isIdle, musicEnabled, active, sceneIndex]);
 
   useEffect(() => {
     if (!active || !fxEnabled) {
-      if (isIdleRef.current) {
-        isIdleRef.current = false;
-        setIsIdle(false);
-      }
+      exitIdle();
       return;
     }
 
@@ -83,13 +132,17 @@ export function useIdleState({ timeoutMs = 4000, active = true }: UseIdleStateOp
       if (timerId !== null) window.clearTimeout(timerId);
       timerId = window.setTimeout(() => {
         if (!document.hidden && !isIdleRef.current) {
-          isIdleRef.current = true;
-          setIsIdle(true);
+          enterIdle();
         }
       }, timeoutMs);
     };
 
     const handleActivity = (evt: Event) => {
+      // Unlock Web Audio silently on first user gesture so auto-idle can play music later
+      if (evt.type === 'pointerdown' || evt.type === 'keydown' || evt.type === 'touchstart') {
+        unlockIdleAudio();
+      }
+
       const now = Date.now();
       if (
         previewStampRef.current > 0 &&
@@ -100,12 +153,9 @@ export function useIdleState({ timeoutMs = 4000, active = true }: UseIdleStateOp
       }
 
       if (isIdleRef.current) {
-        previewStampRef.current = 0;
-        isIdleRef.current = false;
-        setIsIdle(false);
+        exitIdle();
       }
 
-      // Throttle timer reschedules aggressively to eliminate scroll/mouse overhead
       if (now - lastReset < 500) return;
       lastReset = now;
       scheduleIdle();
@@ -113,8 +163,7 @@ export function useIdleState({ timeoutMs = 4000, active = true }: UseIdleStateOp
 
     const onVisibilityChange = () => {
       if (document.hidden && isIdleRef.current) {
-        isIdleRef.current = false;
-        setIsIdle(false);
+        exitIdle();
       }
     };
 
@@ -141,13 +190,15 @@ export function useIdleState({ timeoutMs = 4000, active = true }: UseIdleStateOp
       });
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };
-  }, [active, fxEnabled, timeoutMs]);
+  }, [active, fxEnabled, timeoutMs, enterIdle, exitIdle]);
 
   return {
     isIdle: fxEnabled && isIdle,
-    isPreviewing: false,
+    sceneIndex,
     fxEnabled,
+    musicEnabled,
     toggleFxEnabled,
+    toggleMusicEnabled,
     triggerPreview,
     dismissIdle,
   };
