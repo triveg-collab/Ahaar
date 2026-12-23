@@ -64,7 +64,7 @@ export function ProductCard({ product, highlighted = false, onOpenRecipe }: Prod
         />
 
         {isOutOfStock && (
-          <div className="absolute inset-0 bg-[#111827]/45 backdrop-blur-[1px] flex items-center justify-center p-2">
+          <div className="absolute inset-0 bg-[#111827]/55 flex items-center justify-center p-2">
             <span className="px-2.5 py-1 bg-white dark:bg-[#131C17] text-[#111827] dark:text-white text-[11px] font-semibold rounded-md shadow-sm whitespace-nowrap">
               Out of Stock
             </span>

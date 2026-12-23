@@ -60,7 +60,7 @@ export function Navbar({ activeView, onNavigate }: NavbarProps) {
     <header
       className={`sticky top-0 z-40 border-b transition-all duration-200 ${
         isScrolled
-          ? 'bg-white/95 dark:bg-[#0F1713]/95 backdrop-blur-md border-[#E5E7EB] dark:border-[#223027] shadow-sm'
+          ? 'bg-white dark:bg-[#0F1713] border-[#E5E7EB] dark:border-[#223027] shadow-sm'
           : 'bg-white dark:bg-[#0F1713] border-[#E5E7EB] dark:border-[#223027]'
       }`}
     >

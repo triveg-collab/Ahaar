@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -8,12 +8,15 @@
     <meta property="og:title" content="AHAAR — Fresh Vegetable Delivery" />
     <meta property="og:description" content="Morning-harvested fresh vegetables delivered tomorrow evening across Visakhapatnam neighborhoods." />
     <meta property="og:type" content="website" />
-    <meta name="theme-color" content="#FFFFFF" />
+    <meta name="theme-color" content="#0B110E" />
     <meta name="twitter:card" content="summary_large_image" />
     <script>
       (function () {
         try {
-          if (localStorage.getItem('ahaar_theme') === 'dark') {
+          if (localStorage.getItem('ahaar_theme_v2') === 'light') {
+            document.documentElement.classList.remove('dark');
+            document.documentElement.style.colorScheme = 'light';
+          } else {
             document.documentElement.classList.add('dark');
             document.documentElement.style.colorScheme = 'dark';
           }

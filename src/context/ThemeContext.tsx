@@ -9,7 +9,7 @@ import {
 
 export type ThemeMode = 'light' | 'dark';
 
-const THEME_STORAGE_KEY = 'ahaar_theme';
+const THEME_STORAGE_KEY = 'ahaar_theme_v2';
 
 interface ThemeContextValue {
   theme: ThemeMode;
@@ -21,14 +21,14 @@ interface ThemeContextValue {
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 function getInitialTheme(): ThemeMode {
-  if (typeof window === 'undefined') return 'light';
+  if (typeof window === 'undefined') return 'dark';
   try {
     const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
-    if (saved === 'dark' || saved === 'light') return saved;
+    if (saved === 'light' || saved === 'dark') return saved;
   } catch {
     // ignore storage errors
   }
-  return 'light';
+  return 'dark';
 }
 
 function applyThemeToDom(mode: ThemeMode) {

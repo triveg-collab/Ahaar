@@ -6,12 +6,14 @@ import { CartDrawer } from './components/CartDrawer.tsx';
 import { CartPopBar } from './components/CartPopBar.tsx';
 import { CheckoutView } from './components/CheckoutView.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
+import { ScreenIdleOverlay, WinterSnowCanvas } from './components/IdlePixelCanvas.tsx';
 import { MyOrdersView } from './components/MyOrdersView.tsx';
 import { Navbar, type AppView } from './components/Navbar.tsx';
 import { OrderConfirmationView } from './components/OrderConfirmationView.tsx';
 import { StorefrontView } from './components/StorefrontView.tsx';
 import { StoreProvider, useStore } from './context/StoreContext.tsx';
 import { ThemeProvider } from './context/ThemeContext.tsx';
+import { useIdleState } from './hooks/useIdleState.ts';
 import type { Order } from './types/ahar.ts';
 
 function getInitialViewFromUrl(): AppView {
@@ -59,7 +61,13 @@ function AhaarAppShell() {
     setConfirmedOrder,
     isAuthModalOpen,
     setIsAuthModalOpen,
+    isCartOpen,
   } = useStore();
+
+  const idleState = useIdleState({
+    timeoutMs: 3500,
+    active: activeView === 'store' && !isAuthModalOpen && !isCartOpen,
+  });
 
   useEffect(() => {
     const onPopState = () => {
@@ -107,6 +115,11 @@ function AhaarAppShell() {
           <StorefrontView
             onOpenAdmin={() => handleNavigate('admin')}
             onOpenOrders={() => handleNavigate('orders')}
+            isIdle={idleState.isIdle}
+            idleFxEnabled={idleState.fxEnabled}
+            onPreviewIdle={idleState.triggerPreview}
+            onDismissIdle={idleState.dismissIdle}
+            onToggleIdleFx={idleState.toggleFxEnabled}
           />
         )}
 
@@ -129,6 +142,10 @@ function AhaarAppShell() {
           <StorefrontView
             onOpenAdmin={() => handleNavigate('admin')}
             onOpenOrders={() => handleNavigate('orders')}
+            isIdle={false}
+            idleFxEnabled={idleState.fxEnabled}
+            onPreviewIdle={idleState.triggerPreview}
+            onToggleIdleFx={idleState.toggleFxEnabled}
           />
         )}
 
@@ -141,6 +158,18 @@ function AhaarAppShell() {
 
       {showFloatingCartBar && <CartPopBar />}
       <BackToTopButton />
+
+      <WinterSnowCanvas
+        enabled={idleState.fxEnabled}
+        intensify={idleState.isIdle}
+      />
+
+      {activeView === 'store' && (
+        <ScreenIdleOverlay
+          visible={idleState.isIdle}
+          onDismiss={idleState.dismissIdle}
+        />
+      )}
 
       <CartDrawer onProceedToCheckout={() => handleNavigate('checkout')} />
 

@@ -9,8 +9,10 @@ import {
   Phone,
   Search,
   ShieldCheck,
+  Sparkles,
   Sprout,
   UtensilsCrossed,
+  Wallet,
   X,
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext.tsx';
@@ -23,7 +25,9 @@ import {
 import { HERO_IMAGE_PATH, PRODUCT_FRESH_IMAGE_BY_ID } from '../data/seedCatalog.ts';
 import { formatINR } from '../lib/pricing.ts';
 import type { Product } from '../types/ahar.ts';
+import { BudgetBasketModal } from './BudgetBasketModal.tsx';
 import { HarvestTimeline } from './HarvestTimeline.tsx';
+import { SearchBarIdleAnimation } from './IdlePixelCanvas.tsx';
 import { ProductCard } from './ProductCard.tsx';
 import { ProductImage } from './ProductImage.tsx';
 import { RecipeModal } from './RecipeModal.tsx';
@@ -33,6 +37,11 @@ type SortOption = 'popular' | 'price-asc' | 'price-desc' | 'name-asc';
 interface StorefrontViewProps {
   onOpenAdmin?: () => void;
   onOpenOrders: () => void;
+  isIdle?: boolean;
+  idleFxEnabled?: boolean;
+  onPreviewIdle?: () => void;
+  onDismissIdle?: () => void;
+  onToggleIdleFx?: () => void;
 }
 
 const AREA_STORAGE_KEY = 'ahaar_selected_area_v1';
@@ -45,7 +54,14 @@ const CATEGORY_THUMBNAIL_BY_ID: Record<string, string> = {
   'herbs-aromatics': PRODUCT_FRESH_IMAGE_BY_ID['curry-leaves'],
 };
 
-export function StorefrontView({ onOpenAdmin, onOpenOrders }: StorefrontViewProps) {
+export function StorefrontView({
+  onOpenAdmin,
+  onOpenOrders,
+  isIdle = false,
+  idleFxEnabled = true,
+  onPreviewIdle,
+  onDismissIdle,
+}: StorefrontViewProps) {
   const {
     categories,
     products,
@@ -76,8 +92,10 @@ export function StorefrontView({ onOpenAdmin, onOpenOrders }: StorefrontViewProp
   const [activePolicy, setActivePolicy] = useState<'freshness' | 'delivery' | 'privacy' | null>(null);
   const [activeRecipe, setActiveRecipe] = useState<AndhraRecipe | null>(null);
   const [showAllRecipes, setShowAllRecipes] = useState<boolean>(false);
+  const [isBudgetOpen, setIsBudgetOpen] = useState<boolean>(false);
 
   const searchBoxRef = useRef<HTMLDivElement | null>(null);
+  const showSearchIdleFx = isIdle && !searchOpen && !searchQuery.trim() && !isBudgetOpen && !activeRecipe && !activePolicy;
 
   const activeCategories = useMemo(
     () =>
@@ -266,11 +284,11 @@ export function StorefrontView({ onOpenAdmin, onOpenOrders }: StorefrontViewProp
       <section className="bg-white dark:bg-[#0F1713] border-b border-[#E5E7EB] dark:border-[#223027] transition-colors">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-center">
-            {/* Search Box with Instant Jump-to-Item Autocomplete */}
-            <div ref={searchBoxRef} className="relative lg:col-span-6">
+            {/* Search Box with Instant Jump-to-Item Autocomplete & Idle Pixel Animation */}
+            <div ref={searchBoxRef} className="relative lg:col-span-5">
               <form onSubmit={handleSearchSubmit} className="relative">
                 <Search
-                  className="w-4 h-4 text-[#6B7280] dark:text-[#9CA3AF] pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2"
+                  className="w-4 h-4 text-[#6B7280] dark:text-[#9CA3AF] pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 z-10"
                   aria-hidden="true"
                 />
                 <input
@@ -281,10 +299,13 @@ export function StorefrontView({ onOpenAdmin, onOpenOrders }: StorefrontViewProp
                     setSearchQuery(e.target.value);
                     setSearchOpen(true);
                   }}
-                  placeholder="Search tomato, palak, ginger, garlic, Telugu name..."
+                  placeholder="Search tomato, palak, ginger, garlic..."
                   aria-label="Search fresh vegetables"
-                  className="w-full h-11 pl-10 pr-20 rounded-lg bg-[#F5F6F7] dark:bg-[#16211B] border border-[#E5E7EB] dark:border-[#2C3E33] text-sm text-[#111827] dark:text-white placeholder:text-[#6B7280] dark:placeholder:text-[#7E9084] focus:bg-white dark:focus:bg-[#1A2820] focus:border-[#0C831F] dark:focus:border-[#22C55E] transition-colors"
+                  className="w-full h-11 pl-10 pr-28 rounded-lg bg-[#F5F6F7] dark:bg-[#16211B] border border-[#E5E7EB] dark:border-[#2C3E33] text-sm text-[#111827] dark:text-white placeholder:text-[#6B7280] dark:placeholder:text-[#7E9084] focus:bg-white dark:focus:bg-[#1A2820] focus:border-[#0C831F] dark:focus:border-[#22C55E] transition-colors"
                 />
+                {/* Frosted pixel-art character idle animation overlay */}
+                <SearchBarIdleAnimation visible={showSearchIdleFx} />
+
                 {searchQuery && (
                   <button
                     type="button"
@@ -293,14 +314,44 @@ export function StorefrontView({ onOpenAdmin, onOpenOrders }: StorefrontViewProp
                       setSearchQuery('');
                       setSearchOpen(false);
                     }}
-                    className="absolute right-14 top-1/2 -translate-y-1/2 w-7 h-7 rounded-md hover:bg-[#E5E7EB] dark:hover:bg-[#26352C] flex items-center justify-center text-[#6B7280] dark:text-[#9CA3AF] cursor-pointer"
+                    className="absolute right-[88px] top-1/2 -translate-y-1/2 z-10 w-7 h-7 rounded-md hover:bg-[#E5E7EB] dark:hover:bg-[#26352C] flex items-center justify-center text-[#6B7280] dark:text-[#9CA3AF] cursor-pointer"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
                 )}
+
+                {onPreviewIdle && (
+                  <button
+                    type="button"
+                    aria-label={isIdle ? 'Stop idle animation preview' : 'Preview idle veggie animation'}
+                    title={
+                      isIdle
+                        ? 'Tap to return to shopping'
+                        : idleFxEnabled
+                          ? 'Preview cute veggie idle animation'
+                          : 'Turn on cute veggie idle animation'
+                    }
+                    onClick={() => {
+                      if (isIdle && onDismissIdle) {
+                        onDismissIdle();
+                      } else {
+                        setSearchOpen(false);
+                        onPreviewIdle();
+                      }
+                    }}
+                    className={`absolute right-14 top-1/2 -translate-y-1/2 z-10 w-7 h-7 rounded-md flex items-center justify-center transition-colors cursor-pointer ${
+                      showSearchIdleFx
+                        ? 'bg-[#38BDF8]/25 text-[#0284C7] dark:text-[#7DD3FC]'
+                        : 'text-[#6B7280] dark:text-[#9CA3AF] hover:bg-[#E5E7EB] dark:hover:bg-[#26352C] hover:text-[#0C831F] dark:hover:text-[#4ADE80]'
+                    }`}
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                  </button>
+                )}
+
                 <button
                   type="submit"
-                  className="absolute right-1.5 top-1/2 -translate-y-1/2 px-3 h-8 bg-[#0C831F] hover:bg-[#0A6E1A] text-white text-xs font-semibold rounded-md cursor-pointer transition-colors"
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 z-10 px-3 h-8 bg-[#0C831F] hover:bg-[#0A6E1A] text-white text-xs font-semibold rounded-md cursor-pointer transition-colors"
                 >
                   Go
                 </button>
@@ -359,8 +410,8 @@ export function StorefrontView({ onOpenAdmin, onOpenOrders }: StorefrontViewProp
               )}
             </div>
 
-            {/* Category Dropdown + Vizag Neighborhood Dropdown */}
-            <div className="grid grid-cols-2 gap-2.5 lg:col-span-6">
+            {/* Category Dropdown + Vizag Area Dropdown + Budget Basket Trigger */}
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5 lg:col-span-7">
               <div className="relative">
                 <label htmlFor="top-category-select" className="sr-only">
                   Filter by category
@@ -404,6 +455,15 @@ export function StorefrontView({ onOpenAdmin, onOpenOrders }: StorefrontViewProp
                   ))}
                 </select>
               </div>
+
+              <button
+                type="button"
+                onClick={() => setIsBudgetOpen(true)}
+                className="col-span-2 sm:col-span-1 h-11 px-3 rounded-lg bg-[#E6F4E8] dark:bg-[#14301E] border border-[#0C831F]/35 dark:border-[#22C55E]/40 hover:bg-[#0C831F] hover:text-white dark:hover:bg-[#0C831F] text-[#0C831F] dark:text-[#4ADE80] dark:hover:text-white text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <Wallet className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span>Budget Basket</span>
+              </button>
             </div>
           </div>
         </div>
@@ -684,6 +744,30 @@ export function StorefrontView({ onOpenAdmin, onOpenOrders }: StorefrontViewProp
             deliveryWindow={settings.deliveryWindow}
             activeAreaName={selectedArea?.name}
           />
+
+          <div className="pt-1 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-xl bg-[#F0FDF4] dark:bg-[#14261B] border border-[#DCFCE7] dark:border-[#1E462C]">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-8 h-8 rounded-lg bg-[#0C831F] text-white flex items-center justify-center shrink-0">
+                <Wallet className="w-4 h-4" aria-hidden="true" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs sm:text-sm font-bold text-[#111827] dark:text-white leading-tight">
+                  Confused what to buy? Try Smart Budget Basket
+                </p>
+                <p className="text-[11px] text-[#4B5563] dark:text-[#9CA3AF] truncate">
+                  Enter ₹150, ₹250, or any budget — pick what you need &amp; skip the rest.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => setIsBudgetOpen(true)}
+              className="px-4 h-9 rounded-lg bg-[#0C831F] hover:bg-[#0A6E1A] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+            >
+              <span>Build My Basket</span>
+              <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+          </div>
         </div>
 
         {loadingCatalog ? (
@@ -1034,6 +1118,13 @@ export function StorefrontView({ onOpenAdmin, onOpenOrders }: StorefrontViewProp
 
       {/* Interactive Traditional Andhra Recipe Modal */}
       <RecipeModal recipe={activeRecipe} onClose={() => setActiveRecipe(null)} />
+
+      {/* Smart Budget Basket Planner Modal */}
+      <BudgetBasketModal
+        isOpen={isBudgetOpen}
+        onClose={() => setIsBudgetOpen(false)}
+        onOpenRecipe={(recipe) => setActiveRecipe(recipe)}
+      />
     </div>
   );
 }
