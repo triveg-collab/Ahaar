@@ -9,6 +9,7 @@ import {
   Phone,
   Search,
   ShieldCheck,
+  ShoppingBasket,
   Sparkles,
   Sprout,
   UtensilsCrossed,
@@ -39,6 +40,7 @@ type SortOption = 'popular' | 'price-asc' | 'price-desc' | 'name-asc';
 interface StorefrontViewProps {
   onOpenAdmin?: () => void;
   onOpenOrders: () => void;
+  onOpenBasket?: () => void;
   isIdle?: boolean;
   sceneIndex?: number;
   idleFxEnabled?: boolean;
@@ -61,6 +63,7 @@ const CATEGORY_THUMBNAIL_BY_ID: Record<string, string> = {
 export function StorefrontView({
   onOpenAdmin,
   onOpenOrders,
+  onOpenBasket,
   isIdle = false,
   sceneIndex = 0,
   idleFxEnabled = true,
@@ -204,9 +207,9 @@ export function StorefrontView({
     () => [
       {
         id: 'slot',
-        tag: `${settings.deliveryTimingLabel} · ${settings.deliveryWindow}`,
-        title: 'Fresh vegetables, delivered tomorrow evening.',
-        subtitle: `Clean, farm-picked produce delivered to ${selectedArea?.name || 'your Visakhapatnam area'} with Pay on Delivery.`,
+        tag: `First Order Free Delivery · ${settings.deliveryTimingLabel}`,
+        title: 'Fresh vegetables — FREE delivery on your 1st order.',
+        subtitle: `Clean, farm-picked produce delivered ${settings.deliveryWindow} to ${selectedArea?.name || 'your Visakhapatnam area'} with Pay on Delivery.`,
         cta: 'Shop Now',
         onCta: () => scrollToSection('catalog'),
         mode: 'photo' as const,
@@ -214,9 +217,9 @@ export function StorefrontView({
       },
       {
         id: 'rates',
-        tag: 'Simple Delivery Charges',
-        title: `${formatINR(settings.baseCharge)} up to ${settings.baseWeightLimitKg} kg, then +${formatINR(settings.extraChargePerKg)}/kg.`,
-        subtitle: 'No hidden charges. Pick 250 g, 500 g, 1 kg, or custom weight for every vegetable.',
+        tag: '1st Order FREE · Simple Rates After',
+        title: `Free on your 1st order, then ${formatINR(settings.baseCharge)} up to ${settings.baseWeightLimitKg} kg.`,
+        subtitle: `Extra weight is +${formatINR(settings.extraChargePerKg)}/kg. No hidden charges — pick 250 g, 500 g, 1 kg, or custom weight.`,
         cta: 'Browse Daily Essentials',
         onCta: () => {
           setSelectedCategoryId('daily-staples');
@@ -330,8 +333,10 @@ export function StorefrontView({
                 {onToggleIdleMusic && (
                   <button
                     type="button"
-                    aria-label={idleMusicEnabled ? 'Mute idle music' : 'Unmute idle music'}
-                    title={idleMusicEnabled ? 'Idle music ON (click to mute)' : 'Idle music OFF (click to enable)'}
+                    data-idle-control="true"
+                    aria-pressed={!!idleMusicEnabled}
+                    aria-label={idleMusicEnabled ? 'Turn animation sound off' : 'Turn animation sound on'}
+                    title={idleMusicEnabled ? 'Animation sound: ON (click to mute)' : 'Animation sound: OFF (click to enable)'}
                     onClick={onToggleIdleMusic}
                     className={`absolute right-[86px] top-1/2 -translate-y-1/2 z-10 w-7 h-7 rounded-md flex items-center justify-center transition-colors cursor-pointer ${
                       idleMusicEnabled
@@ -792,28 +797,56 @@ export function StorefrontView({
             activeAreaName={selectedArea?.name}
           />
 
-          <div className="pt-1 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-xl bg-[#F0FDF4] dark:bg-[#14261B] border border-[#DCFCE7] dark:border-[#1E462C]">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-8 h-8 rounded-lg bg-[#0C831F] text-white flex items-center justify-center shrink-0">
-                <Wallet className="w-4 h-4" aria-hidden="true" />
+          <div className="pt-1 grid grid-cols-1 md:grid-cols-2 gap-2.5">
+            {onOpenBasket && (
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-xl bg-[#F0FDF4] dark:bg-[#14261B] border border-[#0C831F]/30 dark:border-[#22C55E]/35">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-8 h-8 rounded-lg bg-[#0C831F] text-white flex items-center justify-center shrink-0">
+                    <ShoppingBasket className="w-4 h-4" aria-hidden="true" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="text-xs sm:text-sm font-bold text-[#111827] dark:text-white leading-tight">
+                      Build Your Own Vegetable Basket
+                    </p>
+                    <p className="text-[11px] text-[#4B5563] dark:text-[#9CA3AF] truncate">
+                      Pick any veggies in g, kg, or pcs &amp; save for weekly orders.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={onOpenBasket}
+                  className="px-4 h-9 rounded-lg bg-[#0C831F] hover:bg-[#0A6E1A] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+                >
+                  <span>Custom Basket</span>
+                  <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                </button>
               </div>
-              <div className="min-w-0">
-                <p className="text-xs sm:text-sm font-bold text-[#111827] dark:text-white leading-tight">
-                  Confused what to buy? Try Smart Budget Basket
-                </p>
-                <p className="text-[11px] text-[#4B5563] dark:text-[#9CA3AF] truncate">
-                  Enter ₹150, ₹250, or any budget — pick what you need &amp; skip the rest.
-                </p>
+            )}
+
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-xl bg-[#F9FAFB] dark:bg-[#18231D] border border-[#E5E7EB] dark:border-[#26352C]">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-8 h-8 rounded-lg bg-[#111827] dark:bg-[#1F2D25] text-white dark:text-[#4ADE80] flex items-center justify-center shrink-0">
+                  <Wallet className="w-4 h-4" aria-hidden="true" />
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs sm:text-sm font-bold text-[#111827] dark:text-white leading-tight">
+                    Smart Budget Basket
+                  </p>
+                  <p className="text-[11px] text-[#4B5563] dark:text-[#9CA3AF] truncate">
+                    Enter ₹150, ₹250, or any budget &amp; get quick suggestions.
+                  </p>
+                </div>
               </div>
+              <button
+                type="button"
+                onClick={() => setIsBudgetOpen(true)}
+                className="px-4 h-9 rounded-lg border border-[#0C831F] dark:border-[#22C55E] text-[#0C831F] dark:text-[#4ADE80] hover:bg-[#0C831F] hover:text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+              >
+                <span>By Budget</span>
+                <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => setIsBudgetOpen(true)}
-              className="px-4 h-9 rounded-lg bg-[#0C831F] hover:bg-[#0A6E1A] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
-            >
-              <span>Build My Basket</span>
-              <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-            </button>
           </div>
         </div>
 

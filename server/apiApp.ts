@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import * as dotenv from 'dotenv';
+import nodemailer from 'nodemailer';
 import { getApp, getApps, initializeApp } from 'firebase-admin/app';
 import { getAuth, type Auth, type DecodedIdToken } from 'firebase-admin/auth';
 import {
@@ -16,13 +17,30 @@ import {
   findApprovedDeliveryArea,
   parseWeightGrams,
 } from '../src/lib/pricing.ts';
+import {
+  buildGoogleMapsUrl,
+  checkAddressGpsConsistency,
+  formatAddressSummary,
+  isValidCoordinates,
+  roundCoord,
+} from '../src/lib/location.ts';
 import type {
+  AddressType,
   CheckoutFormInput,
   DeliveryArea,
+  DeliveryLocation,
   DeliverySettings,
   N8nStatus,
+  OrderAddressSnapshot,
   Product,
+  SheetsSyncStatus,
 } from '../src/types/ahar.ts';
+import {
+  buildSheetsRowFromOrder,
+  getGoogleSheetsStatus,
+  syncOrderToGoogleSheets,
+  tryPatchOrderSheetsStatusWithServiceAccount,
+} from './googleSheets.ts';
 
 dotenv.config();
 
@@ -146,6 +164,11 @@ interface VerifiedOrderReceipt {
   itemsSummary: string;
   itemCount: number;
   n8nStatus: N8nStatus;
+  sheetsSyncStatus?: SheetsSyncStatus;
+  sheetsSyncedAt?: string;
+  sheetsSyncError?: string;
+  sheetsSyncAttempts?: number;
+  sheetsRowNumber?: number | null;
   items: PendingCheckoutSession['items'];
 }
 
@@ -278,10 +301,15 @@ async function fetchFirestoreCollection<T>(
       console.error(`Firestore runQuery failed for ${collectionName} (${res.status})`);
       return [];
     }
-    const rows = (await res.json()) as {
-      document?: { name: string; fields?: Record<string, FirestoreValue> };
-    }[];
-    if (!Array.isArray(rows)) return [];
+    const rawText = await res.text();
+    let rows: { document?: { name: string; fields?: Record<string, FirestoreValue> } }[] = [];
+    try {
+      const parsed = JSON.parse(rawText);
+      if (Array.isArray(parsed)) rows = parsed;
+    } catch {
+      console.error(`Firestore runQuery returned non-JSON for ${collectionName}`);
+      return [];
+    }
     const results: T[] = [];
     for (const row of rows) {
       if (!row?.document?.name) continue;
@@ -299,6 +327,46 @@ async function fetchFirestoreCollection<T>(
   }
 }
 
+async function isUserFirstOrder(uid: string, bearerToken?: string): Promise<boolean> {
+  if (!uid) return false;
+  try {
+    const headers: Record<string, string> = {
+      'Content-Type': 'application/json',
+    };
+    if (bearerToken) {
+      headers.Authorization = `Bearer ${bearerToken}`;
+    }
+    const res = await fetch(`${FIRESTORE_BASE_URL}:runQuery`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        structuredQuery: {
+          from: [{ collectionId: 'orders' }],
+          where: {
+            fieldFilter: {
+              field: { fieldPath: 'userId' },
+              op: 'EQUAL',
+              value: { stringValue: uid },
+            },
+          },
+          limit: 1,
+        },
+      }),
+    });
+    if (!res.ok) {
+      return false;
+    }
+    const parsed = await res.json().catch(() => null);
+    if (!Array.isArray(parsed)) return false;
+    const hasExistingOrder = parsed.some(
+      (row: { document?: { name?: string } }) => Boolean(row?.document?.name),
+    );
+    return !hasExistingOrder;
+  } catch {
+    return false;
+  }
+}
+
 async function fetchFirestoreDocument<T>(
   docPath: string,
   bearerToken?: string,
@@ -310,10 +378,14 @@ async function fetchFirestoreDocument<T>(
     }
     const res = await fetch(`${FIRESTORE_BASE_URL}/${docPath}`, { headers });
     if (!res.ok) return null;
-    const docItem = (await res.json()) as {
-      name: string;
-      fields?: Record<string, FirestoreValue>;
-    };
+    const rawText = await res.text();
+    let docItem: { name?: string; fields?: Record<string, FirestoreValue> } | null = null;
+    try {
+      docItem = JSON.parse(rawText) as { name?: string; fields?: Record<string, FirestoreValue> };
+    } catch {
+      return null;
+    }
+    if (!docItem?.name) return null;
     const id = docItem.name.split('/').pop() || '';
     const parsed: Record<string, unknown> = { id };
     for (const [k, v] of Object.entries(docItem.fields || {})) {
@@ -380,7 +452,7 @@ async function commitOrderToFirestore(
   }
 
   if (!orderRes.ok) {
-    const errText = await orderRes.text();
+    const errText = (await orderRes.text()).replace(/\s+/g, ' ').trim();
     throw new Error(`Order save failed (${orderRes.status}): ${errText}`);
   }
 
@@ -419,6 +491,70 @@ async function commitOrderToFirestore(
       const errText = await itemsRes.text();
       console.error('Order items subcollection write warning:', errText);
     }
+  }
+}
+
+async function commitOrderSheetsStatusWithAdminToken(
+  bearerToken: string,
+  orderId: string,
+  fields: {
+    sheetsSyncStatus: SheetsSyncStatus;
+    sheetsSyncedAt: string;
+    sheetsSyncError: string;
+    sheetsSyncAttempts: number;
+    sheetsRowNumber: number | null;
+  },
+): Promise<boolean> {
+  const docBase = `projects/${firebaseConfig.projectId}/databases/${firebaseConfig.firestoreDatabaseId}/documents`;
+  const commitBody = {
+    writes: [
+      {
+        update: {
+          name: `${docBase}/orders/${orderId}`,
+          fields: {
+            sheetsSyncStatus: { stringValue: fields.sheetsSyncStatus },
+            sheetsSyncedAt: { stringValue: fields.sheetsSyncedAt.slice(0, 40) },
+            sheetsSyncError: { stringValue: fields.sheetsSyncError.slice(0, 240) },
+            sheetsSyncAttempts: {
+              integerValue: String(
+                Math.min(1000, Math.max(0, Math.round(fields.sheetsSyncAttempts))),
+              ),
+            },
+            sheetsRowNumber:
+              fields.sheetsRowNumber !== null
+                ? { integerValue: String(fields.sheetsRowNumber) }
+                : { nullValue: null },
+          },
+        },
+        updateMask: {
+          fieldPaths: [
+            'sheetsSyncStatus',
+            'sheetsSyncedAt',
+            'sheetsSyncError',
+            'sheetsSyncAttempts',
+            'sheetsRowNumber',
+          ],
+        },
+        updateTransforms: [
+          { fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' },
+        ],
+      },
+    ],
+  };
+
+  try {
+    const res = await fetch(`${FIRESTORE_BASE_URL}:commit`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${bearerToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(commitBody),
+    });
+    return res.ok;
+  } catch (err) {
+    console.error('Failed to commit Sheets sync status with admin token:', err);
+    return false;
   }
 }
 
@@ -571,9 +707,103 @@ function verifyAdminOtpSessionToken(
   );
 }
 
-async function dispatchAdminOtpEmail(
-  otp: string,
-): Promise<{ delivered: boolean; method: 'resend' | 'n8n' | 'preview' }> {
+function sanitizeEmailHeader(value: string): string {
+  return String(value || '')
+    .replace(/[\r\n]+/g, ' ')
+    .trim()
+    .slice(0, 240);
+}
+
+function escapeHtml(value: string): string {
+  return String(value || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function getServerEmailMode(): 'resend' | 'smtp' | 'n8n' | 'gmail_oauth' {
+  if (process.env.RESEND_API_KEY?.trim()) return 'resend';
+  if (
+    process.env.SMTP_HOST?.trim() &&
+    process.env.SMTP_USER?.trim() &&
+    process.env.SMTP_PASS?.trim()
+  ) {
+    return 'smtp';
+  }
+  if (process.env.N8N_OTP_WEBHOOK_URL?.trim()) return 'n8n';
+  return 'gmail_oauth';
+}
+
+function isSmtpConfigured(): boolean {
+  return Boolean(
+    process.env.SMTP_HOST?.trim() &&
+      process.env.SMTP_USER?.trim() &&
+      process.env.SMTP_PASS?.trim(),
+  );
+}
+
+function buildGmailRawMimeMessage(params: {
+  from: string;
+  to: string;
+  subject: string;
+  text: string;
+  html: string;
+}): string {
+  const boundary = `ahaar_${crypto.randomBytes(10).toString('hex')}`;
+  const safeFrom = sanitizeEmailHeader(params.from);
+  const safeTo = sanitizeEmailHeader(params.to);
+  const safeSubject = sanitizeEmailHeader(params.subject);
+
+  const lines = [
+    `From: ${safeFrom}`,
+    `To: ${safeTo}`,
+    `Subject: =?UTF-8?B?${Buffer.from(safeSubject, 'utf8').toString('base64')}?=`,
+    'MIME-Version: 1.0',
+    `Content-Type: multipart/alternative; boundary="${boundary}"`,
+    '',
+    `--${boundary}`,
+    'Content-Type: text/plain; charset="UTF-8"',
+    'Content-Transfer-Encoding: base64',
+    '',
+    Buffer.from(params.text, 'utf8').toString('base64'),
+    '',
+    `--${boundary}`,
+    'Content-Type: text/html; charset="UTF-8"',
+    'Content-Transfer-Encoding: base64',
+    '',
+    Buffer.from(params.html, 'utf8').toString('base64'),
+    '',
+    `--${boundary}--`,
+  ];
+
+  return Buffer.from(lines.join('\r\n'), 'utf8')
+    .toString('base64')
+    .replace(/\+/g, '-')
+    .replace(/\//g, '_')
+    .replace(/=+$/g, '');
+}
+
+async function sendRealEmail(params: {
+  to: string;
+  subject: string;
+  text: string;
+  html: string;
+  googleAccessToken?: string;
+}): Promise<{
+  delivered: boolean;
+  method: 'resend' | 'smtp' | 'gmail_oauth' | 'none';
+  authExpired?: boolean;
+  error?: string;
+}> {
+  const safeTo = sanitizeEmailHeader(params.to);
+  const safeSubject = sanitizeEmailHeader(params.subject);
+  if (!safeTo || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(safeTo)) {
+    return { delivered: false, method: 'none', error: 'Invalid recipient email.' };
+  }
+
+  // 1. Resend API (server-side unattended email)
   const resendKey = process.env.RESEND_API_KEY?.trim();
   if (resendKey) {
     const fromEmail =
@@ -586,20 +816,148 @@ async function dispatchAdminOtpEmail(
       },
       body: JSON.stringify({
         from: fromEmail,
-        to: [PRIVATE_ADMIN_EMAIL],
-        subject: 'AHAAR Admin Verification Code',
-        text: `Your AHAAR Admin verification code is ${otp}. This code expires in 5 minutes.`,
-        html: `<p>Your <strong>AHAAR Admin</strong> verification code is:</p><h2 style="letter-spacing:4px;font-family:monospace;">${otp}</h2><p>This code expires in 5 minutes.</p>`,
+        to: [safeTo],
+        subject: safeSubject,
+        text: params.text,
+        html: params.html,
       }),
     });
     if (!res.ok) {
-      const errText = await res.text();
-      console.error('Resend OTP delivery failed:', errText);
-      return { delivered: false, method: 'resend' };
+      const errText = await res.text().catch(() => '');
+      console.error('Resend email delivery failed:', errText.slice(0, 240));
+      return {
+        delivered: false,
+        method: 'resend',
+        error: 'Resend could not send the email. Verify RESEND_API_KEY and sender domain.',
+      };
     }
     return { delivered: true, method: 'resend' };
   }
 
+  // 2. Real SMTP via nodemailer (Gmail App Password, Brevo, Zoho, SendGrid, etc.)
+  if (isSmtpConfigured()) {
+    try {
+      const host = process.env.SMTP_HOST!.trim();
+      const port = Number(process.env.SMTP_PORT?.trim() || 465);
+      const secureEnv = process.env.SMTP_SECURE?.trim().toLowerCase();
+      const secure = secureEnv ? secureEnv === 'true' || secureEnv === '1' : port === 465;
+      const user = process.env.SMTP_USER!.trim();
+      const pass = process.env.SMTP_PASS!.trim();
+      const from = process.env.SMTP_FROM?.trim() || `AHAAR Fresh <${user}>`;
+
+      const transporter = nodemailer.createTransport({
+        host,
+        port: Number.isFinite(port) && port > 0 ? port : 465,
+        secure,
+        auth: { user, pass },
+      });
+      await transporter.sendMail({
+        from,
+        to: safeTo,
+        subject: safeSubject,
+        text: params.text,
+        html: params.html,
+      });
+      return { delivered: true, method: 'smtp' };
+    } catch (err) {
+      console.error('SMTP email delivery failed:', err instanceof Error ? err.message : err);
+      return {
+        delivered: false,
+        method: 'smtp',
+        error: 'SMTP could not send the email. Check SMTP_HOST, SMTP_PORT, SMTP_USER, and SMTP_PASS.',
+      };
+    }
+  }
+
+  // 3. Real Gmail API (owner-authorized Google Workspace token — never stored on server)
+  const gmailToken = params.googleAccessToken?.trim();
+  if (gmailToken) {
+    try {
+      const raw = buildGmailRawMimeMessage({
+        from: safeTo,
+        to: safeTo,
+        subject: safeSubject,
+        text: params.text,
+        html: params.html,
+      });
+      const res = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${gmailToken}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ raw }),
+      });
+      if (res.status === 401 || res.status === 403) {
+        return {
+          delivered: false,
+          method: 'gmail_oauth',
+          authExpired: true,
+          error: 'Please reconnect Google and grant Gmail send permission to receive your real OTP.',
+        };
+      }
+      if (!res.ok) {
+        const errText = await res.text().catch(() => '');
+        console.error('Gmail API send failed:', res.status, errText.slice(0, 240));
+        return {
+          delivered: false,
+          method: 'gmail_oauth',
+          error: `Gmail could not send the verification code (${res.status}).`,
+        };
+      }
+      return { delivered: true, method: 'gmail_oauth' };
+    } catch (err) {
+      console.error('Gmail API exception:', err instanceof Error ? err.message : err);
+      return {
+        delivered: false,
+        method: 'gmail_oauth',
+        error: 'Network error while sending email through Gmail.',
+      };
+    }
+  }
+
+  return { delivered: false, method: 'none' };
+}
+
+async function dispatchAdminOtpEmail(
+  otp: string,
+  googleAccessToken?: string,
+): Promise<{
+  delivered: boolean;
+  method: 'resend' | 'smtp' | 'n8n' | 'gmail_oauth' | 'needs_gmail_auth';
+  authExpired?: boolean;
+  error?: string;
+}> {
+  const subject = 'AHAAR Admin Verification Code';
+  const text = `Your AHAAR Admin verification code is ${otp}. This code expires in 5 minutes. If you did not request this, please ignore this email.`;
+  const html = `
+    <div style="font-family:Inter,Arial,sans-serif;max-width:480px;margin:0 auto;padding:24px;border:1px solid #e5e7eb;border-radius:12px;">
+      <p style="margin:0 0 8px;color:#0C831F;font-weight:700;font-size:13px;letter-spacing:0.06em;text-transform:uppercase;">AHAAR Admin Security</p>
+      <h2 style="margin:0 0 12px;color:#111827;font-size:20px;">Your Verification Code</h2>
+      <p style="margin:0 0 16px;color:#4B5563;font-size:14px;">Enter this 6-digit one-time code to unlock AHAAR Admin controls:</p>
+      <div style="background:#F0FDF4;border:1px solid #BBF7D0;border-radius:10px;padding:16px;text-align:center;margin-bottom:16px;">
+        <span style="font-family:monospace;font-size:28px;font-weight:700;letter-spacing:8px;color:#0C831F;">${otp}</span>
+      </div>
+      <p style="margin:0;color:#6B7280;font-size:12px;">This code expires in 5 minutes. Never share this code with anyone.</p>
+    </div>
+  `;
+
+  // Priority 1 & 2: Server-side Resend or SMTP
+  if (process.env.RESEND_API_KEY?.trim() || isSmtpConfigured()) {
+    const res = await sendRealEmail({
+      to: PRIVATE_ADMIN_EMAIL,
+      subject,
+      text,
+      html,
+    });
+    return {
+      delivered: res.delivered,
+      method: res.method === 'none' ? 'needs_gmail_auth' : res.method,
+      error: res.error,
+    };
+  }
+
+  // Priority 3: n8n OTP Webhook
   const otpWebhook = process.env.N8N_OTP_WEBHOOK_URL?.trim();
   if (otpWebhook) {
     try {
@@ -629,10 +987,74 @@ async function dispatchAdminOtpEmail(
     } catch (err) {
       console.error('n8n OTP webhook error:', err);
     }
-    return { delivered: false, method: 'n8n' };
+    return { delivered: false, method: 'n8n', error: 'n8n OTP webhook failed.' };
   }
 
-  return { delivered: false, method: 'preview' };
+  // Priority 4: Real Gmail API using the owner's in-memory Workspace token
+  if (googleAccessToken?.trim()) {
+    const res = await sendRealEmail({
+      to: PRIVATE_ADMIN_EMAIL,
+      subject,
+      text,
+      html,
+      googleAccessToken,
+    });
+    return {
+      delivered: res.delivered,
+      method: res.method === 'none' ? 'needs_gmail_auth' : res.method,
+      authExpired: res.authExpired,
+      error: res.error,
+    };
+  }
+
+  return { delivered: false, method: 'needs_gmail_auth' };
+}
+
+async function sendOrderConfirmationEmailBestEffort(params: {
+  to: string;
+  orderNumber: string;
+  customerName: string;
+  deliveryArea: string;
+  deliveryTiming: string;
+  itemsSummary: string;
+  subtotal: number;
+  deliveryCharge: number;
+  finalTotal: number;
+}): Promise<void> {
+  if (!params.to || (!process.env.RESEND_API_KEY?.trim() && !isSmtpConfigured())) {
+    return;
+  }
+  const deliveryText = params.deliveryCharge === 0 ? 'FREE (1st Order Offer)' : `₹${params.deliveryCharge}`;
+  const subject = `AHAAR Order Confirmed — ${params.orderNumber}`;
+  const text = [
+    `Hi ${params.customerName},`,
+    '',
+    `Your AHAAR fresh vegetable order ${params.orderNumber} is confirmed!`,
+    `Items: ${params.itemsSummary}`,
+    `Delivery Area: ${params.deliveryArea}`,
+    `Delivery Slot: ${params.deliveryTiming}`,
+    `Subtotal: ₹${params.subtotal}`,
+    `Delivery Charge: ${deliveryText}`,
+    `Total Amount: ₹${params.finalTotal} (Pay on Delivery)`,
+    '',
+    'Thank you for ordering fresh with AHAAR!',
+  ].join('\n');
+  const html = `
+    <div style="font-family:Inter,Arial,sans-serif;max-width:520px;margin:0 auto;padding:24px;border:1px solid #e5e7eb;border-radius:12px;">
+      <p style="margin:0 0 6px;color:#0C831F;font-weight:700;font-size:12px;letter-spacing:0.06em;text-transform:uppercase;">AHAAR Fresh Vegetable Delivery</p>
+      <h2 style="margin:0 0 12px;color:#111827;font-size:20px;">Order Confirmed: ${escapeHtml(params.orderNumber)}</h2>
+      <p style="margin:0 0 14px;color:#374151;font-size:14px;">Hi ${escapeHtml(params.customerName)}, your morning-harvested vegetables are booked for delivery.</p>
+      <div style="background:#F9FAFB;border:1px solid #E5E7EB;border-radius:10px;padding:14px;font-size:13px;color:#111827;line-height:1.6;">
+        <p style="margin:0 0 6px;"><strong>Items:</strong> ${escapeHtml(params.itemsSummary)}</p>
+        <p style="margin:0 0 6px;"><strong>Area:</strong> ${escapeHtml(params.deliveryArea)}</p>
+        <p style="margin:0 0 6px;"><strong>Slot:</strong> ${escapeHtml(params.deliveryTiming)}</p>
+        <p style="margin:0 0 4px;"><strong>Subtotal:</strong> ₹${params.subtotal}</p>
+        <p style="margin:0 0 4px;"><strong>Delivery:</strong> <span style="color:#0C831F;font-weight:600;">${escapeHtml(deliveryText)}</span></p>
+        <p style="margin:8px 0 0;font-size:15px;"><strong>Total Due on Delivery:</strong> ₹${params.finalTotal}</p>
+      </div>
+    </div>
+  `;
+  await sendRealEmail({ to: params.to, subject, text, html }).catch(() => {});
 }
 
 function isCallerAdmin(req: AuthRequest): boolean {
@@ -694,7 +1116,16 @@ export function createApiApp(): express.Express {
       process.env.RAZORPAY_KEY_ID?.trim() && process.env.RAZORPAY_KEY_SECRET?.trim(),
     );
     const n8nConfigured = Boolean(process.env.N8N_WEBHOOK_URL?.trim());
-    res.json({ razorpayConfigured, n8nConfigured });
+    const sheets = getGoogleSheetsStatus();
+    const emailMode = getServerEmailMode();
+    res.json({
+      razorpayConfigured,
+      n8nConfigured,
+      googleSheetsConfigured: sheets.configured,
+      googleSheetsMode: sheets.mode,
+      emailConfigured: true,
+      emailMode,
+    });
   });
 
   // Private admin status check (never exposes admin email to non-admins)
@@ -707,10 +1138,9 @@ export function createApiApp(): express.Express {
     const otpHeader = req.headers['x-admin-otp-token'];
     const otpToken = Array.isArray(otpHeader) ? otpHeader[0] : otpHeader;
     const otpVerified = verifyAdminOtpSessionToken(otpToken, req.user!.uid);
-    const emailDeliveryConfigured = Boolean(
-      process.env.RESEND_API_KEY?.trim() || process.env.N8N_OTP_WEBHOOK_URL?.trim(),
-    );
-    res.json({ isAdmin: true, otpVerified, emailDeliveryConfigured });
+    const emailMode = getServerEmailMode();
+    const emailDeliveryConfigured = emailMode !== 'gmail_oauth';
+    res.json({ isAdmin: true, otpVerified, emailDeliveryConfigured, emailMode });
   });
 
   app.post(
@@ -749,23 +1179,29 @@ export function createApiApp(): express.Express {
           exp: expiresAt,
         });
 
-        const dispatch = await dispatchAdminOtpEmail(otp);
-        if (dispatch.method === 'preview') {
-          res.json({
-            sent: true,
-            deliveryMethod: 'preview',
-            challengeToken,
-            previewOtp: otp,
-            message:
-              'Preview verification mode is active because no email provider (RESEND_API_KEY or N8N_OTP_WEBHOOK_URL) is connected yet. Use the code below to unlock the Admin Panel, or add either key in your environment secrets to send real emails.',
+        const googleTokenHeader = req.headers['x-google-access-token'];
+        const googleAccessToken = Array.isArray(googleTokenHeader)
+          ? googleTokenHeader[0]
+          : googleTokenHeader;
+
+        const dispatch = await dispatchAdminOtpEmail(otp, googleAccessToken);
+        if (dispatch.method === 'needs_gmail_auth' || dispatch.authExpired) {
+          adminOtpChallenges.delete(uid);
+          res.status(dispatch.authExpired ? 401 : 400).json({
+            requiresGmailAuth: true,
+            error:
+              dispatch.error ||
+              'Connect your authorized Gmail account to send your real 6-digit verification code.',
           });
           return;
         }
 
         if (!dispatch.delivered) {
+          adminOtpChallenges.delete(uid);
           res.status(502).json({
             error:
-              'Unable to send verification email. Verify your RESEND_API_KEY (and sender domain) or N8N_OTP_WEBHOOK_URL in environment secrets.',
+              dispatch.error ||
+              'Unable to send verification email right now. Please check your email provider settings and try again.',
           });
           return;
         }
@@ -774,7 +1210,10 @@ export function createApiApp(): express.Express {
           sent: true,
           deliveryMethod: dispatch.method,
           challengeToken,
-          message: 'A 6-digit verification code has been sent to your registered email.',
+          message:
+            dispatch.method === 'gmail_oauth'
+              ? 'A real 6-digit verification code has been sent to your Gmail inbox. Check Inbox (or Spam) and enter it below.'
+              : 'A real 6-digit verification code has been sent to your authorized email inbox. Check Inbox (or Spam) and enter it below.',
         });
       } catch (err) {
         console.error('Admin OTP request error:', err);
@@ -966,6 +1405,12 @@ export function createApiApp(): express.Express {
           }
 
           const weightGrams = parseWeightGrams(quantityLabel, line.customGrams);
+          if (!Number.isFinite(weightGrams) || weightGrams < 50 || weightGrams > 20000) {
+            res.status(400).json({
+              error: `Invalid weight selected for ${product.name}. Please choose between 50 g and 20 kg.`,
+            });
+            return;
+          }
           const lineWeightKg = (weightGrams * units) / 1000;
           if (lineWeightKg > product.stockKg) {
             res.status(400).json({
@@ -996,7 +1441,10 @@ export function createApiApp(): express.Express {
         }
 
         const totalWeightKg = Number((totalGrams / 1000).toFixed(2));
-        const deliveryCharge = computeDeliveryCharge(totalWeightKg, settings);
+        const isFirstOrder = await isUserFirstOrder(req.user!.uid, req.idToken);
+        const deliveryCharge = isFirstOrder
+          ? 0
+          : computeDeliveryCharge(totalWeightKg, settings);
         const finalTotal = Math.round((subtotal + deliveryCharge) * 100) / 100;
         const amountPaise = Math.round(finalTotal * 100);
 
@@ -1279,7 +1727,14 @@ export function createApiApp(): express.Express {
           razorpayOrderId: session.razorpayOrderId,
           razorpayPaymentId: verifiedPaymentId,
           orderStatus: 'confirmed',
+          deliveryStatus: 'Pending',
+          googleMapsUrl: '',
           n8nStatus,
+          sheetsSyncStatus: 'PENDING',
+          sheetsSyncedAt: '',
+          sheetsSyncError: '',
+          sheetsSyncAttempts: 0,
+          sheetsRowNumber: null,
         };
 
         try {
@@ -1307,6 +1762,23 @@ export function createApiApp(): express.Express {
           throw commitErr;
         }
 
+        // Step 3–5: After confirmed Firestore save, sync delivery row to Google Sheets
+        const sheetsResult = await syncOrderToGoogleSheets(
+          buildSheetsRowFromOrder(orderDocFields),
+        );
+        const sheetsAttempts = sheetsResult.mode === 'none' ? 0 : 1;
+        await tryPatchOrderSheetsStatusWithServiceAccount(
+          FIRESTORE_BASE_URL,
+          session.orderId,
+          {
+            sheetsSyncStatus: sheetsResult.status,
+            sheetsSyncedAt: sheetsResult.syncedAt,
+            sheetsSyncError: sheetsResult.error,
+            sheetsSyncAttempts: sheetsAttempts,
+            sheetsRowNumber: sheetsResult.rowNumber,
+          },
+        );
+
         const receipt: VerifiedOrderReceipt = {
           orderId: session.orderId,
           orderNumber: session.orderNumber,
@@ -1329,6 +1801,11 @@ export function createApiApp(): express.Express {
           itemsSummary,
           itemCount: session.items.length,
           n8nStatus,
+          sheetsSyncStatus: sheetsResult.status,
+          sheetsSyncedAt: sheetsResult.syncedAt,
+          sheetsSyncError: sheetsResult.error,
+          sheetsSyncAttempts: sheetsAttempts,
+          sheetsRowNumber: sheetsResult.rowNumber,
           items: session.items,
         };
 
@@ -1470,8 +1947,12 @@ export function createApiApp(): express.Express {
             ? product.quantityOptions
             : [];
           const isConfiguredOption = configuredOptions.includes(quantityLabel);
+          const isCustomBasketLabel = /^\d+(?:\.\d+)?\s*(g|kg|pcs?|bunch(?:es)?)$/i.test(
+            quantityLabel,
+          );
           if (
             !isConfiguredOption &&
+            !isCustomBasketLabel &&
             !(product.allowCustomQuantity && quantityLabel.toLowerCase() === 'custom') &&
             !product.allowCustomQuantity
           ) {
@@ -1482,6 +1963,12 @@ export function createApiApp(): express.Express {
           }
 
           const weightGrams = parseWeightGrams(quantityLabel, line.customGrams);
+          if (!Number.isFinite(weightGrams) || weightGrams < 50 || weightGrams > 20000) {
+            res.status(400).json({
+              error: `Invalid weight selected for ${product.name}. Please choose between 50 g and 20 kg.`,
+            });
+            return;
+          }
           const lineWeightKg = (weightGrams * units) / 1000;
           if (lineWeightKg > product.stockKg) {
             res.status(400).json({
@@ -1512,7 +1999,10 @@ export function createApiApp(): express.Express {
         }
 
         const totalWeightKg = Number((totalGrams / 1000).toFixed(2));
-        const deliveryCharge = computeDeliveryCharge(totalWeightKg, settings);
+        const isFirstOrder = await isUserFirstOrder(req.user!.uid, req.idToken);
+        const deliveryCharge = isFirstOrder
+          ? 0
+          : computeDeliveryCharge(totalWeightKg, settings);
         const finalTotal = Math.round((subtotal + deliveryCharge) * 100) / 100;
         const orderId = `ord_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
         const orderNumber = generateOrderNumber();
@@ -1522,16 +2012,104 @@ export function createApiApp(): express.Express {
           .join(', ')
           .slice(0, 490);
 
+        const receiverName = String(customerInput.receiverName || customerName)
+          .trim()
+          .slice(0, 120);
+        const rawReceiverMobile = String(
+          customerInput.receiverMobile || mobileNumber,
+        ).trim();
+        const receiverMobile = rawReceiverMobile
+          .replace(/[^0-9+\-\s]/g, '')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .slice(0, 15);
+        const city = String(customerInput.city || approvedArea.city || 'Visakhapatnam')
+          .trim()
+          .slice(0, 80);
+        const state = String(customerInput.state || 'Andhra Pradesh')
+          .trim()
+          .slice(0, 80);
+        const pincode = String(customerInput.pincode || approvedArea.pincode || '')
+          .replace(/\D/g, '')
+          .slice(0, 10);
+        const addressType: AddressType =
+          customerInput.addressType === 'office' || customerInput.addressType === 'other'
+            ? customerInput.addressType
+            : 'home';
+
+        const hasValidCoords = isValidCoordinates(
+          customerInput.latitude,
+          customerInput.longitude,
+        );
+        const lat = hasValidCoords ? roundCoord(customerInput.latitude as number) : null;
+        const lng = hasValidCoords ? roundCoord(customerInput.longitude as number) : null;
+        // Always generate Google Maps URL server-side from validated coords (never trust client URL)
+        const googleMapsUrl = hasValidCoords ? buildGoogleMapsUrl(lat, lng) : '';
+        const consistency = checkAddressGpsConsistency({
+          area: approvedArea.name,
+          city,
+          latitude: lat,
+          longitude: lng,
+        });
+
+        const deliveryAddressSnapshot: OrderAddressSnapshot = {
+          addressId: String(customerInput.selectedAddressId || '').slice(0, 128),
+          receiverName: receiverName.length >= 2 ? receiverName : customerName,
+          receiverMobile: receiverMobile.length >= 10 ? receiverMobile : mobileNumber,
+          houseFlatNumber: flatNumber,
+          streetRoad: fullAddress,
+          area: approvedArea.name,
+          city,
+          state,
+          pincode,
+          landmark,
+          fullFormattedAddress: formatAddressSummary({
+            houseFlatNumber: flatNumber,
+            streetRoad: fullAddress,
+            landmark,
+            area: approvedArea.name,
+            city,
+            state,
+            pincode,
+          }).slice(0, 580),
+          addressType,
+          latitude: lat,
+          longitude: lng,
+          googleMapsUrl,
+          locationConfirmed: Boolean(customerInput.locationConfirmed ?? true),
+          locationMismatchWarning: Boolean(
+            customerInput.locationMismatchWarning || consistency.mismatch,
+          ),
+        };
+
+        const deliveryLocation: DeliveryLocation | null = hasValidCoords
+          ? {
+              latitude: lat as number,
+              longitude: lng as number,
+              source:
+                customerInput.locationSource === 'gps' ||
+                customerInput.locationSource === 'saved_address'
+                  ? customerInput.locationSource
+                  : 'manual',
+              confirmed: Boolean(customerInput.locationConfirmed ?? true),
+            }
+          : null;
+
         const n8nStatus = await triggerN8nWhatsAppWebhook({
           event: 'order.placed',
           orderId,
           orderNumber,
           customerName,
           mobileNumber,
+          receiverName: deliveryAddressSnapshot.receiverName,
+          receiverMobile: deliveryAddressSnapshot.receiverMobile,
           deliveryArea: approvedArea.name,
           fullAddress,
           flatNumber,
           landmark,
+          googleMapsUrl,
+          latitude: lat,
+          longitude: lng,
           deliveryInstructions,
           deliveryTiming,
           itemsSummary,
@@ -1569,15 +2147,55 @@ export function createApiApp(): express.Express {
           razorpayOrderId: 'deferred',
           razorpayPaymentId: 'pending',
           orderStatus: 'confirmed',
+          deliveryStatus: 'Pending',
+          deliveryAddressSnapshot,
+          deliveryLocation,
+          googleMapsUrl,
           n8nStatus,
+          sheetsSyncStatus: 'PENDING',
+          sheetsSyncedAt: '',
+          sheetsSyncError: '',
+          sheetsSyncAttempts: 0,
+          sheetsRowNumber: null,
         };
 
+        // Step 2: Commit authoritative order to Firebase Firestore FIRST
         await commitOrderToFirestore(
           req.idToken!,
           orderId,
           orderDocFields,
           verifiedItems,
         );
+
+        // Step 3–5: Only after Firestore confirms success, sync secondary row to Google Sheets
+        const sheetsResult = await syncOrderToGoogleSheets(
+          buildSheetsRowFromOrder(orderDocFields),
+        );
+        const sheetsAttempts = sheetsResult.mode === 'none' ? 0 : 1;
+        await tryPatchOrderSheetsStatusWithServiceAccount(
+          FIRESTORE_BASE_URL,
+          orderId,
+          {
+            sheetsSyncStatus: sheetsResult.status,
+            sheetsSyncedAt: sheetsResult.syncedAt,
+            sheetsSyncError: sheetsResult.error,
+            sheetsSyncAttempts: sheetsAttempts,
+            sheetsRowNumber: sheetsResult.rowNumber,
+          },
+        );
+
+        // Best-effort real order confirmation email via configured SMTP / Resend
+        void sendOrderConfirmationEmailBestEffort({
+          to: req.user!.email || '',
+          orderNumber,
+          customerName,
+          deliveryArea: approvedArea.name,
+          deliveryTiming,
+          itemsSummary,
+          subtotal,
+          deliveryCharge,
+          finalTotal,
+        });
 
         const responseOrder = {
           id: orderId,
@@ -1588,6 +2206,10 @@ export function createApiApp(): express.Express {
           paymentStatus: 'pending',
           paymentProvider: 'pay_on_delivery',
           orderStatus: 'confirmed',
+          deliveryStatus: 'Pending',
+          deliveryAddressSnapshot,
+          deliveryLocation,
+          googleMapsUrl,
           finalTotal,
           subtotal,
           deliveryCharge,
@@ -1603,6 +2225,11 @@ export function createApiApp(): express.Express {
           itemsSummary,
           itemCount: verifiedItems.length,
           n8nStatus,
+          sheetsSyncStatus: sheetsResult.status,
+          sheetsSyncedAt: sheetsResult.syncedAt,
+          sheetsSyncError: sheetsResult.error,
+          sheetsSyncAttempts: sheetsAttempts,
+          sheetsRowNumber: sheetsResult.rowNumber,
           items: verifiedItems,
         };
 
@@ -1661,6 +2288,197 @@ export function createApiApp(): express.Express {
       } catch (err) {
         console.error('Resend webhook error:', err);
         res.status(500).json({ error: 'Failed to trigger n8n webhook.' });
+      }
+    },
+  );
+
+  // Authenticated post-order Sheets sync trigger (used after direct Firestore fallback placement)
+  app.post(
+    '/api/orders/:orderId/sync-sheets-trigger',
+    requireAuth,
+    async (req: AuthRequest, res: Response) => {
+      try {
+        const orderId = String(req.params.orderId || '').trim();
+        if (!/^[a-zA-Z0-9_-]{1,128}$/.test(orderId)) {
+          res.status(400).json({ error: 'Invalid order ID.' });
+          return;
+        }
+        const order = await fetchFirestoreDocument<Record<string, unknown>>(
+          `orders/${orderId}`,
+          req.idToken,
+        );
+        if (!order) {
+          res.status(404).json({ error: 'Order not found.' });
+          return;
+        }
+        const isOwner = String(order.userId || '') === req.user!.uid;
+        if (!isOwner && !isCallerAdmin(req)) {
+          res.status(403).json({ error: 'Forbidden: order ownership mismatch.' });
+          return;
+        }
+        if (order.sheetsSyncStatus === 'SYNCED') {
+          res.json({
+            sheetsSyncStatus: 'SYNCED',
+            sheetsSyncedAt: String(order.sheetsSyncedAt || ''),
+            sheetsSyncError: '',
+            sheetsSyncAttempts: Number(order.sheetsSyncAttempts || 1),
+            sheetsRowNumber:
+              typeof order.sheetsRowNumber === 'number' ? order.sheetsRowNumber : null,
+            duplicatePrevented: true,
+          });
+          return;
+        }
+
+        const result = await syncOrderToGoogleSheets(buildSheetsRowFromOrder(order));
+        const prevAttempts = Number(order.sheetsSyncAttempts || 0);
+        const nextAttempts =
+          result.mode === 'none' ? prevAttempts : Math.min(1000, prevAttempts + 1);
+        const fields = {
+          sheetsSyncStatus: result.status,
+          sheetsSyncedAt: result.syncedAt,
+          sheetsSyncError: result.error,
+          sheetsSyncAttempts: nextAttempts,
+          sheetsRowNumber: result.rowNumber,
+        };
+        await tryPatchOrderSheetsStatusWithServiceAccount(
+          FIRESTORE_BASE_URL,
+          orderId,
+          fields,
+        );
+        res.json({ ...fields, duplicatePrevented: result.duplicatePrevented });
+      } catch (err) {
+        console.error('Sheets sync trigger error:', err);
+        res.status(500).json({ error: 'Unable to sync order to Google Sheets.' });
+      }
+    },
+  );
+
+  // Admin-only single-order Google Sheets retry & Firestore status persistence
+  app.post(
+    '/api/orders/:orderId/sync-sheets',
+    requireAuth,
+    async (req: AuthRequest, res: Response) => {
+      try {
+        const otpHeader = req.headers['x-admin-otp-token'];
+        const otpToken = Array.isArray(otpHeader) ? otpHeader[0] : otpHeader;
+        if (!isCallerAdmin(req) || !verifyAdminOtpSessionToken(otpToken, req.user!.uid)) {
+          res.status(403).json({ error: 'Verified admin OTP session required.' });
+          return;
+        }
+        const orderId = String(req.params.orderId || '').trim();
+        if (!/^[a-zA-Z0-9_-]{1,128}$/.test(orderId)) {
+          res.status(400).json({ error: 'Invalid order ID.' });
+          return;
+        }
+        const order = await fetchFirestoreDocument<Record<string, unknown>>(
+          `orders/${orderId}`,
+          req.idToken,
+        );
+        if (!order) {
+          res.status(404).json({ error: 'Order not found.' });
+          return;
+        }
+
+        const result = await syncOrderToGoogleSheets(buildSheetsRowFromOrder(order));
+        const prevAttempts = Number(order.sheetsSyncAttempts || 0);
+        const nextAttempts =
+          result.mode === 'none' ? prevAttempts : Math.min(1000, prevAttempts + 1);
+        const fields = {
+          sheetsSyncStatus: result.status,
+          sheetsSyncedAt: result.syncedAt,
+          sheetsSyncError: result.error,
+          sheetsSyncAttempts: nextAttempts,
+          sheetsRowNumber: result.rowNumber,
+        };
+        const persisted = await commitOrderSheetsStatusWithAdminToken(
+          req.idToken!,
+          orderId,
+          fields,
+        );
+        res.json({
+          ...fields,
+          duplicatePrevented: result.duplicatePrevented,
+          persisted,
+          mode: result.mode,
+        });
+      } catch (err) {
+        console.error('Admin Sheets sync error:', err);
+        res.status(500).json({ error: 'Failed to sync order to Google Sheets.' });
+      }
+    },
+  );
+
+  // Admin-only batch retry for PENDING/FAILED orders (capped at 25 per call, deduplicated)
+  app.post(
+    '/api/orders/sync-sheets-batch',
+    requireAuth,
+    async (req: AuthRequest, res: Response) => {
+      try {
+        const otpHeader = req.headers['x-admin-otp-token'];
+        const otpToken = Array.isArray(otpHeader) ? otpHeader[0] : otpHeader;
+        if (!isCallerAdmin(req) || !verifyAdminOtpSessionToken(otpToken, req.user!.uid)) {
+          res.status(403).json({ error: 'Verified admin OTP session required.' });
+          return;
+        }
+        const sheetsInfo = getGoogleSheetsStatus();
+        if (!sheetsInfo.configured) {
+          res.status(400).json({
+            error:
+              'Google Sheets backend credentials are not configured yet. Add GOOGLE_SHEETS_* secrets on the server first.',
+          });
+          return;
+        }
+
+        const allOrders = await fetchFirestoreCollection<Record<string, unknown>>(
+          'orders',
+          req.idToken,
+        );
+        const unsynced = allOrders
+          .filter((o) => o.sheetsSyncStatus !== 'SYNCED')
+          .slice(0, 25);
+
+        let synced = 0;
+        let failed = 0;
+        let pending = 0;
+        let skipped = allOrders.length - unsynced.length;
+        const updates: Record<string, unknown>[] = [];
+
+        for (const order of unsynced) {
+          const orderId = String(order.id || '').trim();
+          if (!orderId) {
+            skipped += 1;
+            continue;
+          }
+          const result = await syncOrderToGoogleSheets(buildSheetsRowFromOrder(order));
+          const prevAttempts = Number(order.sheetsSyncAttempts || 0);
+          const nextAttempts = Math.min(1000, prevAttempts + 1);
+          const fields = {
+            orderId,
+            sheetsSyncStatus: result.status,
+            sheetsSyncedAt: result.syncedAt,
+            sheetsSyncError: result.error,
+            sheetsSyncAttempts: nextAttempts,
+            sheetsRowNumber: result.rowNumber,
+            duplicatePrevented: result.duplicatePrevented,
+          };
+          await commitOrderSheetsStatusWithAdminToken(req.idToken!, orderId, fields);
+          updates.push(fields);
+          if (result.status === 'SYNCED') synced += 1;
+          else if (result.status === 'FAILED') failed += 1;
+          else pending += 1;
+        }
+
+        res.json({
+          totalChecked: unsynced.length,
+          synced,
+          failed,
+          pending,
+          skipped,
+          updates,
+        });
+      } catch (err) {
+        console.error('Admin batch Sheets sync error:', err);
+        res.status(500).json({ error: 'Batch Google Sheets sync failed.' });
       }
     },
   );

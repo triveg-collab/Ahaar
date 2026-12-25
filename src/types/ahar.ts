@@ -9,6 +9,8 @@ export type PaymentStatus = 'pending' | 'paid' | 'failed' | 'refunded';
 
 export type N8nStatus = 'sent' | 'not_configured' | 'failed';
 
+export type SheetsSyncStatus = 'PENDING' | 'SYNCED' | 'FAILED';
+
 export interface Category {
   id: string;
   name: string;
@@ -40,11 +42,21 @@ export interface Product {
   updatedAt?: unknown;
 }
 
+export type DeliveryStatus =
+  | 'Pending'
+  | 'Accepted'
+  | 'Out for Delivery'
+  | 'Delivered'
+  | 'Cancelled';
+
+export type AddressType = 'home' | 'office' | 'other';
+
 export interface DeliveryArea {
   id: string;
   name: string;
   city: string;
   pincode?: string;
+  aliases?: string[];
   deliverySlot: string;
   isActive: boolean;
   createdAt?: unknown;
@@ -89,6 +101,56 @@ export interface OrderItem {
   createdAt?: unknown;
 }
 
+export interface CustomerAddress {
+  id: string;
+  userId: string;
+  receiverName: string;
+  receiverMobile: string;
+  houseFlatNumber: string;
+  streetRoad: string;
+  area: string;
+  city: string;
+  state: string;
+  pincode: string;
+  landmark: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  googleMapsUrl?: string;
+  addressType: AddressType;
+  isDefault: boolean;
+  locationConfirmed?: boolean;
+  locationMismatchWarning?: boolean;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface DeliveryLocation {
+  latitude: number;
+  longitude: number;
+  source: 'gps' | 'manual' | 'saved_address';
+  confirmed: boolean;
+}
+
+export interface OrderAddressSnapshot {
+  addressId?: string;
+  receiverName: string;
+  receiverMobile: string;
+  houseFlatNumber: string;
+  streetRoad: string;
+  area: string;
+  city: string;
+  state: string;
+  pincode: string;
+  landmark: string;
+  fullFormattedAddress: string;
+  addressType: AddressType;
+  latitude?: number | null;
+  longitude?: number | null;
+  googleMapsUrl?: string;
+  locationConfirmed: boolean;
+  locationMismatchWarning: boolean;
+}
+
 export interface Order {
   id: string;
   orderNumber: string;
@@ -113,7 +175,16 @@ export interface Order {
   razorpayOrderId: string;
   razorpayPaymentId: string;
   orderStatus: OrderStatus;
+  deliveryStatus?: DeliveryStatus;
+  deliveryAddressSnapshot?: OrderAddressSnapshot;
+  deliveryLocation?: DeliveryLocation | null;
+  googleMapsUrl?: string;
   n8nStatus: N8nStatus;
+  sheetsSyncStatus?: SheetsSyncStatus;
+  sheetsSyncedAt?: string;
+  sheetsSyncError?: string;
+  sheetsSyncAttempts?: number;
+  sheetsRowNumber?: number | null;
   createdAt?: unknown;
   updatedAt?: unknown;
   items?: OrderItem[];
@@ -135,14 +206,63 @@ export interface UserProfile {
 export interface CheckoutFormInput {
   customerName: string;
   mobileNumber: string;
+  receiverName?: string;
+  receiverMobile?: string;
+  selectedAddressId?: string;
+  addressType?: AddressType;
   deliveryArea: string;
+  city?: string;
+  state?: string;
+  pincode?: string;
   fullAddress: string;
   flatNumber: string;
   landmark: string;
   deliveryInstructions?: string;
+  latitude?: number | null;
+  longitude?: number | null;
+  googleMapsUrl?: string;
+  locationSource?: 'gps' | 'manual' | 'saved_address';
+  locationConfirmed?: boolean;
+  locationMismatchWarning?: boolean;
 }
 
 export interface IntegrationCapabilities {
   razorpayConfigured: boolean;
   n8nConfigured: boolean;
+  googleSheetsConfigured?: boolean;
+  googleSheetsMode?: 'service_account' | 'webhook' | 'none';
+  emailConfigured?: boolean;
+  emailMode?: 'resend' | 'smtp' | 'n8n' | 'gmail_oauth';
+}
+
+export interface GoogleSheetsConfig {
+  spreadsheetId: string;
+  spreadsheetUrl: string;
+  tabName: string;
+  title: string;
+  connectedByEmail: string;
+  updatedAt?: unknown;
+}
+
+export type BasketUnit = 'g' | 'kg' | 'pcs';
+
+export interface CustomBasketItem {
+  productId: string;
+  productName: string;
+  teluguName?: string;
+  unit: BasketUnit;
+  amount: number;
+  weightGrams: number;
+  quantityLabel: string;
+}
+
+export interface SavedCustomBasket {
+  id: string;
+  userId: string;
+  name: string;
+  items: CustomBasketItem[];
+  itemCount: number;
+  totalWeightKg: number;
+  createdAt?: unknown;
+  updatedAt?: unknown;
 }

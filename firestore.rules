@@ -32,7 +32,20 @@ service cloud.firestore {
     }
 
     function isAdmin() {
-      return isVerifiedUser() && request.auth.token.email.lower() == 'triveg3@gmail.com';
+      return isVerifiedUser() && (
+        request.auth.token.email.lower() == 'triveg3@gmail.com'
+        || exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidLatLng(lat, lng) {
+      return lat is number && lat >= -90 && lat <= 90
+        && lng is number && lng >= -180 && lng <= 180;
+    }
+
+    function isSafeMapsUrl(url) {
+      return url is string && url.size() <= 300
+        && (url == '' || url.matches('^https://(www|maps)\\.google\\.com/.*'));
     }
 
     // --- Validation Blueprints ---
@@ -59,7 +72,7 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'id', 'name', 'teluguName', 'categoryId', 'categoryName', 'pricePerKg', 'stockKg',
           'isAvailable', 'isPopular', 'imageUrl', 'quantityOptions',
-          'allowCustomQuantity', 'unitLabel', 'description', 'createdAt', 'updatedAt'
+          'allowCustomQuantity', 'unitLabel', 'description', 'originPlace', 'createdAt', 'updatedAt'
         ])
         && data.id == productId
         && isValidId(data.id)
@@ -77,18 +90,23 @@ service cloud.firestore {
         && data.allowCustomQuantity is bool
         && data.unitLabel is string && data.unitLabel.size() >= 1 && data.unitLabel.size() <= 32
         && (!data.keys().hasAny(['description']) || (data.description is string && data.description.size() <= 400))
+        && (!data.keys().hasAny(['originPlace']) || (data.originPlace is string && data.originPlace.size() <= 120))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
 
     function isValidDeliveryArea(data, areaId) {
       return data.keys().hasAll(['id', 'name', 'city', 'deliverySlot', 'isActive', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['id', 'name', 'city', 'pincode', 'deliverySlot', 'isActive', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'name', 'city', 'pincode', 'aliases', 'deliverySlot', 'isActive', 'createdAt', 'updatedAt'])
         && data.id == areaId
         && isValidId(data.id)
         && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
         && data.city is string && data.city.size() >= 1 && data.city.size() <= 80
         && (!data.keys().hasAny(['pincode']) || (data.pincode is string && data.pincode.size() <= 12))
+        && (!data.keys().hasAny(['aliases']) || (
+          data.aliases is list && data.aliases.size() <= 10
+          && (data.aliases.size() == 0 || (data.aliases[0] is string && data.aliases[0].size() <= 100))
+        ))
         && data.deliverySlot is string && data.deliverySlot.size() >= 1 && data.deliverySlot.size() <= 60
         && data.isActive is bool
         && data.createdAt is timestamp
@@ -116,6 +134,49 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidAddressSnapshot(snap) {
+      return snap is map
+        && snap.keys().hasAll([
+          'receiverName', 'receiverMobile', 'houseFlatNumber', 'streetRoad',
+          'area', 'city', 'state', 'pincode', 'landmark',
+          'fullFormattedAddress', 'addressType', 'locationConfirmed', 'locationMismatchWarning'
+        ])
+        && snap.keys().hasOnly([
+          'addressId', 'receiverName', 'receiverMobile', 'houseFlatNumber', 'streetRoad',
+          'area', 'city', 'state', 'pincode', 'landmark',
+          'fullFormattedAddress', 'addressType', 'latitude', 'longitude',
+          'googleMapsUrl', 'locationConfirmed', 'locationMismatchWarning'
+        ])
+        && snap.receiverName is string && snap.receiverName.size() >= 2 && snap.receiverName.size() <= 120
+        && snap.receiverMobile is string && snap.receiverMobile.size() >= 10 && snap.receiverMobile.size() <= 15
+        && snap.houseFlatNumber is string && snap.houseFlatNumber.size() >= 1 && snap.houseFlatNumber.size() <= 80
+        && snap.streetRoad is string && snap.streetRoad.size() >= 3 && snap.streetRoad.size() <= 300
+        && snap.area is string && snap.area.size() >= 2 && snap.area.size() <= 100
+        && snap.city is string && snap.city.size() >= 2 && snap.city.size() <= 80
+        && snap.state is string && snap.state.size() >= 2 && snap.state.size() <= 80
+        && snap.pincode is string && snap.pincode.size() <= 10
+        && snap.landmark is string && snap.landmark.size() >= 1 && snap.landmark.size() <= 120
+        && snap.fullFormattedAddress is string && snap.fullFormattedAddress.size() >= 5 && snap.fullFormattedAddress.size() <= 600
+        && snap.addressType in ['home', 'office', 'other']
+        && (!snap.keys().hasAny(['addressId']) || (snap.addressId is string && snap.addressId.size() <= 128))
+        && (!snap.keys().hasAny(['latitude']) || snap.latitude == null || (snap.latitude is number && snap.latitude >= -90 && snap.latitude <= 90))
+        && (!snap.keys().hasAny(['longitude']) || snap.longitude == null || (snap.longitude is number && snap.longitude >= -180 && snap.longitude <= 180))
+        && (!snap.keys().hasAny(['googleMapsUrl']) || isSafeMapsUrl(snap.googleMapsUrl))
+        && snap.locationConfirmed is bool
+        && snap.locationMismatchWarning is bool;
+    }
+
+    function isValidDeliveryLocation(loc) {
+      return loc == null || (
+        loc is map
+        && loc.keys().hasAll(['latitude', 'longitude', 'source', 'confirmed'])
+        && loc.keys().hasOnly(['latitude', 'longitude', 'source', 'confirmed'])
+        && isValidLatLng(loc.latitude, loc.longitude)
+        && loc.source in ['gps', 'manual', 'saved_address']
+        && loc.confirmed is bool
+      );
+    }
+
     function isValidOrder(data, orderId) {
       return data.keys().hasAll([
           'id', 'orderNumber', 'userId', 'customerName', 'mobileNumber',
@@ -131,7 +192,11 @@ service cloud.firestore {
           'deliveryInstructions', 'deliveryTiming', 'itemCount', 'itemsSummary',
           'totalWeightKg', 'subtotal', 'deliveryCharge', 'finalTotal',
           'paymentStatus', 'paymentProvider', 'razorpayOrderId', 'razorpayPaymentId',
-          'orderStatus', 'n8nStatus', 'createdAt', 'updatedAt'
+          'orderStatus', 'deliveryStatus', 'deliveryAddressSnapshot',
+          'deliveryLocation', 'googleMapsUrl', 'n8nStatus',
+          'sheetsSyncStatus', 'sheetsSyncedAt', 'sheetsSyncError',
+          'sheetsSyncAttempts', 'sheetsRowNumber',
+          'createdAt', 'updatedAt'
         ])
         && data.id == orderId
         && isValidId(data.id)
@@ -157,7 +222,16 @@ service cloud.firestore {
         && data.razorpayOrderId is string && data.razorpayOrderId.size() >= 1 && data.razorpayOrderId.size() <= 100
         && data.razorpayPaymentId is string && data.razorpayPaymentId.size() >= 1 && data.razorpayPaymentId.size() <= 100
         && data.orderStatus in ['confirmed', 'packing', 'out_for_delivery', 'delivered', 'cancelled']
+        && (!data.keys().hasAny(['deliveryStatus']) || data.deliveryStatus in ['Pending', 'Accepted', 'Out for Delivery', 'Delivered', 'Cancelled'])
+        && (!data.keys().hasAny(['deliveryAddressSnapshot']) || isValidAddressSnapshot(data.deliveryAddressSnapshot))
+        && (!data.keys().hasAny(['deliveryLocation']) || isValidDeliveryLocation(data.deliveryLocation))
+        && (!data.keys().hasAny(['googleMapsUrl']) || isSafeMapsUrl(data.googleMapsUrl))
         && data.n8nStatus in ['sent', 'not_configured', 'failed']
+        && (!data.keys().hasAny(['sheetsSyncStatus']) || data.sheetsSyncStatus in ['PENDING', 'SYNCED', 'FAILED'])
+        && (!data.keys().hasAny(['sheetsSyncedAt']) || (data.sheetsSyncedAt is string && data.sheetsSyncedAt.size() <= 40))
+        && (!data.keys().hasAny(['sheetsSyncError']) || (data.sheetsSyncError is string && data.sheetsSyncError.size() <= 240))
+        && (!data.keys().hasAny(['sheetsSyncAttempts']) || (data.sheetsSyncAttempts is number && data.sheetsSyncAttempts >= 0 && data.sheetsSyncAttempts <= 1000))
+        && (!data.keys().hasAny(['sheetsRowNumber']) || data.sheetsRowNumber == null || (data.sheetsRowNumber is number && data.sheetsRowNumber >= 1 && data.sheetsRowNumber <= 1000000))
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -204,14 +278,56 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
-    function isValidAdminRecord(data, adminUid) {
-      return data.keys().hasAll(['uid', 'email', 'createdAt'])
-        && data.keys().hasOnly(['uid', 'email', 'addedBy', 'createdAt'])
-        && data.uid == adminUid
-        && isValidId(data.uid)
-        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
-        && (!data.keys().hasAny(['addedBy']) || (data.addedBy is string && data.addedBy.size() <= 128))
-        && data.createdAt is timestamp;
+    function isValidCustomerAddress(data, userId, addressId) {
+      return data.keys().hasAll([
+          'id', 'userId', 'receiverName', 'receiverMobile', 'houseFlatNumber',
+          'streetRoad', 'area', 'city', 'state', 'pincode', 'landmark',
+          'addressType', 'isDefault', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'userId', 'receiverName', 'receiverMobile', 'houseFlatNumber',
+          'streetRoad', 'area', 'city', 'state', 'pincode', 'landmark',
+          'latitude', 'longitude', 'googleMapsUrl', 'addressType', 'isDefault',
+          'locationConfirmed', 'locationMismatchWarning', 'createdAt', 'updatedAt'
+        ])
+        && data.id == addressId
+        && isValidId(data.id)
+        && data.userId == userId
+        && isValidId(data.userId)
+        && data.receiverName is string && data.receiverName.size() >= 2 && data.receiverName.size() <= 120
+        && data.receiverMobile is string && data.receiverMobile.size() >= 10 && data.receiverMobile.size() <= 15 && data.receiverMobile.matches('^[0-9+\\-\\s]{10,15}$')
+        && data.houseFlatNumber is string && data.houseFlatNumber.size() >= 1 && data.houseFlatNumber.size() <= 80
+        && data.streetRoad is string && data.streetRoad.size() >= 3 && data.streetRoad.size() <= 220
+        && data.area is string && data.area.size() >= 2 && data.area.size() <= 100
+        && data.city is string && data.city.size() >= 2 && data.city.size() <= 80
+        && data.state is string && data.state.size() >= 2 && data.state.size() <= 80
+        && data.pincode is string && data.pincode.size() == 6 && data.pincode.matches('^[0-9]{6}$')
+        && data.landmark is string && data.landmark.size() >= 1 && data.landmark.size() <= 120
+        && (!data.keys().hasAny(['latitude']) || data.latitude == null || (data.latitude is number && data.latitude >= -90 && data.latitude <= 90))
+        && (!data.keys().hasAny(['longitude']) || data.longitude == null || (data.longitude is number && data.longitude >= -180 && data.longitude <= 180))
+        && (!data.keys().hasAny(['googleMapsUrl']) || isSafeMapsUrl(data.googleMapsUrl))
+        && data.addressType in ['home', 'office', 'other']
+        && data.isDefault is bool
+        && (!data.keys().hasAny(['locationConfirmed']) || data.locationConfirmed is bool)
+        && (!data.keys().hasAny(['locationMismatchWarning']) || data.locationMismatchWarning is bool)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSavedBasket(data, userId, basketId) {
+      return data.keys().hasAll(['id', 'userId', 'name', 'items', 'itemCount', 'totalWeightKg', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'userId', 'name', 'items', 'itemCount', 'totalWeightKg', 'createdAt', 'updatedAt'])
+        && data.id == basketId
+        && isValidId(data.id)
+        && data.userId == userId
+        && isValidId(data.userId)
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 80
+        && data.items is list && data.items.size() >= 1 && data.items.size() <= 40
+        && data.items[0] is map
+        && data.itemCount is number && data.itemCount >= 1 && data.itemCount <= 40
+        && data.totalWeightKg is number && data.totalWeightKg > 0 && data.totalWeightKg <= 200
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
     }
 
     // --- Collection Match Rules ---
@@ -254,7 +370,7 @@ service cloud.firestore {
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'name', 'teluguName', 'categoryId', 'categoryName', 'pricePerKg',
           'stockKg', 'isAvailable', 'isPopular', 'imageUrl', 'quantityOptions',
-          'allowCustomQuantity', 'unitLabel', 'description', 'updatedAt'
+          'allowCustomQuantity', 'unitLabel', 'description', 'originPlace', 'updatedAt'
         ]);
       allow delete: if isAdmin() && isValidId(productId);
     }
@@ -272,7 +388,7 @@ service cloud.firestore {
         && isValidDeliveryArea(incoming(), areaId)
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'city', 'pincode', 'deliverySlot', 'isActive', 'updatedAt']);
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'city', 'pincode', 'aliases', 'deliverySlot', 'isActive', 'updatedAt']);
       allow delete: if isAdmin() && isValidId(areaId);
     }
 
@@ -302,8 +418,13 @@ service cloud.firestore {
         && isValidId(orderId)
         && isValidOrder(incoming(), orderId)
         && incoming().userId == request.auth.uid
+        && (!incoming().keys().hasAny(['sheetsSyncStatus']) || incoming().sheetsSyncStatus == 'PENDING')
+        && (!incoming().keys().hasAny(['sheetsRowNumber']) || incoming().sheetsRowNumber == null)
+        && (!incoming().keys().hasAny(['sheetsSyncedAt']) || incoming().sheetsSyncedAt == '')
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
+      // Order snapshots, coordinates, and receiver details are strictly IMMUTABLE after creation.
+      // Only verified admins can update fulfillment/payment/webhook/Sheets-sync statuses.
       allow update: if isAdmin()
         && isValidId(orderId)
         && isValidOrder(incoming(), orderId)
@@ -312,9 +433,12 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && (
           incoming().diff(existing()).affectedKeys().hasOnly(['orderStatus', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['orderStatus', 'deliveryStatus', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['deliveryStatus', 'updatedAt']) ||
           incoming().diff(existing()).affectedKeys().hasOnly(['paymentStatus', 'updatedAt']) ||
           incoming().diff(existing()).affectedKeys().hasOnly(['n8nStatus', 'updatedAt']) ||
-          incoming().diff(existing()).affectedKeys().hasOnly(['orderStatus', 'paymentStatus', 'n8nStatus', 'updatedAt'])
+          incoming().diff(existing()).affectedKeys().hasOnly(['sheetsSyncStatus', 'sheetsSyncedAt', 'sheetsSyncError', 'sheetsSyncAttempts', 'sheetsRowNumber', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['orderStatus', 'deliveryStatus', 'paymentStatus', 'n8nStatus', 'updatedAt'])
         );
       allow delete: if false;
 
@@ -357,10 +481,102 @@ service cloud.firestore {
           'fullAddress', 'flatNumber', 'landmark', 'updatedAt'
         ]);
       allow delete: if false;
+
+      // Private Saved Customer Addresses (strictly isolated to owner UID; admin can read)
+      match /addresses/{addressId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(addressId) && (isOwner(userId) || isAdmin());
+        allow list: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow create: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(addressId)
+          && isOwner(userId)
+          && isValidCustomerAddress(incoming(), userId, addressId)
+          && incoming().userId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(addressId)
+          && isOwner(userId)
+          && isValidCustomerAddress(incoming(), userId, addressId)
+          && incoming().id == existing().id
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'receiverName', 'receiverMobile', 'houseFlatNumber', 'streetRoad',
+            'area', 'city', 'state', 'pincode', 'landmark',
+            'latitude', 'longitude', 'googleMapsUrl', 'addressType', 'isDefault',
+            'locationConfirmed', 'locationMismatchWarning', 'updatedAt'
+          ]);
+        allow delete: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(addressId)
+          && isOwner(userId);
+      }
+
+      // Saved Custom Vegetable Baskets (pieces, grams, kilograms)
+      match /baskets/{basketId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(basketId) && (isOwner(userId) || isAdmin());
+        allow list: if isSignedIn() && isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow create: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(basketId)
+          && isOwner(userId)
+          && isValidSavedBasket(incoming(), userId, basketId)
+          && incoming().userId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(basketId)
+          && isOwner(userId)
+          && isValidSavedBasket(incoming(), userId, basketId)
+          && incoming().id == existing().id
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'name', 'items', 'itemCount', 'totalWeightKg', 'updatedAt'
+          ]);
+        allow delete: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(basketId)
+          && isOwner(userId);
+      }
     }
 
     match /admins/{adminUid} {
       allow read, write: if false;
+    }
+
+    function isValidAdminGoogleSheetsConfig(data) {
+      return data.keys().hasAll([
+          'spreadsheetId', 'spreadsheetUrl', 'tabName', 'title',
+          'connectedByEmail', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'spreadsheetId', 'spreadsheetUrl', 'tabName', 'title',
+          'connectedByEmail', 'updatedAt'
+        ])
+        && data.spreadsheetId is string && data.spreadsheetId.size() >= 10 && data.spreadsheetId.size() <= 120
+        && data.spreadsheetId.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.spreadsheetUrl is string && data.spreadsheetUrl.size() <= 300
+        && data.spreadsheetUrl.matches('^https://docs\\.google\\.com/spreadsheets/d/[a-zA-Z0-9_\\-]+.*')
+        && data.tabName is string && data.tabName.size() >= 1 && data.tabName.size() <= 64
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.connectedByEmail is string && data.connectedByEmail.size() <= 160
+        && data.updatedAt is timestamp;
+    }
+
+    match /adminConfig/{configId} {
+      allow get: if isAdmin() && configId == 'googleSheets';
+      allow list: if false;
+      allow create, update: if isAdmin()
+        && configId == 'googleSheets'
+        && isValidAdminGoogleSheetsConfig(incoming())
+        && incoming().updatedAt == request.time;
+      allow delete: if isAdmin() && configId == 'googleSheets';
     }
   }
 }

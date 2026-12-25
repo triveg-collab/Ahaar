@@ -1,57 +1,129 @@
 import { useEffect, useState } from 'react';
 import {
+  AlertCircle,
+  AlertTriangle,
+  Check,
   CheckCircle2,
+  Copy,
   Edit3,
+  ExternalLink,
+  FileSpreadsheet,
   KeyRound,
   Lock,
   Mail,
+  MapPin,
   Plus,
   RefreshCw,
   Send,
+  ShieldCheck,
   Trash2,
+  Unlink,
   Upload,
 } from 'lucide-react';
 import { STUDIO_IMAGE_OPTIONS } from '../data/seedCatalog.ts';
 import { useStore } from '../context/StoreContext.tsx';
-import { authFetch, safeParseJson } from '../lib/firebase.ts';
 import {
+  authFetch,
+  connectGoogleWorkspace,
+  formatFirebaseAuthError,
+  getWorkspaceAccessToken,
+  safeParseJson,
+} from '../lib/firebase.ts';
+import {
+  createAhaarOrdersSpreadsheet,
+  syncOrderRowWithAccessToken,
+  WorkspaceAuthExpiredError,
+} from '../lib/googleWorkspaceSheets.ts';
+import {
+  deleteAdminGoogleSheetsConfig,
   deleteCategoryDoc,
   deleteDeliveryAreaDoc,
   deleteProductDoc,
+  fetchAdminGoogleSheetsConfig,
   fetchAllOrdersAdmin,
   fetchOrderLineItems,
+  saveAdminGoogleSheetsConfig,
   saveCategoryDoc,
   saveDeliveryAreaDoc,
   saveDeliverySettingsDoc,
   saveProductDoc,
   seedFirestoreCatalogIfEmpty,
+  updateOrderSheetsSyncAdmin,
   updateOrderStatusAdmin,
 } from '../lib/firestoreStore.ts';
+import {
+  deliveryStatusToOrderStatus,
+  getOrderSnapshot,
+  isSafeGoogleMapsUrl,
+  isValidCoordinates,
+  orderStatusToDeliveryStatus,
+  resolveOrderDeliveryStatus,
+} from '../lib/location.ts';
 import { formatINR } from '../lib/pricing.ts';
 import type {
   Category,
   DeliveryArea,
   DeliverySettings,
+  DeliveryStatus,
+  GoogleSheetsConfig,
   Order,
   OrderItem,
   OrderStatus,
   PaymentStatus,
   Product,
+  SheetsSyncStatus,
 } from '../types/ahar.ts';
 import { AuthErrorAlert, GoogleMark } from './AuthModal.tsx';
 import { ProductImage } from './ProductImage.tsx';
 
-type AdminTab = 'products' | 'categories' | 'orders' | 'areas' | 'settings';
+type AdminTab = 'products' | 'categories' | 'orders' | 'delivery' | 'areas' | 'settings';
 
 const PRESET_QUANTITIES = ['250 g', '500 g', '750 g', '1 kg', '2 kg', '5 kg'];
+
+// Shared high-contrast light + dark mode design tokens for the Admin Panel
+const ADMIN_CARD =
+  'bg-white dark:bg-[#131C17] border border-[#E5E7EB] dark:border-[#26352C] rounded-2xl retail-card-shadow';
+const ADMIN_INPUT =
+  'w-full px-3 py-2 text-sm border border-[#E5E7EB] dark:border-[#2C3E33] rounded-lg bg-[#F9FAFB] dark:bg-[#1A251F] text-[#111827] dark:text-white placeholder:text-[#9CA3AF] dark:placeholder:text-[#6B7280] focus:outline-none focus:border-[#0C831F] dark:focus:border-[#22C55E] transition-colors';
+const ADMIN_SELECT =
+  'px-3 py-2 text-xs font-semibold border border-[#E5E7EB] dark:border-[#2C3E33] rounded-lg bg-[#F9FAFB] dark:bg-[#1A251F] text-[#111827] dark:text-white focus:outline-none focus:border-[#0C831F] dark:focus:border-[#22C55E] cursor-pointer';
+const ADMIN_LABEL =
+  'block text-xs font-semibold text-[#111827] dark:text-[#E5E7EB] mb-1';
+const ADMIN_HEADING =
+  'text-[#111827] dark:text-white font-bold tracking-tight';
+const ADMIN_MUTED = 'text-[#4B5563] dark:text-[#9CA3AF]';
+const ADMIN_BTN_PRIMARY =
+  'inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#0C831F] hover:bg-[#0A6E1A] text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer disabled:opacity-60';
+const ADMIN_BTN_SECONDARY =
+  'inline-flex items-center justify-center gap-2 px-4 py-2 border border-[#E5E7EB] dark:border-[#2C3E33] bg-white dark:bg-[#1A251F] text-xs font-semibold text-[#111827] dark:text-[#F3F4F6] rounded-lg hover:border-[#0C831F] dark:hover:border-[#22C55E] hover:bg-[#F9FAFB] dark:hover:bg-[#223027] transition-colors cursor-pointer disabled:opacity-60';
 
 function slugifyId(val: string): string {
   const clean = val
     .toLowerCase()
     .trim()
     .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '');
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 80);
   return clean || `item-${Date.now()}`;
+}
+
+function uniqueId(base: string, existingIds: Set<string>): string {
+  if (!existingIds.has(base)) return base;
+  const suffix = Math.random().toString(36).slice(2, 6);
+  return `${base.slice(0, 70)}-${suffix}`;
+}
+
+function formatFriendlyError(err: unknown, fallback: string): string {
+  const raw = err instanceof Error ? err.message : fallback;
+  if (raw.startsWith('{') && raw.includes('"error"')) {
+    try {
+      const parsed = JSON.parse(raw) as { error?: string };
+      if (parsed.error) return parsed.error;
+    } catch {
+      // fall through
+    }
+  }
+  return raw || fallback;
 }
 
 async function compressImageFileToDataUrl(file: File): Promise<string> {
@@ -86,12 +158,29 @@ async function compressImageFileToDataUrl(file: File): Promise<string> {
             return;
           }
         }
-        reject(new Error('Selected image is too large. Please choose a smaller photo or a studio image.'));
+        reject(
+          new Error(
+            'Selected image is too large. Please choose a smaller photo or a studio image.',
+          ),
+        );
       };
       img.src = String(reader.result);
     };
     reader.readAsDataURL(file);
   });
+}
+
+function InlineErrorAlert({ message }: { message: string | null }) {
+  if (!message) return null;
+  return (
+    <div
+      role="alert"
+      className="p-3.5 bg-[#FEF2F2] dark:bg-[#2C1616] border border-[#FECACA] dark:border-[#7F1D1D] rounded-xl text-xs sm:text-sm text-[#991B1B] dark:text-[#FCA5A5] flex items-start gap-2.5"
+    >
+      <AlertCircle className="w-4 h-4 text-[#DC2626] dark:text-[#F87171] shrink-0 mt-0.5" />
+      <span className="leading-relaxed">{message}</span>
+    </div>
+  );
 }
 
 export function AdminDashboard() {
@@ -101,6 +190,7 @@ export function AdminDashboard() {
     adminOtpVerified,
     adminOtpToken,
     emailOtpConfigured,
+    emailMode,
     authError,
     signIn,
     retryAccess,
@@ -120,7 +210,6 @@ export function AdminDashboard() {
   const [otpInput, setOtpInput] = useState('');
   const [otpRequested, setOtpRequested] = useState(false);
   const [otpMessage, setOtpMessage] = useState<string | null>(null);
-  const [otpPreviewCode, setOtpPreviewCode] = useState<string | null>(null);
   const [otpError, setOtpError] = useState<string | null>(null);
   const [otpBusy, setOtpBusy] = useState(false);
 
@@ -133,6 +222,16 @@ export function AdminDashboard() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [loadingOrders, setLoadingOrders] = useState(false);
   const [orderItemsMap, setOrderItemsMap] = useState<Record<string, OrderItem[]>>({});
+  const [deliveryStatusFilter, setDeliveryStatusFilter] = useState<'All' | DeliveryStatus>('All');
+  const [groupByArea, setGroupByArea] = useState(false);
+  const [syncingSheetsOrderId, setSyncingSheetsOrderId] = useState<string | null>(null);
+  const [batchSyncingSheets, setBatchSyncingSheets] = useState(false);
+  const [sheetsConfig, setSheetsConfig] = useState<GoogleSheetsConfig | null>(null);
+  const [loadingSheetsConfig, setLoadingSheetsConfig] = useState(false);
+  const [workspaceConnected, setWorkspaceConnected] = useState(false);
+  const [creatingSheet, setCreatingSheet] = useState(false);
+  const [copiedSheetLink, setCopiedSheetLink] = useState(false);
+  const [sheetConfirmModal, setSheetConfirmModal] = useState<'replace' | 'unlink' | null>(null);
 
   // Product editor state
   const [editingProduct, setEditingProduct] = useState<Product | null>(null);
@@ -156,9 +255,11 @@ export function AdminDashboard() {
     name: '',
     city: 'Visakhapatnam',
     pincode: '',
+    aliases: [],
     deliverySlot: 'Tomorrow Evening',
     isActive: true,
   });
+  const [areaAliasesInput, setAreaAliasesInput] = useState('');
   const [editingAreaId, setEditingAreaId] = useState<string | null>(null);
 
   // Settings editor state
@@ -171,19 +272,39 @@ export function AdminDashboard() {
   const loadOrders = async () => {
     if (!isAdmin) return;
     setLoadingOrders(true);
+    setErrorNotice(null);
     try {
       const list = await fetchAllOrdersAdmin();
       setOrders(list);
     } catch (err) {
-      console.error(err);
-      setErrorNotice('Could not load orders.');
+      setErrorNotice(formatFriendlyError(err, 'Could not load orders.'));
     } finally {
       setLoadingOrders(false);
     }
   };
 
+  const loadSheetsConfig = async () => {
+    if (!isAdmin) return;
+    setLoadingSheetsConfig(true);
+    try {
+      const cfg = await fetchAdminGoogleSheetsConfig();
+      setSheetsConfig(cfg);
+      setWorkspaceConnected(Boolean(getWorkspaceAccessToken()));
+    } catch {
+      // Non-fatal if admin hasn't linked a spreadsheet yet
+    } finally {
+      setLoadingSheetsConfig(false);
+    }
+  };
+
   useEffect(() => {
-    if (isAdmin && adminOtpVerified && activeTab === 'orders') {
+    if (isAdmin && adminOtpVerified) {
+      loadSheetsConfig();
+    }
+  }, [isAdmin, adminOtpVerified]);
+
+  useEffect(() => {
+    if (isAdmin && adminOtpVerified && (activeTab === 'orders' || activeTab === 'delivery')) {
       loadOrders();
     }
   }, [isAdmin, adminOtpVerified, activeTab]);
@@ -197,17 +318,15 @@ export function AdminDashboard() {
   if (!user || !isAdmin) {
     return (
       <div className="max-w-lg mx-auto px-4 sm:px-6 py-16">
-        <div className="bg-white dark:bg-[#131C17] border border-[#E5E7EB] dark:border-[#26352C] rounded-2xl p-8 text-center space-y-5 retail-card-shadow">
+        <div className={`${ADMIN_CARD} p-8 text-center space-y-5`}>
           <Lock className="w-9 h-9 text-[#0C831F] dark:text-[#4ADE80] mx-auto" />
           <div>
             <p className="text-xs font-semibold uppercase tracking-[0.06em] text-[#0C831F] dark:text-[#4ADE80] mb-1">
               Private Access
             </p>
-            <h1 className="text-2xl font-bold text-[#111827] dark:text-white tracking-tight">
-              Authorized Personnel Only
-            </h1>
+            <h1 className={`text-2xl ${ADMIN_HEADING}`}>Authorized Personnel Only</h1>
           </div>
-          <p className="text-sm text-[#4B5563] dark:text-[#9CA3AF] leading-relaxed">
+          <p className={`text-sm ${ADMIN_MUTED} leading-relaxed`}>
             {!user
               ? 'Sign in with your authorized Google account to continue to verification.'
               : 'This account does not have permission to access store administration.'}
@@ -237,7 +356,7 @@ export function AdminDashboard() {
                 <button
                   type="button"
                   onClick={signOutUser}
-                  className="px-5 h-11 border border-[#E5E7EB] dark:border-[#26352C] text-[#111827] dark:text-[#F3F4F6] text-sm font-semibold rounded-lg hover:bg-[#F3F4F6] dark:hover:bg-[#1A251F] cursor-pointer transition-colors"
+                  className={`${ADMIN_BTN_SECONDARY} h-11 px-5 text-sm`}
                 >
                   Switch Account
                 </button>
@@ -258,9 +377,8 @@ export function AdminDashboard() {
         const res = await requestAdminOtp();
         setOtpRequested(true);
         setOtpMessage(res.message);
-        setOtpPreviewCode(res.previewOtp || null);
       } catch (err) {
-        setOtpError(err instanceof Error ? err.message : 'Unable to send OTP.');
+        setOtpError(formatFriendlyError(err, 'Unable to send OTP.'));
       } finally {
         setOtpBusy(false);
       }
@@ -273,56 +391,45 @@ export function AdminDashboard() {
       try {
         await verifyAdminOtp(otpInput.trim());
         setOtpInput('');
-        setOtpPreviewCode(null);
       } catch (err) {
-        setOtpError(err instanceof Error ? err.message : 'Verification failed.');
+        setOtpError(formatFriendlyError(err, 'Verification failed.'));
       } finally {
         setOtpBusy(false);
       }
     };
 
+    const emailProviderLabel =
+      emailMode === 'resend'
+        ? 'Resend Email'
+        : emailMode === 'smtp'
+          ? 'SMTP Mail Server'
+          : emailMode === 'n8n'
+            ? 'n8n Email Webhook'
+            : 'your authorized Gmail';
+
     return (
       <div className="max-w-md mx-auto px-4 sm:px-6 py-16">
-        <div className="bg-white border border-[#E2E8DF] rounded-2xl p-8 space-y-6">
+        <div className={`${ADMIN_CARD} p-8 space-y-6`}>
           <div className="text-center space-y-2">
-            <KeyRound className="w-9 h-9 text-[#1B6E3A] mx-auto" />
-            <p className="text-xs font-medium text-[#1B6E3A]">
+            <KeyRound className="w-9 h-9 text-[#0C831F] dark:text-[#4ADE80] mx-auto" />
+            <p className="text-xs font-semibold uppercase tracking-[0.06em] text-[#0C831F] dark:text-[#4ADE80]">
               Two-Step Admin Verification
             </p>
-            <h1 className="font-display text-2xl font-semibold text-[#142419]">
-              Verify Email OTP
-            </h1>
-            <p className="text-xs text-[#4A5D50] leading-relaxed">
-              Complete one-time email verification to unlock product, pricing, and order controls.
+            <h1 className={`text-2xl ${ADMIN_HEADING}`}>Verify Email OTP</h1>
+            <p className={`text-xs ${ADMIN_MUTED} leading-relaxed`}>
+              We send a real 6-digit verification code directly to your inbox via{' '}
+              {emailProviderLabel}. The code is never shown on screen.
             </p>
           </div>
 
-          {otpError && (
-            <div className="p-3 bg-[#FDF4F2] border border-[#993D2D]/30 rounded-lg text-xs text-[#7A2B1E]">
-              {otpError}
-            </div>
-          )}
+          <InlineErrorAlert message={otpError} />
 
           {otpMessage && (
-            <div className="p-4 bg-[#F2F5F0] border border-[#1B6E3A]/30 rounded-xl text-xs text-[#142419] space-y-2.5">
-              <p className="font-semibold text-[#1B6E3A]">
-                {otpPreviewCode ? 'Preview Mode — Email Not Connected Yet' : 'Verification Code Sent'}
+            <div className="p-4 bg-[#F0FDF4] dark:bg-[#14301E] border border-[#BBF7D0] dark:border-[#1E5631] rounded-xl text-xs text-[#111827] dark:text-[#F3F4F6] space-y-1.5">
+              <p className="font-semibold text-[#0C831F] dark:text-[#4ADE80]">
+                Real Verification Code Sent
               </p>
-              <p className="leading-relaxed text-[#4A5D50]">{otpMessage}</p>
-              {otpPreviewCode && (
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-[#1B6E3A]/15">
-                  <p className="font-mono font-semibold text-sm text-[#1B6E3A]">
-                    Preview OTP: {otpPreviewCode}
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => setOtpInput(otpPreviewCode)}
-                    className="px-3 py-1.5 bg-[#1B6E3A] text-white text-[11px] font-semibold rounded-md hover:bg-[#14532D] cursor-pointer"
-                  >
-                    Fill Code
-                  </button>
-                </div>
-              )}
+              <p className={`leading-relaxed ${ADMIN_MUTED}`}>{otpMessage}</p>
             </div>
           )}
 
@@ -330,18 +437,21 @@ export function AdminDashboard() {
             type="button"
             disabled={otpBusy}
             onClick={handleSendOtp}
-            className="w-full py-2.5 px-4 border border-[#E2E8DF] bg-[#FAFBF9] hover:border-[#1B6E3A] text-xs font-semibold text-[#142419] rounded-lg inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+            className={`${ADMIN_BTN_SECONDARY} w-full py-2.5`}
           >
-            <Mail className="w-4 h-4 text-[#1B6E3A]" />
-            <span>{otpRequested ? 'Resend 6-Digit Email OTP' : 'Send 6-Digit Email OTP'}</span>
+            <Mail className="w-4 h-4 text-[#0C831F] dark:text-[#4ADE80]" />
+            <span>
+              {otpBusy && !otpInput
+                ? 'Sending Real OTP...'
+                : otpRequested
+                  ? 'Resend Real 6-Digit Email OTP'
+                  : 'Send Real 6-Digit Email OTP'}
+            </span>
           </button>
 
           <form onSubmit={handleVerifyOtp} className="space-y-4">
             <div>
-              <label
-                htmlFor="admin-otp-input"
-                className="block text-xs font-semibold text-[#142419] mb-1.5"
-              >
+              <label htmlFor="admin-otp-input" className={ADMIN_LABEL}>
                 6-Digit Verification Code
               </label>
               <input
@@ -353,24 +463,24 @@ export function AdminDashboard() {
                 value={otpInput}
                 onChange={(e) => setOtpInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
                 placeholder="Enter 6-digit code"
-                className="w-full px-4 py-2.5 text-center font-mono text-lg tracking-[0.35em] bg-[#FAFBF9] border border-[#E2E8DF] rounded-lg text-[#142419] focus:outline-none focus:border-[#1B6E3A]"
+                className={`${ADMIN_INPUT} text-center font-mono text-lg tracking-[0.35em] py-2.5`}
               />
             </div>
 
             <button
               type="submit"
               disabled={otpBusy || otpInput.length !== 6}
-              className="w-full py-3 px-4 bg-[#1B6E3A] text-white text-sm font-semibold rounded-lg hover:bg-[#14532D] transition-colors cursor-pointer disabled:opacity-50"
+              className={`${ADMIN_BTN_PRIMARY} w-full py-3 text-sm`}
             >
               {otpBusy ? 'Verifying...' : 'Verify & Unlock Admin'}
             </button>
           </form>
 
-          <div className="pt-2 border-t border-[#E2E8DF] text-center">
+          <div className="pt-2 border-t border-[#E5E7EB] dark:border-[#26352C] text-center">
             <button
               type="button"
               onClick={signOutUser}
-              className="text-xs text-[#4A5D50] hover:text-[#142419] underline underline-offset-4 cursor-pointer"
+              className={`text-xs ${ADMIN_MUTED} hover:text-[#111827] dark:hover:text-white underline underline-offset-4 cursor-pointer`}
             >
               Sign out
             </button>
@@ -382,6 +492,7 @@ export function AdminDashboard() {
 
   const startNewProduct = () => {
     const defaultCat = categories[0];
+    setErrorNotice(null);
     setIsNewProduct(true);
     setEditingProduct({
       id: '',
@@ -404,18 +515,45 @@ export function AdminDashboard() {
   const handleSaveProduct = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingProduct) return;
-    setBusy(true);
     setErrorNotice(null);
+
+    const trimmedName = editingProduct.name.trim();
+    if (!trimmedName) {
+      setErrorNotice('Please enter a product name.');
+      return;
+    }
+    const priceNum = Number(editingProduct.pricePerKg);
+    if (!Number.isFinite(priceNum) || priceNum < 1 || priceNum > 100000) {
+      setErrorNotice('Price per kg must be between ₹1 and ₹1,00,000.');
+      return;
+    }
+    const stockNum = Number(editingProduct.stockKg);
+    if (!Number.isFinite(stockNum) || stockNum < 0 || stockNum > 100000) {
+      setErrorNotice('Stock must be between 0 and 1,00,000 kg.');
+      return;
+    }
+    const cat = categories.find((c) => c.id === editingProduct.categoryId);
+    if (!cat) {
+      setErrorNotice('Please select a valid category.');
+      return;
+    }
+
+    setBusy(true);
     try {
-      const cat = categories.find((c) => c.id === editingProduct.categoryId);
+      const existingIds = new Set(products.map((p) => p.id));
       const id = isNewProduct
-        ? slugifyId(editingProduct.id || editingProduct.name)
+        ? uniqueId(slugifyId(editingProduct.id || trimmedName), existingIds)
         : editingProduct.id;
+
       await saveProductDoc(
         {
           ...editingProduct,
           id,
-          categoryName: cat?.name || editingProduct.categoryName,
+          name: trimmedName,
+          pricePerKg: priceNum,
+          stockKg: stockNum,
+          categoryId: cat.id,
+          categoryName: cat.name,
           quantityOptions:
             editingProduct.quantityOptions.length > 0
               ? editingProduct.quantityOptions
@@ -425,9 +563,9 @@ export function AdminDashboard() {
       );
       await refreshCatalog();
       setEditingProduct(null);
-      flashSuccess(`Saved "${editingProduct.name}".`);
+      flashSuccess(`Saved "${trimmedName}".`);
     } catch (err) {
-      setErrorNotice(err instanceof Error ? err.message : 'Failed to save product.');
+      setErrorNotice(formatFriendlyError(err, 'Failed to save product.'));
     } finally {
       setBusy(false);
     }
@@ -435,6 +573,7 @@ export function AdminDashboard() {
 
   const handleToggleAvailability = async (product: Product) => {
     setBusy(true);
+    setErrorNotice(null);
     try {
       await saveProductDoc({ ...product, isAvailable: !product.isAvailable }, false);
       await refreshCatalog();
@@ -442,7 +581,7 @@ export function AdminDashboard() {
         `${product.name} marked ${!product.isAvailable ? 'available' : 'unavailable'}.`,
       );
     } catch (err) {
-      setErrorNotice(err instanceof Error ? err.message : 'Update failed.');
+      setErrorNotice(formatFriendlyError(err, 'Update failed.'));
     } finally {
       setBusy(false);
     }
@@ -450,12 +589,16 @@ export function AdminDashboard() {
 
   const handleDeleteProduct = async (product: Product) => {
     setBusy(true);
+    setErrorNotice(null);
     try {
       await deleteProductDoc(product.id);
+      if (editingProduct?.id === product.id) {
+        setEditingProduct(null);
+      }
       await refreshCatalog();
       flashSuccess(`Deleted "${product.name}".`);
     } catch (err) {
-      setErrorNotice(err instanceof Error ? err.message : 'Delete failed.');
+      setErrorNotice(formatFriendlyError(err, 'Delete failed.'));
     } finally {
       setBusy(false);
     }
@@ -463,23 +606,40 @@ export function AdminDashboard() {
 
   const handlePhotoUpload = async (file: File | undefined) => {
     if (!file || !editingProduct) return;
+    setErrorNotice(null);
     try {
       const compressed = await compressImageFileToDataUrl(file);
       setEditingProduct({ ...editingProduct, imageUrl: compressed });
     } catch (err) {
-      setErrorNotice(err instanceof Error ? err.message : 'Failed to process image.');
+      setErrorNotice(formatFriendlyError(err, 'Failed to process image.'));
     }
   };
 
   const handleSaveCategory = async (e: React.FormEvent) => {
     e.preventDefault();
-    setBusy(true);
     setErrorNotice(null);
+    const trimmedName = catForm.name.trim();
+    if (!trimmedName) {
+      setErrorNotice('Please enter a category name.');
+      return;
+    }
+    setBusy(true);
     try {
       const isNew = !editingCatId;
-      const slug = slugifyId(catForm.slug || catForm.name);
+      const baseSlug = slugifyId(catForm.slug || trimmedName);
+      const existingIds = new Set(categories.map((c) => c.id));
+      const slug = isNew ? uniqueId(baseSlug, existingIds) : baseSlug;
       const id = editingCatId || slug;
-      await saveCategoryDoc({ ...catForm, id, slug }, isNew);
+      await saveCategoryDoc(
+        {
+          ...catForm,
+          id,
+          name: trimmedName,
+          slug,
+          sortOrder: Math.min(1000, Math.max(0, Number(catForm.sortOrder) || 0)),
+        },
+        isNew,
+      );
       await refreshCatalog();
       setCatForm({
         id: '',
@@ -492,7 +652,7 @@ export function AdminDashboard() {
       setEditingCatId(null);
       flashSuccess('Category saved.');
     } catch (err) {
-      setErrorNotice(err instanceof Error ? err.message : 'Failed to save category.');
+      setErrorNotice(formatFriendlyError(err, 'Failed to save category.'));
     } finally {
       setBusy(false);
     }
@@ -500,25 +660,47 @@ export function AdminDashboard() {
 
   const handleSaveArea = async (e: React.FormEvent) => {
     e.preventDefault();
-    setBusy(true);
     setErrorNotice(null);
+    const trimmedName = areaForm.name.trim();
+    if (!trimmedName) {
+      setErrorNotice('Please enter a neighborhood name.');
+      return;
+    }
+    setBusy(true);
     try {
       const isNew = !editingAreaId;
-      const id = editingAreaId || slugifyId(areaForm.name);
-      await saveDeliveryAreaDoc({ ...areaForm, id }, isNew);
+      const existingIds = new Set(deliveryAreas.map((a) => a.id));
+      const id = editingAreaId || uniqueId(slugifyId(trimmedName), existingIds);
+      const parsedAliases = areaAliasesInput
+        .split(',')
+        .map((a) => a.trim())
+        .filter(Boolean)
+        .slice(0, 10);
+      await saveDeliveryAreaDoc(
+        {
+          ...areaForm,
+          id,
+          name: trimmedName,
+          pincode: (areaForm.pincode || '').slice(0, 12),
+          aliases: parsedAliases,
+        },
+        isNew,
+      );
       await refreshCatalog();
       setAreaForm({
         id: '',
         name: '',
         city: 'Visakhapatnam',
         pincode: '',
+        aliases: [],
         deliverySlot: 'Tomorrow Evening',
         isActive: true,
       });
+      setAreaAliasesInput('');
       setEditingAreaId(null);
       flashSuccess('Delivery area saved.');
     } catch (err) {
-      setErrorNotice(err instanceof Error ? err.message : 'Failed to save delivery area.');
+      setErrorNotice(formatFriendlyError(err, 'Failed to save delivery area.'));
     } finally {
       setBusy(false);
     }
@@ -533,21 +715,54 @@ export function AdminDashboard() {
       await refreshCatalog();
       flashSuccess('Delivery charges and store settings updated.');
     } catch (err) {
-      setErrorNotice(err instanceof Error ? err.message : 'Failed to save settings.');
+      setErrorNotice(formatFriendlyError(err, 'Failed to save settings.'));
     } finally {
       setBusy(false);
     }
   };
 
   const handleOrderStatusChange = async (orderId: string, nextStatus: OrderStatus) => {
+    setErrorNotice(null);
+    const nextDeliveryStatus = orderStatusToDeliveryStatus(nextStatus);
     try {
-      await updateOrderStatusAdmin(orderId, { orderStatus: nextStatus });
+      await updateOrderStatusAdmin(orderId, {
+        orderStatus: nextStatus,
+        deliveryStatus: nextDeliveryStatus,
+      });
       setOrders((prev) =>
-        prev.map((o) => (o.id === orderId ? { ...o, orderStatus: nextStatus } : o)),
+        prev.map((o) =>
+          o.id === orderId
+            ? { ...o, orderStatus: nextStatus, deliveryStatus: nextDeliveryStatus }
+            : o,
+        ),
       );
       flashSuccess('Order status updated.');
     } catch (err) {
-      setErrorNotice(err instanceof Error ? err.message : 'Failed to update status.');
+      setErrorNotice(formatFriendlyError(err, 'Failed to update status.'));
+    }
+  };
+
+  const handleDeliveryStatusChange = async (
+    orderId: string,
+    nextDeliveryStatus: DeliveryStatus,
+  ) => {
+    setErrorNotice(null);
+    const nextOrderStatus = deliveryStatusToOrderStatus(nextDeliveryStatus);
+    try {
+      await updateOrderStatusAdmin(orderId, {
+        deliveryStatus: nextDeliveryStatus,
+        orderStatus: nextOrderStatus,
+      });
+      setOrders((prev) =>
+        prev.map((o) =>
+          o.id === orderId
+            ? { ...o, deliveryStatus: nextDeliveryStatus, orderStatus: nextOrderStatus }
+            : o,
+        ),
+      );
+      flashSuccess(`Delivery status set to ${nextDeliveryStatus}.`);
+    } catch (err) {
+      setErrorNotice(formatFriendlyError(err, 'Failed to update delivery status.'));
     }
   };
 
@@ -555,6 +770,7 @@ export function AdminDashboard() {
     orderId: string,
     nextPaymentStatus: PaymentStatus,
   ) => {
+    setErrorNotice(null);
     try {
       await updateOrderStatusAdmin(orderId, { paymentStatus: nextPaymentStatus });
       setOrders((prev) =>
@@ -564,13 +780,12 @@ export function AdminDashboard() {
       );
       flashSuccess('Payment status updated.');
     } catch (err) {
-      setErrorNotice(
-        err instanceof Error ? err.message : 'Failed to update payment status.',
-      );
+      setErrorNotice(formatFriendlyError(err, 'Failed to update payment status.'));
     }
   };
 
   const handleResendWebhook = async (orderId: string) => {
+    setErrorNotice(null);
     try {
       const headers: Record<string, string> = {};
       if (adminOtpToken) {
@@ -594,34 +809,486 @@ export function AdminDashboard() {
       );
       flashSuccess(`n8n WhatsApp webhook status: ${nextN8nStatus}`);
     } catch (err) {
-      setErrorNotice(err instanceof Error ? err.message : 'Webhook failed.');
+      setErrorNotice(formatFriendlyError(err, 'Webhook failed.'));
     }
+  };
+
+  const handleConnectAndCreateSheet = async () => {
+    setErrorNotice(null);
+    setCreatingSheet(true);
+    try {
+      const { user: wsUser, accessToken } = await connectGoogleWorkspace();
+      setWorkspaceConnected(true);
+      const created = await createAhaarOrdersSpreadsheet(
+        accessToken,
+        wsUser.email || user.email || '',
+      );
+      await saveAdminGoogleSheetsConfig(created);
+      setSheetsConfig(created);
+      setSheetConfirmModal(null);
+      flashSuccess('Created your AHAAR Orders Google Spreadsheet with all 8 columns.');
+    } catch (err) {
+      setErrorNotice(formatFirebaseAuthError(err));
+    } finally {
+      setCreatingSheet(false);
+    }
+  };
+
+  const handleReconnectWorkspace = async () => {
+    setErrorNotice(null);
+    setCreatingSheet(true);
+    try {
+      await connectGoogleWorkspace();
+      setWorkspaceConnected(true);
+      flashSuccess('Connected to Google Sheets. Ready to sync orders.');
+    } catch (err) {
+      setErrorNotice(formatFirebaseAuthError(err));
+    } finally {
+      setCreatingSheet(false);
+    }
+  };
+
+  const handleUnlinkSheet = async () => {
+    setErrorNotice(null);
+    setCreatingSheet(true);
+    try {
+      await deleteAdminGoogleSheetsConfig();
+      setSheetsConfig(null);
+      setSheetConfirmModal(null);
+      flashSuccess('Unlinked spreadsheet from AHAAR (the file remains safe in your Google Drive).');
+    } catch (err) {
+      setErrorNotice(formatFriendlyError(err, 'Could not unlink spreadsheet.'));
+    } finally {
+      setCreatingSheet(false);
+    }
+  };
+
+  const handleCopySheetLink = async () => {
+    if (!sheetsConfig?.spreadsheetUrl) return;
+    try {
+      await navigator.clipboard.writeText(sheetsConfig.spreadsheetUrl);
+      setCopiedSheetLink(true);
+      setTimeout(() => setCopiedSheetLink(false), 2500);
+    } catch {
+      setErrorNotice('Could not copy link automatically. Please select and copy the URL directly.');
+    }
+  };
+
+  const handleSyncOrderToSheets = async (orderId: string) => {
+    setErrorNotice(null);
+    setSyncingSheetsOrderId(orderId);
+    try {
+      const targetOrder = orders.find((o) => o.id === orderId);
+      const wsToken = getWorkspaceAccessToken();
+
+      // Primary path when admin has connected Google Sheets in this session
+      if (sheetsConfig && wsToken && targetOrder) {
+        try {
+          const result = await syncOrderRowWithAccessToken(wsToken, sheetsConfig, targetOrder);
+          const nextAttempts = Math.min(1000, Number(targetOrder.sheetsSyncAttempts || 0) + 1);
+          const nextFields = {
+            sheetsSyncStatus: result.status,
+            sheetsSyncedAt: result.syncedAt,
+            sheetsSyncError: result.error,
+            sheetsSyncAttempts: nextAttempts,
+            sheetsRowNumber: result.rowNumber,
+          };
+          await updateOrderSheetsSyncAdmin(orderId, nextFields);
+          setOrders((prev) =>
+            prev.map((o) => (o.id === orderId ? { ...o, ...nextFields } : o)),
+          );
+          flashSuccess(
+            result.duplicatePrevented
+              ? `Order already present in Google Sheets${result.rowNumber ? ` (Row ${result.rowNumber})` : ''} — duplicate prevented.`
+              : `Order synced to Google Sheets${result.rowNumber ? ` (Row ${result.rowNumber})` : ''}.`,
+          );
+          return;
+        } catch (wsErr) {
+          if (wsErr instanceof WorkspaceAuthExpiredError) {
+            setWorkspaceConnected(false);
+            throw wsErr;
+          }
+          const msg = wsErr instanceof Error ? wsErr.message : 'Google Sheets sync failed.';
+          const nextAttempts = Math.min(1000, Number(targetOrder.sheetsSyncAttempts || 0) + 1);
+          const failFields = {
+            sheetsSyncStatus: 'FAILED' as SheetsSyncStatus,
+            sheetsSyncedAt: '',
+            sheetsSyncError: msg.slice(0, 240),
+            sheetsSyncAttempts: nextAttempts,
+            sheetsRowNumber: null,
+          };
+          await updateOrderSheetsSyncAdmin(orderId, failFields).catch(() => {});
+          setOrders((prev) =>
+            prev.map((o) => (o.id === orderId ? { ...o, ...failFields } : o)),
+          );
+          throw new Error(msg);
+        }
+      }
+
+      // If admin has a linked sheet but needs a fresh session token, and server secrets aren't set, prompt cleanly
+      if (sheetsConfig && !integrations.googleSheetsConfigured) {
+        const { accessToken } = await connectGoogleWorkspace();
+        setWorkspaceConnected(true);
+        if (targetOrder) {
+          const result = await syncOrderRowWithAccessToken(accessToken, sheetsConfig, targetOrder);
+          const nextAttempts = Math.min(1000, Number(targetOrder.sheetsSyncAttempts || 0) + 1);
+          const nextFields = {
+            sheetsSyncStatus: result.status,
+            sheetsSyncedAt: result.syncedAt,
+            sheetsSyncError: result.error,
+            sheetsSyncAttempts: nextAttempts,
+            sheetsRowNumber: result.rowNumber,
+          };
+          await updateOrderSheetsSyncAdmin(orderId, nextFields);
+          setOrders((prev) =>
+            prev.map((o) => (o.id === orderId ? { ...o, ...nextFields } : o)),
+          );
+          flashSuccess(
+            result.duplicatePrevented
+              ? `Order already present in Google Sheets${result.rowNumber ? ` (Row ${result.rowNumber})` : ''} — duplicate prevented.`
+              : `Order synced to Google Sheets${result.rowNumber ? ` (Row ${result.rowNumber})` : ''}.`,
+          );
+          return;
+        }
+      }
+
+      // Fallback to server-side Service Account / Webhook endpoint
+      const headers: Record<string, string> = {};
+      if (adminOtpToken) {
+        headers['X-Admin-OTP-Token'] = adminOtpToken;
+      }
+      const res = await authFetch(`/api/orders/${orderId}/sync-sheets`, {
+        method: 'POST',
+        headers,
+      });
+      const { data, isJson } = await safeParseJson<{
+        sheetsSyncStatus?: SheetsSyncStatus;
+        sheetsSyncedAt?: string;
+        sheetsSyncError?: string;
+        sheetsSyncAttempts?: number;
+        sheetsRowNumber?: number | null;
+        duplicatePrevented?: boolean;
+        persisted?: boolean;
+        error?: string;
+      }>(res);
+      if (!res.ok || !isJson || !data?.sheetsSyncStatus) {
+        throw new Error(data?.error || 'Google Sheets sync failed.');
+      }
+      const nextFields = {
+        sheetsSyncStatus: data.sheetsSyncStatus,
+        sheetsSyncedAt: data.sheetsSyncedAt || '',
+        sheetsSyncError: data.sheetsSyncError || '',
+        sheetsSyncAttempts: Number(data.sheetsSyncAttempts || 0),
+        sheetsRowNumber:
+          typeof data.sheetsRowNumber === 'number' ? data.sheetsRowNumber : null,
+      };
+      if (!data.persisted) {
+        await updateOrderSheetsSyncAdmin(orderId, nextFields).catch(() => {});
+      }
+      setOrders((prev) =>
+        prev.map((o) => (o.id === orderId ? { ...o, ...nextFields } : o)),
+      );
+      if (nextFields.sheetsSyncStatus === 'SYNCED') {
+        flashSuccess(
+          data.duplicatePrevented
+            ? `Order already present in Google Sheets${nextFields.sheetsRowNumber ? ` (Row ${nextFields.sheetsRowNumber})` : ''} — duplicate prevented.`
+            : `Order synced to Google Sheets${nextFields.sheetsRowNumber ? ` (Row ${nextFields.sheetsRowNumber})` : ''}.`,
+        );
+      } else {
+        setErrorNotice(
+          nextFields.sheetsSyncError ||
+            `Google Sheets sync status: ${nextFields.sheetsSyncStatus}`,
+        );
+      }
+    } catch (err) {
+      setErrorNotice(formatFriendlyError(err, 'Google Sheets sync failed.'));
+    } finally {
+      setSyncingSheetsOrderId(null);
+    }
+  };
+
+  const handleBatchSyncSheets = async () => {
+    setErrorNotice(null);
+    setBatchSyncingSheets(true);
+    try {
+      // Use connected Google Workspace sheet when configured (prompting reconnect if token cleared)
+      if (sheetsConfig && !integrations.googleSheetsConfigured) {
+        let token = getWorkspaceAccessToken();
+        if (!token) {
+          const connected = await connectGoogleWorkspace();
+          token = connected.accessToken;
+          setWorkspaceConnected(true);
+        }
+        const unsynced = orders.filter((o) => o.sheetsSyncStatus !== 'SYNCED');
+        if (unsynced.length === 0) {
+          flashSuccess('All loaded orders are already synced to Google Sheets.');
+          return;
+        }
+        let synced = 0;
+        let failed = 0;
+        for (const ord of unsynced) {
+          try {
+            const result = await syncOrderRowWithAccessToken(token, sheetsConfig, ord);
+            const nextFields = {
+              sheetsSyncStatus: result.status,
+              sheetsSyncedAt: result.syncedAt,
+              sheetsSyncError: result.error,
+              sheetsSyncAttempts: Math.min(1000, Number(ord.sheetsSyncAttempts || 0) + 1),
+              sheetsRowNumber: result.rowNumber,
+            };
+            await updateOrderSheetsSyncAdmin(ord.id, nextFields);
+            setOrders((prev) =>
+              prev.map((o) => (o.id === ord.id ? { ...o, ...nextFields } : o)),
+            );
+            synced += 1;
+          } catch (rowErr) {
+            if (rowErr instanceof WorkspaceAuthExpiredError) {
+              setWorkspaceConnected(false);
+              throw rowErr;
+            }
+            const msg = rowErr instanceof Error ? rowErr.message : 'Sync failed';
+            const failFields = {
+              sheetsSyncStatus: 'FAILED' as SheetsSyncStatus,
+              sheetsSyncedAt: '',
+              sheetsSyncError: msg.slice(0, 240),
+              sheetsSyncAttempts: Math.min(1000, Number(ord.sheetsSyncAttempts || 0) + 1),
+              sheetsRowNumber: null,
+            };
+            await updateOrderSheetsSyncAdmin(ord.id, failFields).catch(() => {});
+            setOrders((prev) =>
+              prev.map((o) => (o.id === ord.id ? { ...o, ...failFields } : o)),
+            );
+            failed += 1;
+          }
+        }
+        flashSuccess(`Google Sheets sync complete: ${synced} synced, ${failed} failed.`);
+        return;
+      }
+
+      const headers: Record<string, string> = {};
+      if (adminOtpToken) {
+        headers['X-Admin-OTP-Token'] = adminOtpToken;
+      }
+      const res = await authFetch('/api/orders/sync-sheets-batch', {
+        method: 'POST',
+        headers,
+      });
+      const { data, isJson } = await safeParseJson<{
+        totalChecked?: number;
+        synced?: number;
+        failed?: number;
+        pending?: number;
+        skipped?: number;
+        updates?: {
+          orderId: string;
+          sheetsSyncStatus: SheetsSyncStatus;
+          sheetsSyncedAt: string;
+          sheetsSyncError: string;
+          sheetsSyncAttempts: number;
+          sheetsRowNumber: number | null;
+        }[];
+        error?: string;
+      }>(res);
+      if (!res.ok || !isJson || !data) {
+        throw new Error(data?.error || 'Batch Google Sheets sync failed.');
+      }
+      if (Array.isArray(data.updates) && data.updates.length > 0) {
+        const updateMap = new Map(data.updates.map((u) => [u.orderId, u]));
+        setOrders((prev) =>
+          prev.map((o) => {
+            const match = updateMap.get(o.id);
+            return match ? { ...o, ...match } : o;
+          }),
+        );
+      }
+      flashSuccess(
+        `Google Sheets batch sync: ${data.synced || 0} synced, ${data.failed || 0} failed, ${data.pending || 0} pending (${data.skipped || 0} already synced/skipped).`,
+      );
+    } catch (err) {
+      setErrorNotice(formatFriendlyError(err, 'Batch Google Sheets sync failed.'));
+    } finally {
+      setBatchSyncingSheets(false);
+    }
+  };
+
+  const renderGoogleSheetConnectionCard = () => (
+    <div className={`${ADMIN_CARD} p-5 space-y-3`}>
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div className="space-y-1 min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <FileSpreadsheet className="w-4 h-4 text-[#0C831F] dark:text-[#4ADE80] shrink-0" aria-hidden="true" />
+            <h3 className="text-sm font-bold text-[#111827] dark:text-white">
+              AHAAR Orders Google Spreadsheet
+            </h3>
+            {sheetsConfig ? (
+              <span className="px-2 py-0.5 rounded bg-[#ECFDF3] dark:bg-[#14301E] text-[#0C831F] dark:text-[#4ADE80] text-[10.5px] font-semibold">
+                {workspaceConnected ? 'Live Connected' : 'Linked (Reconnect to Sync)'}
+              </span>
+            ) : (
+              <span className="px-2 py-0.5 rounded bg-[#FFFBEB] dark:bg-[#451A03]/50 text-[#B45309] dark:text-[#FCD34D] text-[10.5px] font-semibold">
+                Not Created Yet
+              </span>
+            )}
+          </div>
+
+          {loadingSheetsConfig ? (
+            <p className={`text-xs ${ADMIN_MUTED}`}>Checking linked spreadsheet...</p>
+          ) : sheetsConfig ? (
+            <div className="space-y-1">
+              <p className={`text-xs ${ADMIN_MUTED}`}>
+                Tab: <strong className="font-mono text-[#111827] dark:text-white">{sheetsConfig.tabName}</strong>
+                {sheetsConfig.connectedByEmail ? ` · Owner: ${sheetsConfig.connectedByEmail}` : ''}
+              </p>
+              <a
+                href={sheetsConfig.spreadsheetUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 text-xs font-mono text-[#0C831F] dark:text-[#4ADE80] hover:underline break-all"
+              >
+                <span>{sheetsConfig.spreadsheetUrl}</span>
+                <ExternalLink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              </a>
+            </div>
+          ) : (
+            <p className={`text-xs ${ADMIN_MUTED} leading-relaxed`}>
+              Click below to connect your Google Drive and automatically create <strong>AHAAR Orders – Delivery Records</strong> with the exact 8 delivery columns. Your link is stored privately for verified admins only.
+            </p>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          {!sheetsConfig ? (
+            <button
+              type="button"
+              disabled={creatingSheet}
+              onClick={handleConnectAndCreateSheet}
+              className="inline-flex items-center justify-center gap-2.5 px-4 py-2.5 bg-white dark:bg-[#1A251F] border border-[#D1D5DB] dark:border-[#2C3E33] rounded-lg text-xs font-semibold text-[#111827] dark:text-white hover:border-[#0C831F] dark:hover:border-[#22C55E] transition-colors cursor-pointer disabled:opacity-60"
+            >
+              <GoogleMark className="w-4 h-4 shrink-0" />
+              <span>
+                {creatingSheet ? 'Creating Spreadsheet...' : 'Create AHAAR Sheet in Google Drive'}
+              </span>
+            </button>
+          ) : (
+            <>
+              <a
+                href={sheetsConfig.spreadsheetUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={ADMIN_BTN_PRIMARY}
+              >
+                <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Open Spreadsheet</span>
+              </a>
+              <button
+                type="button"
+                onClick={handleCopySheetLink}
+                className={ADMIN_BTN_SECONDARY}
+              >
+                {copiedSheetLink ? (
+                  <Check className="w-3.5 h-3.5 text-[#0C831F] dark:text-[#4ADE80]" aria-hidden="true" />
+                ) : (
+                  <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                )}
+                <span>{copiedSheetLink ? 'Copied' : 'Copy Link'}</span>
+              </button>
+              {!workspaceConnected && (
+                <button
+                  type="button"
+                  disabled={creatingSheet}
+                  onClick={handleReconnectWorkspace}
+                  className={ADMIN_BTN_SECONDARY}
+                >
+                  <GoogleMark className="w-3.5 h-3.5 shrink-0" />
+                  <span>{creatingSheet ? 'Connecting...' : 'Reconnect Google'}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                disabled={creatingSheet}
+                onClick={() => setSheetConfirmModal('replace')}
+                className={ADMIN_BTN_SECONDARY}
+              >
+                <Plus className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>New Sheet</span>
+              </button>
+              <button
+                type="button"
+                disabled={creatingSheet}
+                onClick={() => setSheetConfirmModal('unlink')}
+                className="inline-flex items-center justify-center gap-1.5 px-3 py-2 border border-[#FECACA] dark:border-[#7F1D1D] bg-[#FEF2F2] dark:bg-[#2C1616] text-xs font-semibold text-[#DC2626] dark:text-[#FCA5A5] rounded-lg hover:bg-[#FEE2E2] dark:hover:bg-[#3A1C1C] transition-colors cursor-pointer disabled:opacity-60"
+              >
+                <Unlink className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Unlink</span>
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+
+  const renderSheetsStatusBadge = (ord: Order) => {
+    const status: SheetsSyncStatus = ord.sheetsSyncStatus || 'PENDING';
+    if (status === 'SYNCED') {
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#ECFDF3] dark:bg-[#14301E] text-[#0C831F] dark:text-[#4ADE80] text-[10.5px] font-semibold">
+          <FileSpreadsheet className="w-3 h-3" aria-hidden="true" />
+          <span>
+            Sheet: Synced{ord.sheetsRowNumber ? ` (Row ${ord.sheetsRowNumber})` : ''}
+          </span>
+        </span>
+      );
+    }
+    if (status === 'FAILED') {
+      return (
+        <span
+          title={ord.sheetsSyncError || 'Sync failed'}
+          className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#FEF2F2] dark:bg-[#2C1616] text-[#DC2626] dark:text-[#FCA5A5] text-[10.5px] font-semibold"
+        >
+          <FileSpreadsheet className="w-3 h-3" aria-hidden="true" />
+          <span>
+            Sheet: Failed{ord.sheetsSyncAttempts ? ` (${ord.sheetsSyncAttempts}x)` : ''}
+          </span>
+        </span>
+      );
+    }
+    return (
+      <span
+        title={ord.sheetsSyncError || 'Waiting for Google Sheets sync'}
+        className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#FFFBEB] dark:bg-[#451A03]/50 text-[#B45309] dark:text-[#FCD34D] text-[10.5px] font-semibold"
+      >
+        <FileSpreadsheet className="w-3 h-3" aria-hidden="true" />
+        <span>Sheet: Pending</span>
+      </span>
+    );
   };
 
   const loadOrderItems = async (orderId: string) => {
     if (orderItemsMap[orderId]) return;
+    setErrorNotice(null);
     try {
       const items = await fetchOrderLineItems(orderId);
       setOrderItemsMap((prev) => ({ ...prev, [orderId]: items }));
     } catch (err) {
-      setErrorNotice(err instanceof Error ? err.message : 'Could not load order items.');
+      setErrorNotice(formatFriendlyError(err, 'Could not load order items.'));
     }
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 space-y-8">
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 pb-24 space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6 border-b border-[#E2E8DF]">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6 border-b border-[#E5E7EB] dark:border-[#26352C]">
         <div>
-          <p className="text-xs font-medium text-[#1B6E3A] mb-1">
+          <p className="text-xs font-semibold text-[#0C831F] dark:text-[#4ADE80] mb-1">
             AHAAR Store Operations · {user.email}
           </p>
-          <h1 className="font-display text-3xl font-semibold text-[#142419]">
+          <h1 className={`text-2xl sm:text-3xl ${ADMIN_HEADING}`}>
             Admin Management Panel
           </h1>
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
           {!isSeededInDb && (
             <button
               type="button"
@@ -634,31 +1301,21 @@ export function AdminDashboard() {
                   await refreshCatalog();
                   flashSuccess('Initial catalog synced to Firestore database.');
                 } catch (err) {
-                  setErrorNotice(
-                    err instanceof Error ? err.message : 'Failed to sync seed data.',
-                  );
+                  setErrorNotice(formatFriendlyError(err, 'Failed to sync seed data.'));
                 } finally {
                   setBusy(false);
                 }
               }}
-              className="inline-flex items-center gap-2 px-4 py-2 bg-[#1B6E3A] text-white text-xs font-semibold rounded-lg hover:bg-[#14532D] cursor-pointer"
+              className={ADMIN_BTN_PRIMARY}
             >
               <RefreshCw className="w-3.5 h-3.5" />
               <span>Sync Seed Data to Database</span>
             </button>
           )}
-          <button
-            type="button"
-            onClick={lockAdminSession}
-            className="px-4 py-2 border border-[#E2E8DF] bg-white text-xs font-semibold text-[#142419] rounded-lg hover:bg-[#F2F5F0] cursor-pointer"
-          >
+          <button type="button" onClick={lockAdminSession} className={ADMIN_BTN_SECONDARY}>
             Lock Admin
           </button>
-          <button
-            type="button"
-            onClick={signOutUser}
-            className="px-4 py-2 border border-[#E2E8DF] bg-white text-xs font-semibold text-[#142419] rounded-lg hover:bg-[#F2F5F0] cursor-pointer"
-          >
+          <button type="button" onClick={signOutUser} className={ADMIN_BTN_SECONDARY}>
             Sign Out
           </button>
         </div>
@@ -666,16 +1323,12 @@ export function AdminDashboard() {
 
       {/* Notices */}
       {statusNotice && (
-        <div className="p-3.5 bg-[#F2F5F0] border border-[#1B6E3A]/30 rounded-lg text-sm text-[#142419] flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4 text-[#1B6E3A]" />
+        <div className="p-3.5 bg-[#F0FDF4] dark:bg-[#14301E] border border-[#BBF7D0] dark:border-[#1E5631] rounded-xl text-sm text-[#166534] dark:text-[#86EFAC] flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 text-[#0C831F] dark:text-[#4ADE80] shrink-0" />
           <span>{statusNotice}</span>
         </div>
       )}
-      {errorNotice && (
-        <div className="p-3.5 bg-[#FDF4F2] border border-[#993D2D]/30 rounded-lg text-sm text-[#7A2B1E]">
-          {errorNotice}
-        </div>
-      )}
+      <InlineErrorAlert message={errorNotice} />
 
       {/* Navigation Tabs */}
       <div className="flex flex-wrap gap-2">
@@ -684,6 +1337,7 @@ export function AdminDashboard() {
             ['products', `Products (${products.length})`],
             ['categories', `Categories (${categories.length})`],
             ['orders', 'Orders & Customers'],
+            ['delivery', 'Delivery Management'],
             ['areas', `Delivery Areas (${deliveryAreas.length})`],
             ['settings', 'Delivery Charges & Settings'],
           ] as [AdminTab, string][]
@@ -691,11 +1345,14 @@ export function AdminDashboard() {
           <button
             key={tabKey}
             type="button"
-            onClick={() => setActiveTab(tabKey)}
+            onClick={() => {
+              setErrorNotice(null);
+              setActiveTab(tabKey);
+            }}
             className={`px-4 py-2.5 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               activeTab === tabKey
-                ? 'bg-[#142419] text-white border-[#142419]'
-                : 'bg-white text-[#4A5D50] border-[#E2E8DF] hover:text-[#142419]'
+                ? 'bg-[#0C831F] text-white border-[#0C831F]'
+                : 'bg-white dark:bg-[#131C17] text-[#4B5563] dark:text-[#D1D5DB] border-[#E5E7EB] dark:border-[#26352C] hover:border-[#0C831F] dark:hover:border-[#22C55E] hover:text-[#111827] dark:hover:text-white'
             }`}
           >
             {label}
@@ -706,71 +1363,63 @@ export function AdminDashboard() {
       {/* TAB 1: PRODUCTS */}
       {activeTab === 'products' && (
         <div className="space-y-6">
-          <div className="flex items-center justify-between">
-            <h2 className="font-display text-xl font-semibold text-[#142419]">
-              Vegetable Catalog & Stock
-            </h2>
-            <button
-              type="button"
-              onClick={startNewProduct}
-              className="inline-flex items-center gap-2 px-4 py-2.5 bg-[#1B6E3A] text-white text-xs font-semibold rounded-lg hover:bg-[#14532D] cursor-pointer"
-            >
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className={`text-xl ${ADMIN_HEADING}`}>Vegetable Catalog &amp; Stock</h2>
+            <button type="button" onClick={startNewProduct} className={ADMIN_BTN_PRIMARY}>
               <Plus className="w-4 h-4" />
               <span>Add Vegetable</span>
             </button>
           </div>
 
           {editingProduct && (
-            <form
-              onSubmit={handleSaveProduct}
-              className="bg-white border border-[#E2E8DF] rounded-2xl p-6 space-y-5"
-            >
-              <div className="flex items-center justify-between border-b border-[#E2E8DF] pb-3">
-                <h3 className="font-display text-lg font-semibold text-[#142419]">
+            <form onSubmit={handleSaveProduct} className={`${ADMIN_CARD} p-5 sm:p-6 space-y-5`}>
+              <div className="flex items-center justify-between border-b border-[#E5E7EB] dark:border-[#26352C] pb-3">
+                <h3 className={`text-lg ${ADMIN_HEADING}`}>
                   {isNewProduct ? 'Add New Vegetable' : `Edit ${editingProduct.name}`}
                 </h3>
                 <button
                   type="button"
-                  onClick={() => setEditingProduct(null)}
-                  className="text-xs text-[#4A5D50] hover:text-[#142419] cursor-pointer"
+                  onClick={() => {
+                    setEditingProduct(null);
+                    setErrorNotice(null);
+                  }}
+                  className={`text-xs font-medium ${ADMIN_MUTED} hover:text-[#111827] dark:hover:text-white cursor-pointer`}
                 >
                   Cancel
                 </button>
               </div>
 
+              <InlineErrorAlert message={errorNotice} />
+
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                 <div>
-                  <label className="block text-xs font-semibold text-[#142419] mb-1">
-                    Product Name *
-                  </label>
+                  <label className={ADMIN_LABEL}>Product Name *</label>
                   <input
                     type="text"
                     required
+                    maxLength={100}
                     value={editingProduct.name}
                     onChange={(e) =>
                       setEditingProduct({ ...editingProduct, name: e.target.value })
                     }
-                    className="w-full px-3 py-2 text-sm border border-[#E2E8DF] rounded-lg bg-[#FAFBF9]"
+                    className={ADMIN_INPUT}
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-[#142419] mb-1">
-                    Telugu / Local Name
-                  </label>
+                  <label className={ADMIN_LABEL}>Telugu / Local Name</label>
                   <input
                     type="text"
+                    maxLength={100}
                     value={editingProduct.teluguName || ''}
                     onChange={(e) =>
                       setEditingProduct({ ...editingProduct, teluguName: e.target.value })
                     }
                     placeholder="e.g., నాటు టమాటా"
-                    className="w-full px-3 py-2 text-sm border border-[#E2E8DF] rounded-lg bg-[#FAFBF9]"
+                    className={ADMIN_INPUT}
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-[#142419] mb-1">
-                    Category *
-                  </label>
+                  <label className={ADMIN_LABEL}>Category *</label>
                   <select
                     value={editingProduct.categoryId}
                     onChange={(e) => {
@@ -781,7 +1430,7 @@ export function AdminDashboard() {
                         categoryName: c?.name || '',
                       });
                     }}
-                    className="w-full px-3 py-2 text-sm border border-[#E2E8DF] rounded-lg bg-[#FAFBF9]"
+                    className={ADMIN_INPUT}
                   >
                     {categories.map((cat) => (
                       <option key={cat.id} value={cat.id}>
@@ -791,45 +1440,48 @@ export function AdminDashboard() {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-[#142419] mb-1">
-                    Price per kg (₹) *
-                  </label>
+                  <label className={ADMIN_LABEL}>Price per kg (₹) *</label>
                   <input
                     type="number"
                     required
                     min={1}
+                    max={100000}
                     step="0.5"
-                    value={editingProduct.pricePerKg}
+                    value={Number.isFinite(editingProduct.pricePerKg) ? editingProduct.pricePerKg : ''}
                     onChange={(e) =>
                       setEditingProduct({
                         ...editingProduct,
-                        pricePerKg: Number(e.target.value),
+                        pricePerKg: e.target.value === '' ? 0 : Number(e.target.value),
                       })
                     }
-                    className="w-full px-3 py-2 text-sm font-mono tabular-nums border border-[#E2E8DF] rounded-lg bg-[#FAFBF9]"
+                    className={`${ADMIN_INPUT} font-mono tabular-nums`}
                   />
+                  {editingProduct.pricePerKg > 500 && (
+                    <p className="text-[11px] text-[#B45309] dark:text-[#FCD34D] mt-1">
+                      Double-check price: {formatINR(editingProduct.pricePerKg)} per kg looks unusually high.
+                    </p>
+                  )}
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-[#142419] mb-1">
-                    Available Stock (kg) *
-                  </label>
+                  <label className={ADMIN_LABEL}>Available Stock (kg) *</label>
                   <input
                     type="number"
                     required
                     min={0}
+                    max={100000}
                     step="0.5"
-                    value={editingProduct.stockKg}
+                    value={Number.isFinite(editingProduct.stockKg) ? editingProduct.stockKg : ''}
                     onChange={(e) =>
                       setEditingProduct({
                         ...editingProduct,
-                        stockKg: Number(e.target.value),
+                        stockKg: e.target.value === '' ? 0 : Number(e.target.value),
                       })
                     }
-                    className="w-full px-3 py-2 text-sm font-mono tabular-nums border border-[#E2E8DF] rounded-lg bg-[#FAFBF9]"
+                    className={`${ADMIN_INPUT} font-mono tabular-nums`}
                   />
                 </div>
-                <div className="flex items-end gap-5 pb-2">
-                  <label className="inline-flex items-center gap-2 text-xs font-medium text-[#142419] cursor-pointer">
+                <div className="flex flex-wrap items-end gap-4 pb-2">
+                  <label className="inline-flex items-center gap-2 text-xs font-medium text-[#111827] dark:text-[#E5E7EB] cursor-pointer">
                     <input
                       type="checkbox"
                       checked={editingProduct.isAvailable}
@@ -839,10 +1491,11 @@ export function AdminDashboard() {
                           isAvailable: e.target.checked,
                         })
                       }
+                      className="accent-[#0C831F]"
                     />
                     <span>Available</span>
                   </label>
-                  <label className="inline-flex items-center gap-2 text-xs font-medium text-[#142419] cursor-pointer">
+                  <label className="inline-flex items-center gap-2 text-xs font-medium text-[#111827] dark:text-[#E5E7EB] cursor-pointer">
                     <input
                       type="checkbox"
                       checked={editingProduct.isPopular}
@@ -852,10 +1505,11 @@ export function AdminDashboard() {
                           isPopular: e.target.checked,
                         })
                       }
+                      className="accent-[#0C831F]"
                     />
                     <span>Popular</span>
                   </label>
-                  <label className="inline-flex items-center gap-2 text-xs font-medium text-[#142419] cursor-pointer">
+                  <label className="inline-flex items-center gap-2 text-xs font-medium text-[#111827] dark:text-[#E5E7EB] cursor-pointer">
                     <input
                       type="checkbox"
                       checked={editingProduct.allowCustomQuantity}
@@ -865,6 +1519,7 @@ export function AdminDashboard() {
                           allowCustomQuantity: e.target.checked,
                         })
                       }
+                      className="accent-[#0C831F]"
                     />
                     <span>Custom g</span>
                   </label>
@@ -873,9 +1528,7 @@ export function AdminDashboard() {
 
               {/* Quantity Options Configurator */}
               <div className="space-y-2">
-                <label className="block text-xs font-semibold text-[#142419]">
-                  Configurable Quantity Options
-                </label>
+                <label className={ADMIN_LABEL}>Configurable Quantity Options</label>
                 <div className="flex flex-wrap gap-2">
                   {PRESET_QUANTITIES.map((opt) => {
                     const active = editingProduct.quantityOptions.includes(opt);
@@ -892,10 +1545,10 @@ export function AdminDashboard() {
                             quantityOptions: next,
                           });
                         }}
-                        className={`px-3 py-1.5 text-xs font-medium rounded-md border cursor-pointer ${
+                        className={`px-3 py-1.5 text-xs font-medium rounded-md border cursor-pointer transition-colors ${
                           active
-                            ? 'bg-[#142419] text-white border-[#142419]'
-                            : 'bg-[#FAFBF9] text-[#4A5D50] border-[#E2E8DF]'
+                            ? 'bg-[#0C831F] text-white border-[#0C831F]'
+                            : 'bg-[#F9FAFB] dark:bg-[#1A251F] text-[#4B5563] dark:text-[#D1D5DB] border-[#E5E7EB] dark:border-[#2C3E33] hover:border-[#0C831F]'
                         }`}
                       >
                         {opt}
@@ -916,19 +1569,20 @@ export function AdminDashboard() {
                             ),
                           })
                         }
-                        className="px-3 py-1.5 text-xs font-medium rounded-md border bg-[#1B6E3A] text-white border-[#1B6E3A] cursor-pointer"
+                        className="px-3 py-1.5 text-xs font-medium rounded-md border bg-[#0C831F] text-white border-[#0C831F] cursor-pointer"
                       >
                         {customOpt} ×
                       </button>
                     ))}
                 </div>
-                <div className="flex items-center gap-2 pt-1">
+                <div className="flex items-center gap-2 pt-1 max-w-sm">
                   <input
                     type="text"
+                    maxLength={40}
                     value={customOptionInput}
                     onChange={(e) => setCustomOptionInput(e.target.value)}
                     placeholder="Add pack option (e.g., 1.5 kg)"
-                    className="px-3 py-1.5 text-xs border border-[#E2E8DF] rounded-lg bg-[#FAFBF9]"
+                    className={`${ADMIN_INPUT} py-1.5 text-xs`}
                   />
                   <button
                     type="button"
@@ -945,7 +1599,7 @@ export function AdminDashboard() {
                       });
                       setCustomOptionInput('');
                     }}
-                    className="px-3 py-1.5 text-xs font-semibold border border-[#E2E8DF] rounded-lg hover:bg-[#F2F5F0] cursor-pointer"
+                    className={`${ADMIN_BTN_SECONDARY} py-1.5 px-3 whitespace-nowrap shrink-0`}
                   >
                     Add Pack
                   </button>
@@ -954,7 +1608,7 @@ export function AdminDashboard() {
 
               {/* Photo Upload or Studio Preset */}
               <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
-                <div className="md:col-span-3 aspect-[4/3] rounded-xl overflow-hidden border border-[#E2E8DF] bg-[#F2F5F0]">
+                <div className="md:col-span-3 aspect-[4/3] rounded-xl overflow-hidden border border-[#E5E7EB] dark:border-[#26352C] bg-[#F3F4F6] dark:bg-[#1A251F]">
                   <ProductImage
                     src={editingProduct.imageUrl}
                     alt={editingProduct.name || 'Preview'}
@@ -963,7 +1617,7 @@ export function AdminDashboard() {
                 </div>
                 <div className="md:col-span-9 space-y-3">
                   <div className="flex flex-wrap items-center gap-3">
-                    <label className="inline-flex items-center gap-2 px-3.5 py-2 bg-[#FAFBF9] border border-[#E2E8DF] rounded-lg text-xs font-semibold text-[#142419] hover:border-[#1B6E3A] cursor-pointer">
+                    <label className={`${ADMIN_BTN_SECONDARY} py-2`}>
                       <Upload className="w-3.5 h-3.5" />
                       <span>Upload Photo</span>
                       <input
@@ -988,7 +1642,7 @@ export function AdminDashboard() {
                           });
                         }
                       }}
-                      className="px-3 py-2 text-xs border border-[#E2E8DF] rounded-lg bg-[#FAFBF9]"
+                      className={ADMIN_SELECT}
                     >
                       <option value="">Choose studio photo...</option>
                       {STUDIO_IMAGE_OPTIONS.map((opt) => (
@@ -1005,10 +1659,11 @@ export function AdminDashboard() {
                       setEditingProduct({ ...editingProduct, imageUrl: e.target.value })
                     }
                     placeholder="Or paste HTTPS image URL"
-                    className="w-full px-3 py-2 text-xs border border-[#E2E8DF] rounded-lg bg-[#FAFBF9]"
+                    className={`${ADMIN_INPUT} text-xs`}
                   />
                   <input
                     type="text"
+                    maxLength={400}
                     value={editingProduct.description || ''}
                     onChange={(e) =>
                       setEditingProduct({
@@ -1017,17 +1672,23 @@ export function AdminDashboard() {
                       })
                     }
                     placeholder="Short product description"
-                    className="w-full px-3 py-2 text-xs border border-[#E2E8DF] rounded-lg bg-[#FAFBF9]"
+                    className={`${ADMIN_INPUT} text-xs`}
                   />
                 </div>
               </div>
 
               <div className="flex justify-end gap-3 pt-2">
                 <button
-                  type="submit"
-                  disabled={busy}
-                  className="px-5 py-2.5 bg-[#1B6E3A] text-white text-xs font-semibold rounded-lg hover:bg-[#14532D] cursor-pointer disabled:opacity-60"
+                  type="button"
+                  onClick={() => {
+                    setEditingProduct(null);
+                    setErrorNotice(null);
+                  }}
+                  className={ADMIN_BTN_SECONDARY}
                 >
+                  Cancel
+                </button>
+                <button type="submit" disabled={busy} className={ADMIN_BTN_PRIMARY}>
                   {busy ? 'Saving...' : 'Save Product'}
                 </button>
               </div>
@@ -1035,10 +1696,10 @@ export function AdminDashboard() {
           )}
 
           {/* Product Table */}
-          <div className="bg-white border border-[#E2E8DF] rounded-2xl overflow-x-auto">
+          <div className={`${ADMIN_CARD} overflow-x-auto`}>
             <table className="w-full text-left border-collapse text-sm">
               <thead>
-                <tr className="border-b border-[#E2E8DF] bg-[#FAFBF9] text-xs text-[#4A5D50]">
+                <tr className="border-b border-[#E5E7EB] dark:border-[#26352C] bg-[#F9FAFB] dark:bg-[#1A251F] text-xs text-[#4B5563] dark:text-[#9CA3AF]">
                   <th className="py-3 px-4 font-semibold">Vegetable</th>
                   <th className="py-3 px-4 font-semibold">Category</th>
                   <th className="py-3 px-4 font-semibold">Price/kg</th>
@@ -1048,12 +1709,15 @@ export function AdminDashboard() {
                   <th className="py-3 px-4 font-semibold text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E2E8DF]">
+              <tbody className="divide-y divide-[#E5E7EB] dark:divide-[#26352C]">
                 {products.map((prod) => (
-                  <tr key={prod.id} className="hover:bg-[#FAFBF9]">
+                  <tr
+                    key={prod.id}
+                    className="hover:bg-[#F9FAFB] dark:hover:bg-[#1A251F]/60 transition-colors"
+                  >
                     <td className="py-3 px-4">
                       <div className="flex items-center gap-3">
-                        <div className="w-12 h-9 rounded overflow-hidden bg-[#F2F5F0] shrink-0">
+                        <div className="w-12 h-9 rounded-md overflow-hidden bg-[#F3F4F6] dark:bg-[#1A251F] shrink-0">
                           <ProductImage
                             src={prod.imageUrl}
                             alt={prod.name}
@@ -1061,23 +1725,23 @@ export function AdminDashboard() {
                           />
                         </div>
                         <div>
-                          <div className="font-semibold text-[#142419]">{prod.name}</div>
+                          <div className="font-semibold text-[#111827] dark:text-white">
+                            {prod.name}
+                          </div>
                           {prod.teluguName && (
-                            <div className="text-xs text-[#4A5D50]">{prod.teluguName}</div>
+                            <div className={`text-xs ${ADMIN_MUTED}`}>{prod.teluguName}</div>
                           )}
                         </div>
                       </div>
                     </td>
-                    <td className="py-3 px-4 text-xs text-[#4A5D50]">
-                      {prod.categoryName}
-                    </td>
-                    <td className="py-3 px-4 font-mono tabular-nums font-semibold text-[#142419]">
+                    <td className={`py-3 px-4 text-xs ${ADMIN_MUTED}`}>{prod.categoryName}</td>
+                    <td className="py-3 px-4 font-mono tabular-nums font-semibold text-[#111827] dark:text-white">
                       {formatINR(prod.pricePerKg)}
                     </td>
-                    <td className="py-3 px-4 font-mono tabular-nums text-xs text-[#4A5D50]">
+                    <td className={`py-3 px-4 font-mono tabular-nums text-xs ${ADMIN_MUTED}`}>
                       {prod.stockKg} kg
                     </td>
-                    <td className="py-3 px-4 text-xs text-[#4A5D50]">
+                    <td className={`py-3 px-4 text-xs ${ADMIN_MUTED}`}>
                       {prod.quantityOptions.join(', ')}
                       {prod.allowCustomQuantity ? ' + Custom' : ''}
                     </td>
@@ -1086,7 +1750,9 @@ export function AdminDashboard() {
                         type="button"
                         onClick={() => handleToggleAvailability(prod)}
                         className={`text-xs font-semibold cursor-pointer ${
-                          prod.isAvailable ? 'text-[#1B6E3A]' : 'text-[#993D2D]'
+                          prod.isAvailable
+                            ? 'text-[#0C831F] dark:text-[#4ADE80]'
+                            : 'text-[#DC2626] dark:text-[#F87171]'
                         }`}
                       >
                         {prod.isAvailable ? 'Available' : 'Unavailable'}
@@ -1096,11 +1762,12 @@ export function AdminDashboard() {
                       <button
                         type="button"
                         onClick={() => {
+                          setErrorNotice(null);
                           setIsNewProduct(false);
                           setEditingProduct(prod);
                         }}
                         aria-label={`Edit ${prod.name}`}
-                        className="p-1.5 text-[#4A5D50] hover:text-[#142419] cursor-pointer mr-1"
+                        className={`p-1.5 ${ADMIN_MUTED} hover:text-[#111827] dark:hover:text-white cursor-pointer mr-1`}
                       >
                         <Edit3 className="w-4 h-4" />
                       </button>
@@ -1108,7 +1775,7 @@ export function AdminDashboard() {
                         type="button"
                         onClick={() => handleDeleteProduct(prod)}
                         aria-label={`Delete ${prod.name}`}
-                        className="p-1.5 text-[#4A5D50] hover:text-[#993D2D] cursor-pointer"
+                        className={`p-1.5 ${ADMIN_MUTED} hover:text-[#DC2626] dark:hover:text-[#F87171] cursor-pointer`}
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -1124,52 +1791,45 @@ export function AdminDashboard() {
       {/* TAB 2: CATEGORIES */}
       {activeTab === 'categories' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          <form
-            onSubmit={handleSaveCategory}
-            className="lg:col-span-4 bg-white border border-[#E2E8DF] rounded-2xl p-6 space-y-4"
-          >
-            <h2 className="font-display text-lg font-semibold text-[#142419]">
+          <form onSubmit={handleSaveCategory} className={`lg:col-span-4 ${ADMIN_CARD} p-6 space-y-4`}>
+            <h2 className={`text-lg ${ADMIN_HEADING}`}>
               {editingCatId ? 'Edit Category' : 'Add Category'}
             </h2>
             <div>
-              <label className="block text-xs font-semibold text-[#142419] mb-1">
-                Category Name *
-              </label>
+              <label className={ADMIN_LABEL}>Category Name *</label>
               <input
                 type="text"
                 required
+                maxLength={80}
                 value={catForm.name}
                 onChange={(e) => setCatForm({ ...catForm, name: e.target.value })}
-                className="w-full px-3 py-2 text-sm border border-[#E2E8DF] rounded-lg bg-[#FAFBF9]"
+                className={ADMIN_INPUT}
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-[#142419] mb-1">
-                Display Order
-              </label>
+              <label className={ADMIN_LABEL}>Display Order</label>
               <input
                 type="number"
+                min={0}
+                max={1000}
                 value={catForm.sortOrder}
                 onChange={(e) =>
                   setCatForm({ ...catForm, sortOrder: Number(e.target.value) })
                 }
-                className="w-full px-3 py-2 text-sm font-mono tabular-nums border border-[#E2E8DF] rounded-lg bg-[#FAFBF9]"
+                className={`${ADMIN_INPUT} font-mono tabular-nums`}
               />
             </div>
-            <label className="inline-flex items-center gap-2 text-xs font-medium text-[#142419]">
+            <label className="inline-flex items-center gap-2 text-xs font-medium text-[#111827] dark:text-[#E5E7EB] cursor-pointer">
               <input
                 type="checkbox"
                 checked={catForm.isActive}
                 onChange={(e) => setCatForm({ ...catForm, isActive: e.target.checked })}
+                className="accent-[#0C831F]"
               />
               <span>Active on Storefront</span>
             </label>
             <div className="flex gap-2">
-              <button
-                type="submit"
-                disabled={busy}
-                className="px-4 py-2 bg-[#1B6E3A] text-white text-xs font-semibold rounded-lg hover:bg-[#14532D] cursor-pointer"
-              >
+              <button type="submit" disabled={busy} className={ADMIN_BTN_PRIMARY}>
                 Save Category
               </button>
               {editingCatId && (
@@ -1186,7 +1846,7 @@ export function AdminDashboard() {
                       isActive: true,
                     });
                   }}
-                  className="px-4 py-2 border border-[#E2E8DF] text-xs font-semibold rounded-lg cursor-pointer"
+                  className={ADMIN_BTN_SECONDARY}
                 >
                   Cancel
                 </button>
@@ -1194,27 +1854,33 @@ export function AdminDashboard() {
             </div>
           </form>
 
-          <div className="lg:col-span-8 bg-white border border-[#E2E8DF] rounded-2xl overflow-hidden">
+          <div className={`lg:col-span-8 ${ADMIN_CARD} overflow-x-auto`}>
             <table className="w-full text-left border-collapse text-sm">
               <thead>
-                <tr className="border-b border-[#E2E8DF] bg-[#FAFBF9] text-xs text-[#4A5D50]">
+                <tr className="border-b border-[#E5E7EB] dark:border-[#26352C] bg-[#F9FAFB] dark:bg-[#1A251F] text-xs text-[#4B5563] dark:text-[#9CA3AF]">
                   <th className="py-3 px-4 font-semibold">Order</th>
                   <th className="py-3 px-4 font-semibold">Name</th>
                   <th className="py-3 px-4 font-semibold">Status</th>
                   <th className="py-3 px-4 font-semibold text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E2E8DF]">
+              <tbody className="divide-y divide-[#E5E7EB] dark:divide-[#26352C]">
                 {categories.map((cat) => (
-                  <tr key={cat.id}>
-                    <td className="py-3 px-4 font-mono tabular-nums text-xs">
+                  <tr key={cat.id} className="hover:bg-[#F9FAFB] dark:hover:bg-[#1A251F]/60">
+                    <td className={`py-3 px-4 font-mono tabular-nums text-xs ${ADMIN_MUTED}`}>
                       {cat.sortOrder}
                     </td>
-                    <td className="py-3 px-4 font-semibold text-[#142419]">
+                    <td className="py-3 px-4 font-semibold text-[#111827] dark:text-white">
                       {cat.name}
                     </td>
                     <td className="py-3 px-4 text-xs">
-                      <span className={cat.isActive ? 'text-[#1B6E3A]' : 'text-[#993D2D]'}>
+                      <span
+                        className={
+                          cat.isActive
+                            ? 'text-[#0C831F] dark:text-[#4ADE80] font-medium'
+                            : 'text-[#DC2626] dark:text-[#F87171]'
+                        }
+                      >
                         {cat.isActive ? 'Active' : 'Hidden'}
                       </span>
                     </td>
@@ -1222,10 +1888,11 @@ export function AdminDashboard() {
                       <button
                         type="button"
                         onClick={() => {
+                          setErrorNotice(null);
                           setEditingCatId(cat.id);
                           setCatForm(cat);
                         }}
-                        className="p-1.5 text-[#4A5D50] hover:text-[#142419] cursor-pointer mr-1"
+                        className={`p-1.5 ${ADMIN_MUTED} hover:text-[#111827] dark:hover:text-white cursor-pointer mr-1`}
                       >
                         <Edit3 className="w-4 h-4" />
                       </button>
@@ -1242,21 +1909,20 @@ export function AdminDashboard() {
                             return;
                           }
                           setBusy(true);
+                          setErrorNotice(null);
                           try {
                             await deleteCategoryDoc(cat.id);
                             await refreshCatalog();
                             flashSuccess('Category deleted.');
                           } catch (err) {
                             setErrorNotice(
-                              err instanceof Error
-                                ? err.message
-                                : 'Failed to delete category.',
+                              formatFriendlyError(err, 'Failed to delete category.'),
                             );
                           } finally {
                             setBusy(false);
                           }
                         }}
-                        className="p-1.5 text-[#4A5D50] hover:text-[#993D2D] cursor-pointer"
+                        className={`p-1.5 ${ADMIN_MUTED} hover:text-[#DC2626] dark:hover:text-[#F87171] cursor-pointer`}
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -1272,63 +1938,84 @@ export function AdminDashboard() {
       {/* TAB 3: ORDERS & CUSTOMERS */}
       {activeTab === 'orders' && (
         <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <h2 className="font-display text-xl font-semibold text-[#142419]">
-              Customer Orders & Dispatch
-            </h2>
-            <button
-              type="button"
-              onClick={loadOrders}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 border border-[#E2E8DF] bg-white text-xs font-semibold rounded-lg hover:border-[#1B6E3A] cursor-pointer"
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-              <span>Refresh</span>
-            </button>
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className={`text-xl ${ADMIN_HEADING}`}>Customer Orders &amp; Dispatch</h2>
+              <p className={`text-xs ${ADMIN_MUTED}`}>
+                Firebase Firestore is the primary source of truth; Google Sheets stores the secondary delivery record.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={batchSyncingSheets || orders.length === 0}
+                onClick={handleBatchSyncSheets}
+                className={ADMIN_BTN_SECONDARY}
+              >
+                <FileSpreadsheet className="w-3.5 h-3.5" />
+                <span>
+                  {batchSyncingSheets
+                    ? 'Syncing Sheets...'
+                    : `Sync Pending to Sheets (${orders.filter((o) => o.sheetsSyncStatus !== 'SYNCED').length})`}
+                </span>
+              </button>
+              <button type="button" onClick={loadOrders} className={ADMIN_BTN_SECONDARY}>
+                <RefreshCw className="w-3.5 h-3.5" />
+                <span>Refresh</span>
+              </button>
+            </div>
           </div>
 
+          {renderGoogleSheetConnectionCard()}
+
           {loadingOrders ? (
-            <div className="h-40 bg-white border border-[#E2E8DF] rounded-xl animate-pulse" />
+            <div className="h-40 bg-white dark:bg-[#131C17] border border-[#E5E7EB] dark:border-[#26352C] rounded-2xl animate-pulse" />
           ) : orders.length === 0 ? (
-            <div className="bg-white border border-[#E2E8DF] rounded-xl p-10 text-center text-sm text-[#4A5D50]">
+            <div className={`${ADMIN_CARD} p-10 text-center text-sm ${ADMIN_MUTED}`}>
               No customer orders have been placed yet.
             </div>
           ) : (
             <div className="space-y-4">
               {orders.map((ord) => (
-                <div
-                  key={ord.id}
-                  className="bg-white border border-[#E2E8DF] rounded-xl p-5 space-y-4"
-                >
+                <div key={ord.id} className={`${ADMIN_CARD} p-5 space-y-4`}>
                   <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                     <div className="space-y-1">
-                      <div className="flex flex-wrap items-center gap-2 text-xs text-[#4A5D50]">
-                        <span className="font-mono font-semibold text-[#142419]">
+                      <div className={`flex flex-wrap items-center gap-2 text-xs ${ADMIN_MUTED}`}>
+                        <span className="font-mono font-semibold text-[#111827] dark:text-white">
                           {ord.orderNumber}
                         </span>
                         <span aria-hidden="true">·</span>
-                        <span>{ord.customerName}</span>
+                        <span className="text-[#111827] dark:text-[#E5E7EB] font-medium">
+                          {ord.customerName}
+                        </span>
                         <span aria-hidden="true">·</span>
                         <span className="font-mono tabular-nums">{ord.mobileNumber}</span>
                         <span aria-hidden="true">·</span>
-                        <span className="text-[#1B6E3A] font-medium">
+                        <span className="text-[#0C831F] dark:text-[#4ADE80] font-semibold">
                           {ord.deliveryArea}
                         </span>
+                        {renderSheetsStatusBadge(ord)}
                       </div>
-                      <p className="text-xs text-[#4A5D50]">
+                      <p className={`text-xs ${ADMIN_MUTED}`}>
                         {ord.flatNumber}, {ord.fullAddress} (Landmark: {ord.landmark})
                         {ord.deliveryInstructions ? ` · Note: ${ord.deliveryInstructions}` : ''}
                       </p>
-                      <p className="text-sm font-medium text-[#142419]">
+                      <p className="text-sm font-medium text-[#111827] dark:text-[#F3F4F6]">
                         {ord.itemsSummary}
                       </p>
+                      {ord.sheetsSyncStatus !== 'SYNCED' && ord.sheetsSyncError && (
+                        <p className="text-[11px] text-[#B45309] dark:text-[#FCD34D]">
+                          Sheets note: {ord.sheetsSyncError}
+                        </p>
+                      )}
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-3 shrink-0">
+                    <div className="flex flex-wrap items-center gap-2.5 shrink-0">
                       <div className="text-right mr-2">
-                        <span className="font-mono text-base font-semibold text-[#142419] tabular-nums block">
+                        <span className="font-mono text-base font-bold text-[#111827] dark:text-white tabular-nums block">
                           {formatINR(ord.finalTotal)}
                         </span>
-                        <span className="text-[11px] font-mono text-[#4A5D50]">
+                        <span className={`text-[11px] font-mono ${ADMIN_MUTED}`}>
                           {ord.totalWeightKg} kg · {ord.paymentStatus.toUpperCase()}
                         </span>
                       </div>
@@ -1339,7 +2026,7 @@ export function AdminDashboard() {
                         onChange={(e) =>
                           handleOrderStatusChange(ord.id, e.target.value as OrderStatus)
                         }
-                        className="px-3 py-2 text-xs font-semibold border border-[#E2E8DF] rounded-lg bg-[#FAFBF9]"
+                        className={ADMIN_SELECT}
                       >
                         <option value="confirmed">Confirmed</option>
                         <option value="packing">Packing</option>
@@ -1357,7 +2044,7 @@ export function AdminDashboard() {
                             e.target.value as PaymentStatus,
                           )
                         }
-                        className="px-3 py-2 text-xs font-semibold border border-[#E2E8DF] rounded-lg bg-[#FAFBF9]"
+                        className={ADMIN_SELECT}
                       >
                         <option value="pending">Pay: Pending</option>
                         <option value="paid">Pay: Paid</option>
@@ -1368,7 +2055,7 @@ export function AdminDashboard() {
                       <button
                         type="button"
                         onClick={() => handleResendWebhook(ord.id)}
-                        className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold border border-[#E2E8DF] rounded-lg hover:border-[#1B6E3A] cursor-pointer"
+                        className={`${ADMIN_BTN_SECONDARY} py-2 px-3`}
                       >
                         <Send className="w-3.5 h-3.5" />
                         <span>WhatsApp ({ord.n8nStatus})</span>
@@ -1376,8 +2063,24 @@ export function AdminDashboard() {
 
                       <button
                         type="button"
+                        disabled={syncingSheetsOrderId === ord.id}
+                        onClick={() => handleSyncOrderToSheets(ord.id)}
+                        className={`${ADMIN_BTN_SECONDARY} py-2 px-3`}
+                      >
+                        <FileSpreadsheet className="w-3.5 h-3.5" />
+                        <span>
+                          {syncingSheetsOrderId === ord.id
+                            ? 'Syncing...'
+                            : ord.sheetsSyncStatus === 'SYNCED'
+                              ? 'Verify Sheet'
+                              : 'Retry Sheet'}
+                        </span>
+                      </button>
+
+                      <button
+                        type="button"
                         onClick={() => loadOrderItems(ord.id)}
-                        className="px-3 py-2 text-xs font-semibold text-[#1B6E3A] hover:underline cursor-pointer"
+                        className="px-3 py-2 text-xs font-semibold text-[#0C831F] dark:text-[#4ADE80] hover:underline cursor-pointer"
                       >
                         Items
                       </button>
@@ -1385,7 +2088,7 @@ export function AdminDashboard() {
                   </div>
 
                   {orderItemsMap[ord.id] && (
-                    <div className="bg-[#FAFBF9] border border-[#E2E8DF] rounded-lg p-3 text-xs space-y-1">
+                    <div className="bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#26352C] rounded-xl p-3 text-xs space-y-1.5 text-[#111827] dark:text-[#E5E7EB]">
                       {orderItemsMap[ord.id].map((it) => (
                         <div key={it.id} className="flex justify-between">
                           <span>
@@ -1405,67 +2108,336 @@ export function AdminDashboard() {
         </div>
       )}
 
+      {/* TAB 3B: DELIVERY MANAGEMENT */}
+      {activeTab === 'delivery' && (() => {
+        const statuses: ('All' | DeliveryStatus)[] = [
+          'All',
+          'Pending',
+          'Accepted',
+          'Out for Delivery',
+          'Delivered',
+          'Cancelled',
+        ];
+        const filteredDeliveryOrders =
+          deliveryStatusFilter === 'All'
+            ? orders
+            : orders.filter((o) => resolveOrderDeliveryStatus(o) === deliveryStatusFilter);
+
+        const groupedByArea: Record<string, Order[]> = {};
+        for (const ord of filteredDeliveryOrders) {
+          const areaKey = getOrderSnapshot(ord).area || ord.deliveryArea || 'Unassigned';
+          if (!groupedByArea[areaKey]) groupedByArea[areaKey] = [];
+          groupedByArea[areaKey].push(ord);
+        }
+
+        const renderDeliveryCard = (ord: Order) => {
+          const snap = getOrderSnapshot(ord);
+          const currentDeliveryStatus = resolveOrderDeliveryStatus(ord);
+          const hasCoords = isValidCoordinates(snap.latitude, snap.longitude);
+          const hasMaps = isSafeGoogleMapsUrl(snap.googleMapsUrl);
+          return (
+            <div key={ord.id} className={`${ADMIN_CARD} p-5 space-y-3`}>
+              <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
+                <div className="space-y-1.5 min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <span className="font-mono font-bold text-[#111827] dark:text-white">
+                      {ord.orderNumber}
+                    </span>
+                    <span className="px-2 py-0.5 rounded bg-[#ECFDF3] dark:bg-[#14301E] text-[#0C831F] dark:text-[#4ADE80] font-semibold">
+                      {snap.area || ord.deliveryArea}
+                    </span>
+                    <span className="px-2 py-0.5 rounded bg-[#F3F4F6] dark:bg-[#1A251F] text-[#374151] dark:text-[#D1D5DB] uppercase text-[10.5px] font-bold">
+                      {snap.addressType || 'home'}
+                    </span>
+                    {snap.locationMismatchWarning && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#FFFBEB] dark:bg-[#451A03]/50 text-[#B45309] dark:text-[#FCD34D] text-[10.5px] font-semibold">
+                        <AlertTriangle className="w-3 h-3" aria-hidden="true" />
+                        <span>Verify Address / GPS</span>
+                      </span>
+                    )}
+                    {renderSheetsStatusBadge(ord)}
+                  </div>
+
+                  <div className={`grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1 text-xs ${ADMIN_MUTED}`}>
+                    <p>
+                      Customer: <strong className="text-[#111827] dark:text-white">{ord.customerName}</strong> ({ord.mobileNumber})
+                    </p>
+                    <p>
+                      Receiver: <strong className="text-[#111827] dark:text-white">{snap.receiverName}</strong> ({snap.receiverMobile})
+                    </p>
+                  </div>
+
+                  <p className="text-xs text-[#374151] dark:text-[#D1D5DB] leading-relaxed">
+                    <MapPin className="w-3.5 h-3.5 inline-block mr-1 text-[#0C831F] dark:text-[#4ADE80] -mt-0.5" aria-hidden="true" />
+                    {snap.fullFormattedAddress}
+                  </p>
+
+                  <div className="flex flex-wrap items-center gap-2 text-xs pt-0.5">
+                    {hasCoords || hasMaps ? (
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#0C831F] dark:text-[#4ADE80]">
+                        <ShieldCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                        <span>Location stored privately in database &amp; Google Sheet</span>
+                      </span>
+                    ) : (
+                      <span className="text-[11px] text-[#6B7280] dark:text-[#9CA3AF]">
+                        No GPS pin attached
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                  <select
+                    aria-label={`Delivery status for ${ord.orderNumber}`}
+                    value={currentDeliveryStatus}
+                    onChange={(e) =>
+                      handleDeliveryStatusChange(ord.id, e.target.value as DeliveryStatus)
+                    }
+                    className={ADMIN_SELECT}
+                  >
+                    <option value="Pending">Pending</option>
+                    <option value="Accepted">Accepted</option>
+                    <option value="Out for Delivery">Out for Delivery</option>
+                    <option value="Delivered">Delivered</option>
+                    <option value="Cancelled">Cancelled</option>
+                  </select>
+
+                  <select
+                    aria-label={`Payment status for ${ord.orderNumber}`}
+                    value={ord.paymentStatus}
+                    onChange={(e) =>
+                      handlePaymentStatusChange(ord.id, e.target.value as PaymentStatus)
+                    }
+                    className={ADMIN_SELECT}
+                  >
+                    <option value="pending">Pay: Pending</option>
+                    <option value="paid">Pay: Paid</option>
+                    <option value="failed">Pay: Failed</option>
+                    <option value="refunded">Pay: Refunded</option>
+                  </select>
+
+                  <button
+                    type="button"
+                    onClick={() => handleResendWebhook(ord.id)}
+                    className={`${ADMIN_BTN_SECONDARY} py-2 px-3`}
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    <span>WhatsApp</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    disabled={syncingSheetsOrderId === ord.id}
+                    onClick={() => handleSyncOrderToSheets(ord.id)}
+                    className={`${ADMIN_BTN_SECONDARY} py-2 px-3`}
+                  >
+                    <FileSpreadsheet className="w-3.5 h-3.5" />
+                    <span>
+                      {syncingSheetsOrderId === ord.id
+                        ? 'Syncing...'
+                        : ord.sheetsSyncStatus === 'SYNCED'
+                          ? 'Verify Sheet'
+                          : 'Retry Sheet'}
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => loadOrderItems(ord.id)}
+                    className="px-3 py-2 text-xs font-semibold text-[#0C831F] dark:text-[#4ADE80] hover:underline cursor-pointer"
+                  >
+                    Items
+                  </button>
+                </div>
+              </div>
+
+              {orderItemsMap[ord.id] && (
+                <div className="bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#26352C] rounded-xl p-3 text-xs space-y-1.5 text-[#111827] dark:text-[#E5E7EB]">
+                  {orderItemsMap[ord.id].map((it) => (
+                    <div key={it.id} className="flex justify-between">
+                      <span>
+                        {it.productName} ({it.quantityLabel} × {it.units})
+                      </span>
+                      <span className="font-mono tabular-nums font-semibold">
+                        {formatINR(it.lineTotal)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          );
+        };
+
+        return (
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className={`text-xl ${ADMIN_HEADING}`}>Delivery Management</h2>
+                <p className={`text-xs ${ADMIN_MUTED}`}>
+                  Uses permanent address snapshots captured at order time — unaffected if customers later edit saved addresses.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  disabled={batchSyncingSheets || orders.length === 0}
+                  onClick={handleBatchSyncSheets}
+                  className={ADMIN_BTN_SECONDARY}
+                >
+                  <FileSpreadsheet className="w-3.5 h-3.5" />
+                  <span>
+                    {batchSyncingSheets
+                      ? 'Syncing Sheets...'
+                      : `Sync Pending (${orders.filter((o) => o.sheetsSyncStatus !== 'SYNCED').length})`}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setGroupByArea((prev) => !prev)}
+                  className={ADMIN_BTN_SECONDARY}
+                >
+                  {groupByArea ? 'Flat List View' : 'Group by Area'}
+                </button>
+                <button type="button" onClick={loadOrders} className={ADMIN_BTN_SECONDARY}>
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  <span>Refresh</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Future-Ready Delivery Map View Placeholder */}
+            <div className="p-4 rounded-2xl bg-[#EFF6FF]/60 dark:bg-[#172554]/25 border border-[#BFDBFE] dark:border-[#1E3A8A] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="space-y-0.5 text-xs">
+                <p className="font-bold text-[#111827] dark:text-white inline-flex items-center gap-1.5">
+                  <MapPin className="w-4 h-4 text-[#1D4ED8] dark:text-[#93C5FD]" aria-hidden="true" />
+                  <span>Delivery Map View (Ready for Future Upgrade)</span>
+                </p>
+                <p className="text-[#4B5563] dark:text-[#9CA3AF]">
+                  Exact location coordinates and Google Maps links are kept hidden on the website and stored directly in Firebase Firestore and your linked Google Spreadsheet. To enable a live interactive multi-stop map inside this panel later, add a restricted <code className="font-mono">VITE_GOOGLE_MAPS_API_KEY</code> and enable the Google Maps JavaScript API in Google Cloud.
+                </p>
+              </div>
+            </div>
+
+            {/* Delivery Status Filter Pills */}
+            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+              {statuses.map((st) => {
+                const count =
+                  st === 'All'
+                    ? orders.length
+                    : orders.filter((o) => resolveOrderDeliveryStatus(o) === st).length;
+                const active = deliveryStatusFilter === st;
+                return (
+                  <button
+                    key={st}
+                    type="button"
+                    onClick={() => setDeliveryStatusFilter(st)}
+                    className={`px-3.5 h-9 rounded-full text-xs font-semibold border whitespace-nowrap shrink-0 cursor-pointer ${
+                      active
+                        ? 'bg-[#0C831F] text-white border-[#0C831F]'
+                        : 'bg-white dark:bg-[#131C17] text-[#4B5563] dark:text-[#D1D5DB] border-[#E5E7EB] dark:border-[#26352C] hover:border-[#0C831F]'
+                    }`}
+                  >
+                    {st} ({count})
+                  </button>
+                );
+              })}
+            </div>
+
+            {loadingOrders ? (
+              <div className="h-40 bg-white dark:bg-[#131C17] border border-[#E5E7EB] dark:border-[#26352C] rounded-2xl animate-pulse" />
+            ) : filteredDeliveryOrders.length === 0 ? (
+              <div className={`${ADMIN_CARD} p-10 text-center text-sm ${ADMIN_MUTED}`}>
+                No orders match the selected delivery status.
+              </div>
+            ) : groupByArea ? (
+              <div className="space-y-6">
+                {Object.entries(groupedByArea)
+                  .sort(([a], [b]) => a.localeCompare(b))
+                  .map(([areaName, list]) => (
+                    <div key={areaName} className="space-y-3">
+                      <h3 className="text-sm font-bold text-[#111827] dark:text-white flex items-center gap-2">
+                        <MapPin className="w-4 h-4 text-[#0C831F] dark:text-[#4ADE80]" />
+                        <span>
+                          {areaName} ({list.length})
+                        </span>
+                      </h3>
+                      <div className="space-y-3">{list.map(renderDeliveryCard)}</div>
+                    </div>
+                  ))}
+              </div>
+            ) : (
+              <div className="space-y-3">{filteredDeliveryOrders.map(renderDeliveryCard)}</div>
+            )}
+          </div>
+        );
+      })()}
+
       {/* TAB 4: DELIVERY AREAS */}
       {activeTab === 'areas' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          <form
-            onSubmit={handleSaveArea}
-            className="lg:col-span-4 bg-white border border-[#E2E8DF] rounded-2xl p-6 space-y-4"
-          >
-            <h2 className="font-display text-lg font-semibold text-[#142419]">
+          <form onSubmit={handleSaveArea} className={`lg:col-span-4 ${ADMIN_CARD} p-6 space-y-4`}>
+            <h2 className={`text-lg ${ADMIN_HEADING}`}>
               {editingAreaId ? 'Edit Delivery Area' : 'Add Delivery Area'}
             </h2>
             <div>
-              <label className="block text-xs font-semibold text-[#142419] mb-1">
-                Neighborhood Name *
-              </label>
+              <label className={ADMIN_LABEL}>Neighborhood Name *</label>
               <input
                 type="text"
                 required
+                maxLength={100}
                 value={areaForm.name}
                 onChange={(e) => setAreaForm({ ...areaForm, name: e.target.value })}
-                className="w-full px-3 py-2 text-sm border border-[#E2E8DF] rounded-lg bg-[#FAFBF9]"
+                className={ADMIN_INPUT}
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-[#142419] mb-1">
-                Pincode
-              </label>
+              <label className={ADMIN_LABEL}>Pincode</label>
               <input
                 type="text"
+                maxLength={12}
                 value={areaForm.pincode || ''}
                 onChange={(e) => setAreaForm({ ...areaForm, pincode: e.target.value })}
-                className="w-full px-3 py-2 text-sm font-mono border border-[#E2E8DF] rounded-lg bg-[#FAFBF9]"
+                className={`${ADMIN_INPUT} font-mono`}
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-[#142419] mb-1">
-                Delivery Slot Label
-              </label>
+              <label className={ADMIN_LABEL}>Spelling Aliases (comma-separated)</label>
+              <input
+                type="text"
+                value={areaAliasesInput}
+                onChange={(e) => setAreaAliasesInput(e.target.value)}
+                placeholder="e.g., MBP Colony, MVP"
+                className={ADMIN_INPUT}
+              />
+              <p className={`text-[11px] mt-1 ${ADMIN_MUTED}`}>
+                Helps match slight customer spelling differences cleanly.
+              </p>
+            </div>
+            <div>
+              <label className={ADMIN_LABEL}>Delivery Slot Label</label>
               <input
                 type="text"
                 required
+                maxLength={60}
                 value={areaForm.deliverySlot}
                 onChange={(e) =>
                   setAreaForm({ ...areaForm, deliverySlot: e.target.value })
                 }
-                className="w-full px-3 py-2 text-sm border border-[#E2E8DF] rounded-lg bg-[#FAFBF9]"
+                className={ADMIN_INPUT}
               />
             </div>
-            <label className="inline-flex items-center gap-2 text-xs font-medium text-[#142419]">
+            <label className="inline-flex items-center gap-2 text-xs font-medium text-[#111827] dark:text-[#E5E7EB] cursor-pointer">
               <input
                 type="checkbox"
                 checked={areaForm.isActive}
                 onChange={(e) => setAreaForm({ ...areaForm, isActive: e.target.checked })}
+                className="accent-[#0C831F]"
               />
               <span>Serviceable (Active)</span>
             </label>
             <div className="flex gap-2">
-              <button
-                type="submit"
-                disabled={busy}
-                className="px-4 py-2 bg-[#1B6E3A] text-white text-xs font-semibold rounded-lg hover:bg-[#14532D] cursor-pointer"
-              >
+              <button type="submit" disabled={busy} className={ADMIN_BTN_PRIMARY}>
                 Save Area
               </button>
               {editingAreaId && (
@@ -1473,16 +2445,18 @@ export function AdminDashboard() {
                   type="button"
                   onClick={() => {
                     setEditingAreaId(null);
+                    setAreaAliasesInput('');
                     setAreaForm({
                       id: '',
                       name: '',
                       city: 'Visakhapatnam',
                       pincode: '',
+                      aliases: [],
                       deliverySlot: 'Tomorrow Evening',
                       isActive: true,
                     });
                   }}
-                  className="px-4 py-2 border border-[#E2E8DF] text-xs font-semibold rounded-lg cursor-pointer"
+                  className={ADMIN_BTN_SECONDARY}
                 >
                   Cancel
                 </button>
@@ -1490,10 +2464,10 @@ export function AdminDashboard() {
             </div>
           </form>
 
-          <div className="lg:col-span-8 bg-white border border-[#E2E8DF] rounded-2xl overflow-hidden">
+          <div className={`lg:col-span-8 ${ADMIN_CARD} overflow-x-auto`}>
             <table className="w-full text-left border-collapse text-sm">
               <thead>
-                <tr className="border-b border-[#E2E8DF] bg-[#FAFBF9] text-xs text-[#4A5D50]">
+                <tr className="border-b border-[#E5E7EB] dark:border-[#26352C] bg-[#F9FAFB] dark:bg-[#1A251F] text-xs text-[#4B5563] dark:text-[#9CA3AF]">
                   <th className="py-3 px-4 font-semibold">Area Name</th>
                   <th className="py-3 px-4 font-semibold">Pincode</th>
                   <th className="py-3 px-4 font-semibold">Slot</th>
@@ -1501,22 +2475,29 @@ export function AdminDashboard() {
                   <th className="py-3 px-4 font-semibold text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E2E8DF]">
+              <tbody className="divide-y divide-[#E5E7EB] dark:divide-[#26352C]">
                 {deliveryAreas.map((area) => (
-                  <tr key={area.id}>
-                    <td className="py-3 px-4 font-semibold text-[#142419]">
-                      {area.name}
+                  <tr key={area.id} className="hover:bg-[#F9FAFB] dark:hover:bg-[#1A251F]/60">
+                    <td className="py-3 px-4">
+                      <div className="font-semibold text-[#111827] dark:text-white">
+                        {area.name}
+                      </div>
+                      {area.aliases && area.aliases.length > 0 && (
+                        <div className={`text-[11px] font-normal mt-0.5 ${ADMIN_MUTED}`}>
+                          Aliases: {area.aliases.join(', ')}
+                        </div>
+                      )}
                     </td>
-                    <td className="py-3 px-4 font-mono text-xs text-[#4A5D50]">
+                    <td className={`py-3 px-4 font-mono text-xs ${ADMIN_MUTED}`}>
                       {area.pincode || '—'}
                     </td>
-                    <td className="py-3 px-4 text-xs text-[#4A5D50]">
-                      {area.deliverySlot}
-                    </td>
+                    <td className={`py-3 px-4 text-xs ${ADMIN_MUTED}`}>{area.deliverySlot}</td>
                     <td className="py-3 px-4 text-xs">
                       <span
                         className={
-                          area.isActive ? 'text-[#1B6E3A] font-medium' : 'text-[#993D2D]'
+                          area.isActive
+                            ? 'text-[#0C831F] dark:text-[#4ADE80] font-medium'
+                            : 'text-[#DC2626] dark:text-[#F87171]'
                         }
                       >
                         {area.isActive ? 'Active' : 'Paused'}
@@ -1526,10 +2507,12 @@ export function AdminDashboard() {
                       <button
                         type="button"
                         onClick={() => {
+                          setErrorNotice(null);
                           setEditingAreaId(area.id);
                           setAreaForm(area);
+                          setAreaAliasesInput((area.aliases || []).join(', '));
                         }}
-                        className="p-1.5 text-[#4A5D50] hover:text-[#142419] cursor-pointer mr-1"
+                        className={`p-1.5 ${ADMIN_MUTED} hover:text-[#111827] dark:hover:text-white cursor-pointer mr-1`}
                       >
                         <Edit3 className="w-4 h-4" />
                       </button>
@@ -1537,21 +2520,20 @@ export function AdminDashboard() {
                         type="button"
                         onClick={async () => {
                           setBusy(true);
+                          setErrorNotice(null);
                           try {
                             await deleteDeliveryAreaDoc(area.id);
                             await refreshCatalog();
                             flashSuccess('Delivery area removed.');
                           } catch (err) {
                             setErrorNotice(
-                              err instanceof Error
-                                ? err.message
-                                : 'Failed to remove delivery area.',
+                              formatFriendlyError(err, 'Failed to remove delivery area.'),
                             );
                           } finally {
                             setBusy(false);
                           }
                         }}
-                        className="p-1.5 text-[#4A5D50] hover:text-[#993D2D] cursor-pointer"
+                        className={`p-1.5 ${ADMIN_MUTED} hover:text-[#DC2626] dark:hover:text-[#F87171] cursor-pointer`}
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -1567,19 +2549,12 @@ export function AdminDashboard() {
       {/* TAB 5: DELIVERY CHARGES & SETTINGS */}
       {activeTab === 'settings' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          <form
-            onSubmit={handleSaveSettings}
-            className="lg:col-span-7 bg-white border border-[#E2E8DF] rounded-2xl p-6 space-y-5"
-          >
-            <h2 className="font-display text-xl font-semibold text-[#142419]">
-              Delivery Charges & Support Config
-            </h2>
+          <form onSubmit={handleSaveSettings} className={`lg:col-span-7 ${ADMIN_CARD} p-6 space-y-5`}>
+            <h2 className={`text-xl ${ADMIN_HEADING}`}>Delivery Charges &amp; Support Config</h2>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
-                <label className="block text-xs font-semibold text-[#142419] mb-1">
-                  Base Charge (₹)
-                </label>
+                <label className={ADMIN_LABEL}>Base Charge (₹)</label>
                 <input
                   type="number"
                   required
@@ -1593,13 +2568,11 @@ export function AdminDashboard() {
                       baseCharge: Number(e.target.value),
                     })
                   }
-                  className="w-full px-3 py-2 text-sm font-mono tabular-nums border border-[#E2E8DF] rounded-lg bg-[#FAFBF9]"
+                  className={`${ADMIN_INPUT} font-mono tabular-nums`}
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-[#142419] mb-1">
-                  Base Weight Limit (kg)
-                </label>
+                <label className={ADMIN_LABEL}>Base Weight Limit (kg)</label>
                 <input
                   type="number"
                   required
@@ -1613,13 +2586,11 @@ export function AdminDashboard() {
                       baseWeightLimitKg: Number(e.target.value),
                     })
                   }
-                  className="w-full px-3 py-2 text-sm font-mono tabular-nums border border-[#E2E8DF] rounded-lg bg-[#FAFBF9]"
+                  className={`${ADMIN_INPUT} font-mono tabular-nums`}
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-[#142419] mb-1">
-                  Extra Charge / kg (₹)
-                </label>
+                <label className={ADMIN_LABEL}>Extra Charge / kg (₹)</label>
                 <input
                   type="number"
                   required
@@ -1633,19 +2604,18 @@ export function AdminDashboard() {
                       extraChargePerKg: Number(e.target.value),
                     })
                   }
-                  className="w-full px-3 py-2 text-sm font-mono tabular-nums border border-[#E2E8DF] rounded-lg bg-[#FAFBF9]"
+                  className={`${ADMIN_INPUT} font-mono tabular-nums`}
                 />
               </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-semibold text-[#142419] mb-1">
-                  Delivery Timing Label
-                </label>
+                <label className={ADMIN_LABEL}>Delivery Timing Label</label>
                 <input
                   type="text"
                   required
+                  maxLength={80}
                   value={settingsForm.deliveryTimingLabel}
                   onChange={(e) =>
                     setSettingsForm({
@@ -1653,16 +2623,15 @@ export function AdminDashboard() {
                       deliveryTimingLabel: e.target.value,
                     })
                   }
-                  className="w-full px-3 py-2 text-sm border border-[#E2E8DF] rounded-lg bg-[#FAFBF9]"
+                  className={ADMIN_INPUT}
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-[#142419] mb-1">
-                  Delivery Window
-                </label>
+                <label className={ADMIN_LABEL}>Delivery Window</label>
                 <input
                   type="text"
                   required
+                  maxLength={80}
                   value={settingsForm.deliveryWindow}
                   onChange={(e) =>
                     setSettingsForm({
@@ -1670,113 +2639,201 @@ export function AdminDashboard() {
                       deliveryWindow: e.target.value,
                     })
                   }
-                  className="w-full px-3 py-2 text-sm border border-[#E2E8DF] rounded-lg bg-[#FAFBF9]"
+                  className={ADMIN_INPUT}
                 />
               </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
-                <label className="block text-xs font-semibold text-[#142419] mb-1">
-                  Support Phone
-                </label>
+                <label className={ADMIN_LABEL}>Support Phone</label>
                 <input
                   type="text"
+                  maxLength={30}
                   value={settingsForm.supportPhone || ''}
                   onChange={(e) =>
                     setSettingsForm({ ...settingsForm, supportPhone: e.target.value })
                   }
-                  className="w-full px-3 py-2 text-sm font-mono border border-[#E2E8DF] rounded-lg bg-[#FAFBF9]"
+                  className={`${ADMIN_INPUT} font-mono`}
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-[#142419] mb-1">
-                  Support WhatsApp
-                </label>
+                <label className={ADMIN_LABEL}>Support WhatsApp</label>
                 <input
                   type="text"
+                  maxLength={30}
                   value={settingsForm.supportWhatsApp || ''}
                   onChange={(e) =>
                     setSettingsForm({ ...settingsForm, supportWhatsApp: e.target.value })
                   }
-                  className="w-full px-3 py-2 text-sm font-mono border border-[#E2E8DF] rounded-lg bg-[#FAFBF9]"
+                  className={`${ADMIN_INPUT} font-mono`}
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-[#142419] mb-1">
-                  Support Email
-                </label>
+                <label className={ADMIN_LABEL}>Support Email</label>
                 <input
                   type="email"
+                  maxLength={120}
                   value={settingsForm.supportEmail || ''}
                   onChange={(e) =>
                     setSettingsForm({ ...settingsForm, supportEmail: e.target.value })
                   }
-                  className="w-full px-3 py-2 text-sm border border-[#E2E8DF] rounded-lg bg-[#FAFBF9]"
+                  className={ADMIN_INPUT}
                 />
               </div>
             </div>
 
-            <button
-              type="submit"
-              disabled={busy}
-              className="px-5 py-2.5 bg-[#1B6E3A] text-white text-xs font-semibold rounded-lg hover:bg-[#14532D] cursor-pointer disabled:opacity-60"
-            >
+            <button type="submit" disabled={busy} className={ADMIN_BTN_PRIMARY}>
               {busy ? 'Saving...' : 'Save Delivery & Support Settings'}
             </button>
           </form>
 
-          <div className="lg:col-span-5 bg-white border border-[#E2E8DF] rounded-2xl p-6 space-y-4">
-            <h3 className="font-display text-lg font-semibold text-[#142419]">
-              Backend &amp; Security Overview
-            </h3>
+          <div className={`lg:col-span-5 ${ADMIN_CARD} p-6 space-y-4`}>
+            <h3 className={`text-lg ${ADMIN_HEADING}`}>Backend &amp; Security Overview</h3>
             <div className="space-y-3 text-sm">
-              <div className="p-3.5 bg-[#FAFBF9] border border-[#E2E8DF] rounded-xl">
-                <p className="font-semibold text-[#142419] text-xs mb-1">
+              <div className="p-3.5 bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#26352C] rounded-xl">
+                <p className="font-semibold text-[#111827] dark:text-white text-xs mb-1">
                   Firestore Database Collections
                 </p>
-                <p className="text-xs font-mono text-[#4A5D50] leading-relaxed">
+                <p className={`text-xs font-mono ${ADMIN_MUTED} leading-relaxed`}>
                   products · categories · deliveryAreas · settings/delivery · orders (+ items) · users
                 </p>
               </div>
-              <div className="p-3.5 bg-[#FAFBF9] border border-[#E2E8DF] rounded-xl">
-                <p className="font-semibold text-[#142419] text-xs mb-1">
+              <div className="p-3.5 bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#26352C] rounded-xl">
+                <p className="font-semibold text-[#111827] dark:text-white text-xs mb-1">
                   Server API Safeguards
                 </p>
-                <p className="text-xs text-[#4A5D50] leading-relaxed">
-                  Every order sent to <span className="font-mono">POST /api/orders/place</span> verifies live Firestore prices, pack weights, stock, approved areas, phone format, and duplicate-submit protection before saving.
+                <p className={`text-xs ${ADMIN_MUTED} leading-relaxed`}>
+                  Every order verifies live Firestore prices, pack weights, stock, approved areas, and phone format before saving — with direct Firestore fallback protection.
                 </p>
               </div>
-              <div className="p-3.5 bg-[#FAFBF9] border border-[#E2E8DF] rounded-xl">
-                <p className="font-semibold text-[#142419] text-xs mb-1">
+              <div className="p-3.5 bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#26352C] rounded-xl">
+                <p className="font-semibold text-[#111827] dark:text-white text-xs mb-1">
                   Admin Access &amp; Email OTP
                 </p>
-                <p className="text-xs text-[#4A5D50]">
+                <p className={`text-xs ${ADMIN_MUTED} leading-relaxed`}>
                   {emailOtpConfigured
-                    ? 'Private admin allowlist + live 6-digit email OTP provider active.'
-                    : 'Private admin allowlist active (preview OTP mode until RESEND_API_KEY or N8N_OTP_WEBHOOK_URL is set).'}
+                    ? `Private admin allowlist + live 6-digit email OTP active via ${
+                        emailMode === 'resend'
+                          ? 'Resend API (with customer order confirmation emails)'
+                          : emailMode === 'smtp'
+                            ? 'SMTP mail server (with customer order confirmation emails)'
+                            : 'n8n email webhook'
+                      }.`
+                    : 'Private admin allowlist + live 6-digit email OTP active via your authorized Gmail account. Add SMTP_* or RESEND_API_KEY in server secrets for unattended email and automatic customer order confirmations.'}
                 </p>
               </div>
-              <div className="p-3.5 bg-[#FAFBF9] border border-[#E2E8DF] rounded-xl">
-                <p className="font-semibold text-[#142419] text-xs mb-1">
+              <div className="p-3.5 bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#26352C] rounded-xl">
+                <p className="font-semibold text-[#111827] dark:text-white text-xs mb-1">
                   Payment Mode (Razorpay Ready)
                 </p>
-                <p className="text-xs text-[#4A5D50]">
+                <p className={`text-xs ${ADMIN_MUTED}`}>
                   {integrations.razorpayConfigured
                     ? 'Live Razorpay keys are set on the server. Customer checkout is currently set to Pay on Delivery.'
                     : 'Customer checkout runs in Pay on Delivery mode. Server payment routes stay ready whenever you enable Razorpay later.'}
                 </p>
               </div>
-              <div className="p-3.5 bg-[#FAFBF9] border border-[#E2E8DF] rounded-xl">
-                <p className="font-semibold text-[#142419] text-xs mb-1">
+              <div className="p-3.5 bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#26352C] rounded-xl">
+                <p className="font-semibold text-[#111827] dark:text-white text-xs mb-1">
                   n8n WhatsApp Order Webhook
                 </p>
-                <p className="text-xs text-[#4A5D50]">
+                <p className={`text-xs ${ADMIN_MUTED}`}>
                   {integrations.n8nConfigured
                     ? 'n8n webhook endpoint is active and dispatches automatically after order confirmation.'
                     : 'Set N8N_WEBHOOK_URL (and optional N8N_WEBHOOK_SECRET) in environment secrets to send WhatsApp confirmations automatically.'}
                 </p>
               </div>
+              <div className="p-3.5 bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#26352C] rounded-xl">
+                <p className="font-semibold text-[#111827] dark:text-white text-xs mb-1 inline-flex items-center gap-1.5">
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-[#0C831F] dark:text-[#4ADE80]" aria-hidden="true" />
+                  <span>Google Sheets Dual-Storage Sync</span>
+                </p>
+                <p className={`text-xs ${ADMIN_MUTED} leading-relaxed`}>
+                  {integrations.googleSheetsConfigured
+                    ? `Active (${integrations.googleSheetsMode === 'service_account' ? 'Service Account API v4' : 'HTTPS Webhook'}). Every order saves to Firebase Firestore first, then appends one deduplicated row keyed by Order Number.`
+                    : 'Not configured yet. Orders still save safely in Firebase Firestore with status PENDING. Add GOOGLE_SHEETS_SPREADSHEET_ID, GOOGLE_SHEETS_CLIENT_EMAIL, and GOOGLE_SHEETS_PRIVATE_KEY (or GOOGLE_SHEETS_WEBHOOK_URL) on the server to activate automatic syncing.'}
+                </p>
+                <p className={`text-[11px] font-mono ${ADMIN_MUTED} mt-1.5`}>
+                  Columns: Order Number · Customer Name · Customer Mobile Number · Delivery Address · Area · Latitude · Longitude · Google Maps Link
+                </p>
+                <div className="mt-3">
+                  {sheetsConfig ? (
+                    <a
+                      href={sheetsConfig.spreadsheetUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0C831F] dark:text-[#4ADE80] hover:underline"
+                    >
+                      <span>Open linked AHAAR Orders spreadsheet</span>
+                      <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                    </a>
+                  ) : (
+                    <button
+                      type="button"
+                      disabled={creatingSheet}
+                      onClick={handleConnectAndCreateSheet}
+                      className="inline-flex items-center gap-2 px-3 py-1.5 bg-white dark:bg-[#131C17] border border-[#D1D5DB] dark:border-[#2C3E33] rounded-lg text-xs font-semibold text-[#111827] dark:text-white hover:border-[#0C831F] cursor-pointer disabled:opacity-60"
+                    >
+                      <GoogleMark className="w-3.5 h-3.5 shrink-0" />
+                      <span>
+                        {creatingSheet ? 'Creating Sheet...' : 'Create AHAAR Sheet in Google Drive'}
+                      </span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Explicit Confirmation Modal before replacing or unlinking Google Spreadsheet */}
+      {sheetConfirmModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60"
+        >
+          <div className={`${ADMIN_CARD} max-w-md w-full p-6 space-y-4`}>
+            <h3 className={`text-lg ${ADMIN_HEADING}`}>
+              {sheetConfirmModal === 'unlink'
+                ? 'Unlink Google Spreadsheet?'
+                : 'Create a New AHAAR Spreadsheet?'}
+            </h3>
+            <p className={`text-xs ${ADMIN_MUTED} leading-relaxed`}>
+              {sheetConfirmModal === 'unlink'
+                ? 'This only removes the spreadsheet link from the AHAAR Admin Panel. Your existing Google Sheet and all previously synced rows remain untouched in your Google Drive.'
+                : 'This will create a brand-new AHAAR Orders spreadsheet in your Google Drive and replace the active link in AHAAR. Your previous spreadsheet stays untouched in Google Drive.'}
+            </p>
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={creatingSheet}
+                onClick={() => setSheetConfirmModal(null)}
+                className={ADMIN_BTN_SECONDARY}
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={creatingSheet}
+                onClick={
+                  sheetConfirmModal === 'unlink'
+                    ? handleUnlinkSheet
+                    : handleConnectAndCreateSheet
+                }
+                className={
+                  sheetConfirmModal === 'unlink'
+                    ? 'inline-flex items-center justify-center gap-2 px-4 py-2 bg-[#DC2626] hover:bg-[#B91C1C] text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer disabled:opacity-60'
+                    : ADMIN_BTN_PRIMARY
+                }
+              >
+                {creatingSheet
+                  ? 'Working...'
+                  : sheetConfirmModal === 'unlink'
+                    ? 'Confirm Unlink'
+                    : 'Confirm & Create'}
+              </button>
             </div>
           </div>
         </div>

@@ -17,12 +17,13 @@ interface AuthModalProps {
   isOpen: boolean;
   onClose: () => void;
   onViewOrders: () => void;
+  onViewAddresses?: () => void;
   onOpenAdmin: () => void;
 }
 
-export function GoogleMark() {
+export function GoogleMark({ className = 'w-4 h-4 shrink-0' }: { className?: string } = {}) {
   return (
-    <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+    <svg className={className} viewBox="0 0 24 24" aria-hidden="true">
       <path
         fill="#4285F4"
         d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
@@ -127,6 +128,7 @@ export function AuthModal({
   isOpen,
   onClose,
   onViewOrders,
+  onViewAddresses,
   onOpenAdmin,
 }: AuthModalProps) {
   const { user, isAdmin, authError, signingIn, signIn, signOutUser } = useStore();
@@ -227,6 +229,19 @@ export function AuthModal({
                 >
                   View My Orders
                 </button>
+
+                {onViewAddresses && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onViewAddresses();
+                    }}
+                    className="w-full py-2.5 px-4 bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#2C3E33] hover:border-[#0C831F] text-sm font-semibold text-[#111827] dark:text-white rounded-lg text-left transition-colors cursor-pointer"
+                  >
+                    Manage My Addresses
+                  </button>
+                )}
 
                 {isAdmin && (
                   <button

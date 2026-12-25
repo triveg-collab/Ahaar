@@ -67,7 +67,12 @@ export function formatINR(amount: number): string {
 }
 
 export function normalizeAreaName(value: string): string {
-  return value.trim().toLowerCase().replace(/\s+/g, ' ');
+  return value
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 export function findApprovedDeliveryArea(
@@ -75,8 +80,14 @@ export function findApprovedDeliveryArea(
   areas: DeliveryArea[],
 ): DeliveryArea | undefined {
   const target = normalizeAreaName(inputArea);
-  if (!target) return undefined;
-  return areas.find(
-    (area) => area.isActive && normalizeAreaName(area.name) === target,
-  );
+  const compactTarget = target.replace(/\s+/g, '');
+  if (!compactTarget) return undefined;
+  return areas.find((area) => {
+    if (!area.isActive) return false;
+    const names = [area.name, ...(area.aliases || [])];
+    return names.some((name) => {
+      const norm = normalizeAreaName(name);
+      return norm === target || norm.replace(/\s+/g, '') === compactTarget;
+    });
+  });
 }

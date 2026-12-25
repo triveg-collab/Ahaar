@@ -5,20 +5,51 @@ import {
   getAuth,
   GoogleAuthProvider,
   inMemoryPersistence,
+  onAuthStateChanged,
   setPersistence,
   signInWithPopup,
   signOut,
+  type User,
 } from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 
 const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+const FIRESTORE_DATABASE_ID =
+  (firebaseConfig as { firestoreDatabaseId?: string }).firestoreDatabaseId ||
+  'ai-studio-390b5798-2fdb-4f67-8017-c88b4866c3b1';
+export const db = getFirestore(app, FIRESTORE_DATABASE_ID);
 export const auth = getAuth(app);
 
 export const googleAuthProvider = new GoogleAuthProvider();
 googleAuthProvider.setCustomParameters({
   prompt: 'select_account',
+});
+
+// Separate provider for admin-initiated Google Sheets, Drive & Gmail OTP connection (minimum scopes only)
+export const GOOGLE_WORKSPACE_SCOPES = [
+  'https://www.googleapis.com/auth/spreadsheets',
+  'https://www.googleapis.com/auth/drive.file',
+  'https://www.googleapis.com/auth/gmail.send',
+] as const;
+
+const googleWorkspaceProvider = new GoogleAuthProvider();
+for (const scope of GOOGLE_WORKSPACE_SCOPES) {
+  googleWorkspaceProvider.addScope(scope);
+}
+googleWorkspaceProvider.setCustomParameters({
+  prompt: 'select_account consent',
+});
+
+// Strictly in-memory OAuth access token cache (never stored in localStorage or sessionStorage)
+let cachedWorkspaceAccessToken: string | null = null;
+let cachedWorkspaceEmail: string | null = null;
+
+onAuthStateChanged(auth, (user) => {
+  if (!user || (cachedWorkspaceEmail && user.email?.toLowerCase() !== cachedWorkspaceEmail.toLowerCase())) {
+    cachedWorkspaceAccessToken = null;
+    cachedWorkspaceEmail = null;
+  }
 });
 
 // Ensure persistence never breaks in strict iframe environments
@@ -57,7 +88,36 @@ export function formatFirebaseAuthError(error: unknown): string {
 }
 
 export const signInWithGoogle = () => signInWithPopup(auth, googleAuthProvider);
-export const logOut = () => signOut(auth);
+
+export async function connectGoogleWorkspace(): Promise<{
+  user: User;
+  accessToken: string;
+}> {
+  const result = await signInWithPopup(auth, googleWorkspaceProvider);
+  const credential = GoogleAuthProvider.credentialFromResult(result);
+  if (!credential?.accessToken) {
+    throw new Error(
+      'Google did not return a spreadsheet access token. Please allow Google Sheets and Google Drive permissions in the popup.',
+    );
+  }
+  cachedWorkspaceAccessToken = credential.accessToken;
+  cachedWorkspaceEmail = result.user.email || null;
+  return { user: result.user, accessToken: cachedWorkspaceAccessToken };
+}
+
+export function getWorkspaceAccessToken(): string | null {
+  return cachedWorkspaceAccessToken;
+}
+
+export function clearWorkspaceAccessToken(): void {
+  cachedWorkspaceAccessToken = null;
+  cachedWorkspaceEmail = null;
+}
+
+export const logOut = async () => {
+  clearWorkspaceAccessToken();
+  await signOut(auth);
+};
 
 export enum OperationType {
   CREATE = 'create',

@@ -1,3 +1,4 @@
+import { Snowflake, Sparkles, Volume2, VolumeX } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTheme } from '../context/ThemeContext.tsx';
 
@@ -1127,6 +1128,11 @@ interface ScreenIdleOverlayProps {
   sceneIndex: number;
   onDismiss: () => void;
   onSceneComplete?: () => void;
+  musicEnabled?: boolean;
+  onToggleMusic?: () => void;
+  snowEnabled?: boolean;
+  onToggleSnow?: () => void;
+  onDisableAnimations?: () => void;
 }
 
 const SCENE_LABELS = [
@@ -1152,6 +1158,11 @@ export function ScreenIdleOverlay({
   sceneIndex,
   onDismiss,
   onSceneComplete,
+  musicEnabled = true,
+  onToggleMusic,
+  snowEnabled = true,
+  onToggleSnow,
+  onDisableAnimations,
 }: ScreenIdleOverlayProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const onSceneCompleteRef = useRef(onSceneComplete);
@@ -1793,9 +1804,9 @@ export function ScreenIdleOverlay({
   if (!visible) return null;
 
   return (
-    <div aria-hidden="true" className="fixed inset-0 z-20 pointer-events-none">
+    <div className="fixed inset-0 z-20 pointer-events-none">
       {isCenterStage ? (
-        <div className="fixed inset-0 flex items-center justify-center p-3 pointer-events-none">
+        <div aria-hidden="true" className="fixed inset-0 flex items-center justify-center p-3 pointer-events-none">
           <canvas
             ref={canvasRef}
             className="w-[94vw] max-w-[440px] h-[270px] rounded-2xl pointer-events-none"
@@ -1803,9 +1814,81 @@ export function ScreenIdleOverlay({
         </div>
       ) : (
         <canvas
+          aria-hidden="true"
           ref={canvasRef}
           className="fixed bottom-0 left-0 right-0 w-full h-[160px] pointer-events-none"
         />
+      )}
+
+      {/* Always-accessible floating controls while idle animations play */}
+      {(onToggleMusic || onToggleSnow || onDisableAnimations) && (
+        <div
+          data-idle-control="true"
+          className="fixed top-[68px] right-3 sm:top-[76px] sm:right-5 z-30 pointer-events-auto flex items-center gap-1.5"
+        >
+          {onToggleSnow && (
+            <button
+              type="button"
+              data-idle-control="true"
+              aria-pressed={snowEnabled}
+              aria-label={snowEnabled ? 'Turn background snow off' : 'Turn background snow on'}
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleSnow();
+              }}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-semibold shadow-lg border transition-colors cursor-pointer ${
+                snowEnabled
+                  ? 'bg-[#0F2736]/95 text-[#7DD3FC] border-[#7DD3FC]/45 hover:bg-[#143347]'
+                  : 'bg-[#1F2937]/95 text-[#E5E7EB] border-white/20 hover:bg-[#374151]'
+              }`}
+            >
+              <Snowflake className="w-3.5 h-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">{snowEnabled ? 'Snow On' : 'Snow Off'}</span>
+            </button>
+          )}
+
+          {onToggleMusic && (
+            <button
+              type="button"
+              data-idle-control="true"
+              aria-pressed={musicEnabled}
+              aria-label={musicEnabled ? 'Turn animation sound off' : 'Turn animation sound on'}
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleMusic();
+              }}
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold shadow-lg border transition-colors cursor-pointer ${
+                musicEnabled
+                  ? 'bg-[#0F2736]/95 text-[#4ADE80] border-[#4ADE80]/45 hover:bg-[#143347]'
+                  : 'bg-[#1F2937]/95 text-[#E5E7EB] border-white/20 hover:bg-[#374151]'
+              }`}
+            >
+              {musicEnabled ? (
+                <Volume2 className="w-3.5 h-3.5" aria-hidden="true" />
+              ) : (
+                <VolumeX className="w-3.5 h-3.5" aria-hidden="true" />
+              )}
+              <span>{musicEnabled ? 'Sound On' : 'Sound Off'}</span>
+            </button>
+          )}
+
+          {onDisableAnimations && (
+            <button
+              type="button"
+              data-idle-control="true"
+              aria-label="Turn cartoon animations off"
+              title="Turn off cartoon animations"
+              onClick={(e) => {
+                e.stopPropagation();
+                onDisableAnimations();
+              }}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full text-xs font-semibold shadow-lg border bg-[#1F2937]/95 text-[#E5E7EB] border-white/20 hover:bg-[#374151] transition-colors cursor-pointer"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-[#FDE047]" aria-hidden="true" />
+              <span>Off</span>
+            </button>
+          )}
+        </div>
       )}
 
       {/* Clean single-line idle notice pill, auto-hides after 2.4s */}

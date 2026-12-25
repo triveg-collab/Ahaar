@@ -4,11 +4,13 @@ import {
   CheckCircle2,
   Clock,
   Copy,
+  ExternalLink,
   MapPin,
   MessageSquare,
   Receipt,
   Share2,
 } from 'lucide-react';
+import { getOrderSnapshot, isSafeGoogleMapsUrl } from '../lib/location.ts';
 import { formatINR } from '../lib/pricing.ts';
 import type { Order } from '../types/ahar.ts';
 import { OrderProgressStepper } from './OrderProgressStepper.tsx';
@@ -95,13 +97,38 @@ export function OrderConfirmationView({
             <p className="text-sm font-semibold text-[#111827] dark:text-white">
               {order.deliveryTiming}
             </p>
-            <div className="flex items-start gap-1.5 text-xs text-[#4B5563] dark:text-[#D1D5DB]">
-              <MapPin className="w-3.5 h-3.5 text-[#0C831F] dark:text-[#4ADE80] shrink-0 mt-0.5" aria-hidden="true" />
-              <span>
-                {order.flatNumber}, {order.fullAddress}, near {order.landmark},{' '}
-                <strong className="text-[#111827] dark:text-white">{order.deliveryArea}</strong>
-              </span>
-            </div>
+            {(() => {
+              const snap = getOrderSnapshot(order);
+              const hasMaps = isSafeGoogleMapsUrl(snap.googleMapsUrl);
+              return (
+                <div className="space-y-1.5">
+                  <div className="flex items-start gap-1.5 text-xs text-[#4B5563] dark:text-[#D1D5DB]">
+                    <MapPin className="w-3.5 h-3.5 text-[#0C831F] dark:text-[#4ADE80] shrink-0 mt-0.5" aria-hidden="true" />
+                    <span>
+                      {snap.fullFormattedAddress ||
+                        `${order.flatNumber}, ${order.fullAddress}, near ${order.landmark}, ${order.deliveryArea}`}
+                    </span>
+                  </div>
+                  {(snap.receiverName !== order.customerName ||
+                    snap.receiverMobile !== order.mobileNumber) && (
+                    <p className="text-[11px] text-[#4B5563] dark:text-[#D1D5DB]">
+                      Receiver: <strong className="text-[#111827] dark:text-white">{snap.receiverName}</strong> ({snap.receiverMobile})
+                    </p>
+                  )}
+                  {hasMaps && (
+                    <a
+                      href={snap.googleMapsUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#0C831F] dark:text-[#4ADE80] hover:underline"
+                    >
+                      <span>Open Delivery Pin in Google Maps</span>
+                      <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                    </a>
+                  )}
+                </div>
+              );
+            })()}
           </div>
 
           <div className="p-4 bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#26352C] rounded-xl space-y-2">
@@ -127,10 +154,10 @@ export function OrderConfirmationView({
               <span>
                 WhatsApp confirmation:{' '}
                 {order.n8nStatus === 'sent'
-                  ? 'Dispatched via n8n'
+                  ? 'Sent to your WhatsApp'
                   : order.n8nStatus === 'not_configured'
-                    ? 'Order logged (n8n webhook ready)'
-                    : 'Queued for retry'}
+                    ? 'Confirmed — check My Orders for live status'
+                    : 'Delivery update scheduled'}
               </span>
             </div>
           </div>
@@ -172,7 +199,13 @@ export function OrderConfirmationView({
               <div className="flex justify-between text-[#4B5563] dark:text-[#9CA3AF]">
                 <span>Delivery &amp; Handling</span>
                 <span className="font-medium text-[#111827] dark:text-[#F3F4F6] tabular-nums">
-                  {formatINR(order.deliveryCharge)}
+                  {order.deliveryCharge === 0 ? (
+                    <span className="font-bold text-[#0C831F] dark:text-[#4ADE80]">
+                      FREE (1st Order Offer)
+                    </span>
+                  ) : (
+                    formatINR(order.deliveryCharge)
+                  )}
                 </span>
               </div>
               <div className="flex justify-between font-bold text-[#111827] dark:text-white pt-1.5 border-t border-[#E5E7EB] dark:border-[#26352C]">

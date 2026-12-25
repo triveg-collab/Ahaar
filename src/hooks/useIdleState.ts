@@ -7,8 +7,29 @@ import {
   unlockIdleAudio,
 } from '../lib/idleMusic.ts';
 
-const PREF_KEY = 'ahaar_idle_fx_v2';
+const ANIMATIONS_PREF_KEY = 'ahaar_idle_fx_v2';
+const SNOW_PREF_KEY = 'ahaar_bg_fx_v1';
 export const TOTAL_IDLE_SCENES = 6;
+
+function readSavedBool(key: string, fallback = true): boolean {
+  if (typeof window === 'undefined') return fallback;
+  try {
+    const saved = window.localStorage.getItem(key);
+    if (saved === '0') return false;
+    if (saved === '1') return true;
+  } catch {
+    // ignore storage errors
+  }
+  return fallback;
+}
+
+function writeSavedBool(key: string, value: boolean) {
+  try {
+    window.localStorage.setItem(key, value ? '1' : '0');
+  } catch {
+    // ignore storage errors
+  }
+}
 
 interface UseIdleStateOptions {
   /** Milliseconds of inactivity before entering idle mode */
@@ -18,16 +39,12 @@ interface UseIdleStateOptions {
 }
 
 export function useIdleState({ timeoutMs = 4000, active = true }: UseIdleStateOptions = {}) {
-  const [fxEnabled, setFxEnabled] = useState<boolean>(() => {
-    if (typeof window === 'undefined') return true;
-    try {
-      const saved = window.localStorage.getItem(PREF_KEY);
-      if (saved === '0') return false;
-    } catch {
-      // ignore storage errors
-    }
-    return true;
-  });
+  const [animationsEnabled, setAnimationsEnabled] = useState<boolean>(() =>
+    readSavedBool(ANIMATIONS_PREF_KEY, true),
+  );
+  const [snowEnabled, setSnowEnabled] = useState<boolean>(() =>
+    readSavedBool(SNOW_PREF_KEY, true),
+  );
 
   const [musicEnabled, setMusicEnabled] = useState<boolean>(() => getSavedMusicEnabled());
   const [isIdle, setIsIdle] = useState(false);
@@ -66,15 +83,12 @@ export function useIdleState({ timeoutMs = 4000, active = true }: UseIdleStateOp
     stopIdleMusic();
   }, []);
 
-  const toggleFxEnabled = useCallback(() => {
-    setFxEnabled((prev) => {
+  const toggleAnimationsEnabled = useCallback(() => {
+    setAnimationsEnabled((prev) => {
       const next = !prev;
-      try {
-        window.localStorage.setItem(PREF_KEY, next ? '1' : '0');
-      } catch {
-        // ignore storage errors
-      }
+      writeSavedBool(ANIMATIONS_PREF_KEY, next);
       if (!next) {
+        previewStampRef.current = 0;
         isIdleRef.current = false;
         setIsIdle(false);
         stopIdleMusic();
@@ -82,6 +96,29 @@ export function useIdleState({ timeoutMs = 4000, active = true }: UseIdleStateOp
       return next;
     });
   }, []);
+
+  const toggleSnowEnabled = useCallback(() => {
+    setSnowEnabled((prev) => {
+      const next = !prev;
+      writeSavedBool(SNOW_PREF_KEY, next);
+      return next;
+    });
+  }, []);
+
+  const toggleFxEnabled = useCallback(() => {
+    const bothOff = !animationsEnabled && !snowEnabled;
+    const next = bothOff;
+    setAnimationsEnabled(next);
+    setSnowEnabled(next);
+    writeSavedBool(ANIMATIONS_PREF_KEY, next);
+    writeSavedBool(SNOW_PREF_KEY, next);
+    if (!next) {
+      previewStampRef.current = 0;
+      isIdleRef.current = false;
+      setIsIdle(false);
+      stopIdleMusic();
+    }
+  }, [animationsEnabled, snowEnabled]);
 
   const toggleMusicEnabled = useCallback(() => {
     unlockIdleAudio();
@@ -100,12 +137,8 @@ export function useIdleState({ timeoutMs = 4000, active = true }: UseIdleStateOp
   const triggerPreview = useCallback(() => {
     // Unlock audio immediately inside the user's tap/click gesture
     unlockIdleAudio();
-    setFxEnabled(true);
-    try {
-      window.localStorage.setItem(PREF_KEY, '1');
-    } catch {
-      // ignore
-    }
+    setAnimationsEnabled(true);
+    writeSavedBool(ANIMATIONS_PREF_KEY, true);
     previewStampRef.current = Date.now();
     enterIdle();
   }, [enterIdle]);
@@ -116,7 +149,7 @@ export function useIdleState({ timeoutMs = 4000, active = true }: UseIdleStateOp
 
   // Play gentle scene-matched music strictly while idle & music is enabled
   useEffect(() => {
-    if (fxEnabled && isIdle && musicEnabled && active) {
+    if (animationsEnabled && isIdle && musicEnabled && active) {
       startIdleMusic(sceneIndex);
     } else {
       stopIdleMusic();
@@ -124,10 +157,10 @@ export function useIdleState({ timeoutMs = 4000, active = true }: UseIdleStateOp
     return () => {
       stopIdleMusic();
     };
-  }, [fxEnabled, isIdle, musicEnabled, active, sceneIndex]);
+  }, [animationsEnabled, isIdle, musicEnabled, active, sceneIndex]);
 
   useEffect(() => {
-    if (!active || !fxEnabled) {
+    if (!active || !animationsEnabled) {
       exitIdle();
       return;
     }
@@ -148,6 +181,14 @@ export function useIdleState({ timeoutMs = 4000, active = true }: UseIdleStateOp
       // Unlock Web Audio silently on first user gesture so auto-idle can play music later
       if (evt.type === 'pointerdown' || evt.type === 'keydown' || evt.type === 'touchstart') {
         unlockIdleAudio();
+      }
+
+      // Allow interacting with Sound On/Off or Effects controls without dismissing idle mode
+      if (
+        evt.target instanceof Element &&
+        evt.target.closest('[data-idle-control="true"]')
+      ) {
+        return;
       }
 
       const now = Date.now();
@@ -197,14 +238,18 @@ export function useIdleState({ timeoutMs = 4000, active = true }: UseIdleStateOp
       });
       document.removeEventListener('visibilitychange', onVisibilityChange);
     };
-  }, [active, fxEnabled, timeoutMs, enterIdle, exitIdle]);
+  }, [active, animationsEnabled, timeoutMs, enterIdle, exitIdle]);
 
   return {
-    isIdle: fxEnabled && isIdle,
+    isIdle: animationsEnabled && isIdle,
     sceneIndex,
-    fxEnabled,
+    fxEnabled: animationsEnabled,
+    animationsEnabled,
+    snowEnabled,
     musicEnabled,
     toggleFxEnabled,
+    toggleAnimationsEnabled,
+    toggleSnowEnabled,
     toggleMusicEnabled,
     triggerPreview,
     advanceScene,

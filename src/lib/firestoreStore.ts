@@ -23,19 +23,37 @@ import {
   resolveFreshProductImage,
 } from '../data/seedCatalog.ts';
 import type {
+  AddressType,
   Category,
   CartItem,
   CheckoutFormInput,
+  CustomerAddress,
+  CustomBasketItem,
   DeliveryArea,
+  DeliveryLocation,
   DeliverySettings,
+  DeliveryStatus,
+  GoogleSheetsConfig,
   Order,
+  OrderAddressSnapshot,
   OrderItem,
   OrderStatus,
   PaymentStatus,
   Product,
+  SavedCustomBasket,
+  SheetsSyncStatus,
   UserProfile,
 } from '../types/ahar.ts';
 import { db, handleFirestoreError, OperationType } from './firebase.ts';
+import {
+  buildGoogleMapsUrl,
+  checkAddressGpsConsistency,
+  formatAddressSummary,
+  isDuplicateAddress,
+  isValidCoordinates,
+  orderStatusToDeliveryStatus,
+  roundCoord,
+} from './location.ts';
 import {
   computeDeliveryCharge,
   computeUnitPrice,
@@ -240,6 +258,17 @@ export async function saveProductDoc(
       });
     }
   } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error);
+    if (msg.includes('No document to update') || msg.includes('not-found')) {
+      throw new Error(
+        'This item is not yet synced in Firestore. Click "Sync Seed Data to Database" at the top, then try saving again.',
+      );
+    }
+    if (msg.toLowerCase().includes('permission') || msg.toLowerCase().includes('insufficient')) {
+      throw new Error(
+        'Permission denied by Firestore rules. Verify your admin sign-in and ensure the selected category exists in the database.',
+      );
+    }
     handleFirestoreError(error, isNew ? OperationType.CREATE : OperationType.UPDATE, path);
   }
 }
@@ -303,10 +332,15 @@ export async function saveDeliveryAreaDoc(
   isNew: boolean,
 ): Promise<void> {
   const path = `deliveryAreas/${area.id}`;
+  const cleanAliases = (Array.isArray(area.aliases) ? area.aliases : [])
+    .map((a) => String(a || '').trim().slice(0, 100))
+    .filter(Boolean)
+    .slice(0, 10);
   const safePayload = {
     name: String(area.name || '').trim().slice(0, 100),
     city: String(area.city || 'Visakhapatnam').trim().slice(0, 80) || 'Visakhapatnam',
     pincode: String(area.pincode || '').trim().slice(0, 12),
+    aliases: cleanAliases,
     deliverySlot: String(area.deliverySlot || 'Tomorrow Evening').trim().slice(0, 60) || 'Tomorrow Evening',
     isActive: Boolean(area.isActive),
   };
@@ -407,6 +441,21 @@ export async function fetchCustomerOrders(uid: string): Promise<Order[]> {
   }
 }
 
+export async function checkIsFirstOrderEligible(uid: string): Promise<boolean> {
+  if (!uid) return false;
+  try {
+    const q = query(
+      collection(db, 'orders'),
+      where('userId', '==', uid),
+      limit(1),
+    );
+    const snap = await getDocs(q);
+    return snap.empty;
+  } catch {
+    return false;
+  }
+}
+
 export function subscribeCustomerOrders(
   uid: string,
   onOrders: (orders: Order[]) => void,
@@ -459,6 +508,7 @@ export async function updateOrderStatusAdmin(
   orderId: string,
   updates: {
     orderStatus?: OrderStatus;
+    deliveryStatus?: DeliveryStatus;
     paymentStatus?: PaymentStatus;
     n8nStatus?: 'sent' | 'not_configured' | 'failed';
   },
@@ -471,6 +521,68 @@ export async function updateOrderStatusAdmin(
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function updateOrderSheetsSyncAdmin(
+  orderId: string,
+  fields: {
+    sheetsSyncStatus: SheetsSyncStatus;
+    sheetsSyncedAt: string;
+    sheetsSyncError: string;
+    sheetsSyncAttempts: number;
+    sheetsRowNumber: number | null;
+  },
+): Promise<void> {
+  const path = `orders/${orderId}`;
+  try {
+    await updateDoc(doc(db, 'orders', orderId), {
+      sheetsSyncStatus: fields.sheetsSyncStatus,
+      sheetsSyncedAt: fields.sheetsSyncedAt.slice(0, 40),
+      sheetsSyncError: fields.sheetsSyncError.slice(0, 240),
+      sheetsSyncAttempts: Math.min(1000, Math.max(0, Math.round(fields.sheetsSyncAttempts))),
+      sheetsRowNumber: fields.sheetsRowNumber,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function fetchAdminGoogleSheetsConfig(): Promise<GoogleSheetsConfig | null> {
+  const path = 'adminConfig/googleSheets';
+  try {
+    const snap = await getDoc(doc(db, 'adminConfig', 'googleSheets'));
+    return snap.exists() ? (snap.data() as GoogleSheetsConfig) : null;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export async function saveAdminGoogleSheetsConfig(
+  config: Omit<GoogleSheetsConfig, 'updatedAt'>,
+): Promise<void> {
+  const path = 'adminConfig/googleSheets';
+  try {
+    await setDoc(doc(db, 'adminConfig', 'googleSheets'), {
+      spreadsheetId: String(config.spreadsheetId || '').trim().slice(0, 120),
+      spreadsheetUrl: String(config.spreadsheetUrl || '').trim().slice(0, 300),
+      tabName: String(config.tabName || 'Orders').trim().slice(0, 64) || 'Orders',
+      title: String(config.title || 'AHAAR Orders').trim().slice(0, 120),
+      connectedByEmail: String(config.connectedByEmail || '').trim().slice(0, 160),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function deleteAdminGoogleSheetsConfig(): Promise<void> {
+  const path = 'adminConfig/googleSheets';
+  try {
+    await deleteDoc(doc(db, 'adminConfig', 'googleSheets'));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
   }
 }
 
@@ -527,6 +639,283 @@ export async function checkIsUserAdmin(): Promise<{
   otpVerified: boolean;
 }> {
   return { isAdmin: false, otpVerified: false };
+}
+
+// ============================================================
+// CUSTOMER ADDRESSES (users/{uid}/addresses/{addressId})
+// ============================================================
+
+export async function fetchUserAddresses(uid: string): Promise<CustomerAddress[]> {
+  const path = `users/${uid}/addresses`;
+  try {
+    const snap = await getDocs(query(collection(db, 'users', uid, 'addresses'), limit(30)));
+    const rows = snap.docs.map((d) => ({ ...(d.data() as CustomerAddress), id: d.id }));
+    return rows.sort((a, b) => Number(Boolean(b.isDefault)) - Number(Boolean(a.isDefault)));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function saveUserAddress(
+  uid: string,
+  input: Omit<CustomerAddress, 'createdAt' | 'updatedAt' | 'userId'>,
+  isNew: boolean,
+  existingList: CustomerAddress[],
+): Promise<CustomerAddress> {
+  const receiverName = String(input.receiverName || '').trim().slice(0, 120);
+  const receiverMobile = String(input.receiverMobile || '')
+    .replace(/[^0-9+\-\s]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 15);
+  const digits = receiverMobile.replace(/\D/g, '');
+  const houseFlatNumber = String(input.houseFlatNumber || '').trim().slice(0, 80);
+  const streetRoad = String(input.streetRoad || '').trim().slice(0, 220);
+  const area = String(input.area || '').trim().slice(0, 100);
+  const city = String(input.city || 'Visakhapatnam').trim().slice(0, 80);
+  const state = String(input.state || 'Andhra Pradesh').trim().slice(0, 80);
+  const pincode = String(input.pincode || '').replace(/\D/g, '').slice(0, 6);
+  const landmark = String(input.landmark || '').trim().slice(0, 120);
+  const addressType: AddressType =
+    input.addressType === 'office' || input.addressType === 'other' ? input.addressType : 'home';
+
+  if (receiverName.length < 2) throw new Error('Please enter receiver name (at least 2 characters).');
+  if (digits.length < 10 || digits.length > 13 || !/^[0-9+\-\s]{10,15}$/.test(receiverMobile)) {
+    throw new Error('Please enter a valid 10-digit receiver mobile number.');
+  }
+  if (!houseFlatNumber) throw new Error('Please enter House / Flat number.');
+  if (streetRoad.length < 3) throw new Error('Please enter Street / Road name.');
+  if (area.length < 2) throw new Error('Please enter Area / Locality.');
+  if (city.length < 2) throw new Error('Please enter City.');
+  if (state.length < 2) throw new Error('Please enter State.');
+  if (!/^[0-9]{6}$/.test(pincode)) throw new Error('Please enter a valid 6-digit pincode.');
+  if (!landmark) throw new Error('Please enter a nearby landmark.');
+
+  if (
+    isDuplicateAddress(
+      { receiverMobile, houseFlatNumber, area, pincode },
+      existingList,
+      isNew ? undefined : input.id,
+    )
+  ) {
+    throw new Error('This address already exists in your saved addresses.');
+  }
+
+  const hasValidCoords = isValidCoordinates(input.latitude, input.longitude);
+  const latitude = hasValidCoords ? roundCoord(input.latitude as number) : null;
+  const longitude = hasValidCoords ? roundCoord(input.longitude as number) : null;
+  const googleMapsUrl = hasValidCoords ? buildGoogleMapsUrl(latitude, longitude) : '';
+  const consistency = checkAddressGpsConsistency({ area, city, latitude, longitude });
+
+  const shouldBeDefault =
+    Boolean(input.isDefault) || (isNew && existingList.length === 0);
+
+  const addressId = isNew
+    ? `addr_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`
+    : input.id;
+
+  const payload = {
+    id: addressId,
+    userId: uid,
+    receiverName,
+    receiverMobile,
+    houseFlatNumber,
+    streetRoad,
+    area,
+    city,
+    state,
+    pincode,
+    landmark,
+    latitude,
+    longitude,
+    googleMapsUrl,
+    addressType,
+    isDefault: shouldBeDefault,
+    locationConfirmed: Boolean(input.locationConfirmed),
+    locationMismatchWarning: consistency.mismatch,
+  };
+
+  const path = `users/${uid}/addresses/${addressId}`;
+  try {
+    const batch = writeBatch(db);
+    if (shouldBeDefault) {
+      for (const item of existingList) {
+        if (item.id !== addressId && item.isDefault) {
+          batch.update(doc(db, 'users', uid, 'addresses', item.id), {
+            isDefault: false,
+            updatedAt: serverTimestamp(),
+          });
+        }
+      }
+    }
+
+    const ref = doc(db, 'users', uid, 'addresses', addressId);
+    if (isNew) {
+      batch.set(ref, {
+        ...payload,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      batch.update(ref, {
+        receiverName: payload.receiverName,
+        receiverMobile: payload.receiverMobile,
+        houseFlatNumber: payload.houseFlatNumber,
+        streetRoad: payload.streetRoad,
+        area: payload.area,
+        city: payload.city,
+        state: payload.state,
+        pincode: payload.pincode,
+        landmark: payload.landmark,
+        latitude: payload.latitude,
+        longitude: payload.longitude,
+        googleMapsUrl: payload.googleMapsUrl,
+        addressType: payload.addressType,
+        isDefault: payload.isDefault,
+        locationConfirmed: payload.locationConfirmed,
+        locationMismatchWarning: payload.locationMismatchWarning,
+        updatedAt: serverTimestamp(),
+      });
+    }
+    await batch.commit();
+    return payload;
+  } catch (error) {
+    handleFirestoreError(error, isNew ? OperationType.CREATE : OperationType.UPDATE, path);
+  }
+}
+
+export async function setDefaultUserAddress(
+  uid: string,
+  addressId: string,
+  existingList: CustomerAddress[],
+): Promise<void> {
+  const path = `users/${uid}/addresses/${addressId}`;
+  try {
+    const batch = writeBatch(db);
+    for (const item of existingList) {
+      const nextDefault = item.id === addressId;
+      if (item.isDefault !== nextDefault) {
+        batch.update(doc(db, 'users', uid, 'addresses', item.id), {
+          isDefault: nextDefault,
+          updatedAt: serverTimestamp(),
+        });
+      }
+    }
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteUserAddress(
+  uid: string,
+  addressId: string,
+  existingList: CustomerAddress[],
+): Promise<void> {
+  const path = `users/${uid}/addresses/${addressId}`;
+  try {
+    const deletingDefault = existingList.find((a) => a.id === addressId)?.isDefault;
+    const remaining = existingList.filter((a) => a.id !== addressId);
+    const batch = writeBatch(db);
+    batch.delete(doc(db, 'users', uid, 'addresses', addressId));
+    if (deletingDefault && remaining.length > 0) {
+      batch.update(doc(db, 'users', uid, 'addresses', remaining[0].id), {
+        isDefault: true,
+        updatedAt: serverTimestamp(),
+      });
+    }
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+// ============================================================
+// SAVED CUSTOM BASKETS (users/{uid}/baskets/{basketId})
+// ============================================================
+
+export async function fetchUserBaskets(uid: string): Promise<SavedCustomBasket[]> {
+  const path = `users/${uid}/baskets`;
+  try {
+    const snap = await getDocs(query(collection(db, 'users', uid, 'baskets'), limit(25)));
+    return snap.docs.map((d) => ({ ...(d.data() as SavedCustomBasket), id: d.id }));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function saveUserBasket(
+  uid: string,
+  name: string,
+  items: CustomBasketItem[],
+  basketId?: string,
+): Promise<SavedCustomBasket> {
+  const cleanName = String(name || '').trim().slice(0, 80);
+  if (cleanName.length < 2) {
+    throw new Error('Give your custom basket a short name (at least 2 characters).');
+  }
+  const cleanItems = items
+    .slice(0, 40)
+    .map((it) => ({
+      productId: String(it.productId || '').trim().slice(0, 64),
+      productName: String(it.productName || '').trim().slice(0, 100),
+      teluguName: String(it.teluguName || '').trim().slice(0, 100),
+      unit: it.unit,
+      amount: Number(it.amount) || 1,
+      weightGrams: Math.max(100, Math.min(20000, Math.round(Number(it.weightGrams) || 250))),
+      quantityLabel: String(it.quantityLabel || '').trim().slice(0, 40),
+    }))
+    .filter((it) => it.productId && it.productName);
+
+  if (cleanItems.length === 0) {
+    throw new Error('Add at least one vegetable to save your basket.');
+  }
+
+  const totalGrams = cleanItems.reduce((sum, it) => sum + it.weightGrams, 0);
+  const totalWeightKg = Number(Math.max(0.1, totalGrams / 1000).toFixed(2));
+  const id = basketId || `bsk_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  const path = `users/${uid}/baskets/${id}`;
+  const isNew = !basketId;
+
+  const payload = {
+    id,
+    userId: uid,
+    name: cleanName,
+    items: cleanItems,
+    itemCount: cleanItems.length,
+    totalWeightKg,
+  };
+
+  try {
+    const ref = doc(db, 'users', uid, 'baskets', id);
+    if (isNew) {
+      await setDoc(ref, {
+        ...payload,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await updateDoc(ref, {
+        name: payload.name,
+        items: payload.items,
+        itemCount: payload.itemCount,
+        totalWeightKg: payload.totalWeightKg,
+        updatedAt: serverTimestamp(),
+      });
+    }
+    return payload;
+  } catch (error) {
+    handleFirestoreError(error, isNew ? OperationType.CREATE : OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteUserBasket(uid: string, basketId: string): Promise<void> {
+  const path = `users/${uid}/baskets/${basketId}`;
+  try {
+    await deleteDoc(doc(db, 'users', uid, 'baskets', basketId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
 }
 
 function generateClientOrderNumber(): string {
@@ -613,6 +1002,9 @@ export async function placeVerifiedDirectOrder(params: {
     }
 
     const weightGrams = parseWeightGrams(line.quantityLabel, line.weightGrams);
+    if (!Number.isFinite(weightGrams) || weightGrams < 50 || weightGrams > 20000) {
+      throw new Error(`Invalid weight selected for ${product.name}. Please choose between 50 g and 20 kg.`);
+    }
     const lineWeightKg = (weightGrams * units) / 1000;
     if (lineWeightKg > product.stockKg) {
       throw new Error(`Only ${product.stockKg} kg of ${product.name} is available right now.`);
@@ -641,7 +1033,10 @@ export async function placeVerifiedDirectOrder(params: {
   }
 
   const totalWeightKg = Number((totalGrams / 1000).toFixed(2));
-  const deliveryCharge = computeDeliveryCharge(totalWeightKg, catalog.settings);
+  const isFirstOrder = await checkIsFirstOrderEligible(uid);
+  const deliveryCharge = isFirstOrder
+    ? 0
+    : computeDeliveryCharge(totalWeightKg, catalog.settings);
   const finalTotal = Math.round((subtotal + deliveryCharge) * 100) / 100;
   const orderRand = Math.random().toString(36).slice(2, 10);
   const orderId = `ord_${Date.now()}_${orderRand}`;
@@ -655,6 +1050,73 @@ export async function placeVerifiedDirectOrder(params: {
     .map((i) => `${i.productName} (${i.quantityLabel} x${i.units})`)
     .join(', ')
     .slice(0, 490);
+
+  const receiverName = String(customer.receiverName || customerName).trim().slice(0, 120);
+  const rawReceiverMobile = String(customer.receiverMobile || sanitizedMobile)
+    .replace(/[^0-9+\-\s]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 15);
+  const receiverMobile = rawReceiverMobile.length >= 10 ? rawReceiverMobile : sanitizedMobile;
+  const city = String(customer.city || approvedArea.city || 'Visakhapatnam').trim().slice(0, 80);
+  const state = String(customer.state || 'Andhra Pradesh').trim().slice(0, 80);
+  const pincode = String(customer.pincode || approvedArea.pincode || '')
+    .replace(/\D/g, '')
+    .slice(0, 10);
+  const addressType: AddressType =
+    customer.addressType === 'office' || customer.addressType === 'other'
+      ? customer.addressType
+      : 'home';
+
+  const hasValidCoords = isValidCoordinates(customer.latitude, customer.longitude);
+  const lat = hasValidCoords ? roundCoord(customer.latitude as number) : null;
+  const lng = hasValidCoords ? roundCoord(customer.longitude as number) : null;
+  const googleMapsUrl = hasValidCoords ? buildGoogleMapsUrl(lat, lng) : '';
+  const consistency = checkAddressGpsConsistency({
+    area: approvedArea.name,
+    city,
+    latitude: lat,
+    longitude: lng,
+  });
+
+  const deliveryAddressSnapshot: OrderAddressSnapshot = {
+    addressId: String(customer.selectedAddressId || '').slice(0, 128),
+    receiverName,
+    receiverMobile,
+    houseFlatNumber: flatNumber,
+    streetRoad: fullAddress,
+    area: approvedArea.name,
+    city,
+    state,
+    pincode,
+    landmark,
+    fullFormattedAddress: formatAddressSummary({
+      houseFlatNumber: flatNumber,
+      streetRoad: fullAddress,
+      landmark,
+      area: approvedArea.name,
+      city,
+      state,
+      pincode,
+    }).slice(0, 580),
+    addressType,
+    latitude: lat,
+    longitude: lng,
+    googleMapsUrl,
+    locationConfirmed: Boolean(customer.locationConfirmed ?? true),
+    locationMismatchWarning: Boolean(customer.locationMismatchWarning || consistency.mismatch),
+  };
+
+  const deliveryLocation: DeliveryLocation | null = hasValidCoords
+    ? {
+        latitude: lat as number,
+        longitude: lng as number,
+        source: customer.locationSource || (customer.selectedAddressId ? 'saved_address' : 'manual'),
+        confirmed: Boolean(customer.locationConfirmed ?? true),
+      }
+    : null;
+
+  const deliveryStatus: DeliveryStatus = orderStatusToDeliveryStatus('confirmed');
 
   const orderDoc: Record<string, unknown> = {
     id: orderId,
@@ -680,7 +1142,16 @@ export async function placeVerifiedDirectOrder(params: {
     razorpayOrderId: 'deferred',
     razorpayPaymentId: 'pending',
     orderStatus: 'confirmed',
+    deliveryStatus,
+    deliveryAddressSnapshot,
+    deliveryLocation,
+    googleMapsUrl,
     n8nStatus: 'not_configured',
+    sheetsSyncStatus: 'PENDING',
+    sheetsSyncedAt: '',
+    sheetsSyncError: '',
+    sheetsSyncAttempts: 0,
+    sheetsRowNumber: null,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   };
@@ -738,7 +1209,16 @@ export async function placeVerifiedDirectOrder(params: {
     razorpayOrderId: 'deferred',
     razorpayPaymentId: 'pending',
     orderStatus: 'confirmed',
+    deliveryStatus,
+    deliveryAddressSnapshot,
+    deliveryLocation,
+    googleMapsUrl,
     n8nStatus: 'not_configured',
+    sheetsSyncStatus: 'PENDING',
+    sheetsSyncedAt: '',
+    sheetsSyncError: '',
+    sheetsSyncAttempts: 0,
+    sheetsRowNumber: null,
     items: verifiedItems,
   };
 }

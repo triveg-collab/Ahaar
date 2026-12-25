@@ -1,29 +1,67 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
+  AlertTriangle,
   ArrowLeft,
+  Briefcase,
   CheckCircle2,
   Clock,
+  Compass,
+  Home,
+  LocateFixed,
+  MapPin,
   ShieldCheck,
   ShoppingBag,
+  Star,
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext.tsx';
 import { authFetch, safeParseJson } from '../lib/firebase.ts';
 import {
+  fetchUserAddresses,
   fetchUserProfile,
   placeVerifiedDirectOrder,
   saveUserProfile,
 } from '../lib/firestoreStore.ts';
-import { findApprovedDeliveryArea, formatINR } from '../lib/pricing.ts';
-import type { CheckoutFormInput, Order } from '../types/ahar.ts';
+import {
+  buildGoogleMapsUrl,
+  checkAddressGpsConsistency,
+  detectBrowserLocation,
+  evaluateServiceArea,
+  formatAddressSummary,
+  haversineDistanceKm,
+  isValidCoordinates,
+} from '../lib/location.ts';
+import { formatINR } from '../lib/pricing.ts';
+import type {
+  AddressType,
+  CheckoutFormInput,
+  CustomerAddress,
+  Order,
+} from '../types/ahar.ts';
 import { AuthErrorAlert, GoogleMark } from './AuthModal.tsx';
+import {
+  LocationPermissionNotice,
+  useGeolocationPermissionStatus,
+} from './LocationPermissionNotice.tsx';
 
 interface CheckoutViewProps {
   onBackToShop: () => void;
   onOrderConfirmed: (order: Order) => void;
+  onOpenAddresses?: () => void;
 }
 
-export function CheckoutView({ onBackToShop, onOrderConfirmed }: CheckoutViewProps) {
+function parseCoordInput(raw: string): number | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const num = Number(trimmed);
+  return Number.isFinite(num) ? num : null;
+}
+
+export function CheckoutView({
+  onBackToShop,
+  onOrderConfirmed,
+  onOpenAddresses,
+}: CheckoutViewProps) {
   const {
     user,
     signingIn,
@@ -32,8 +70,11 @@ export function CheckoutView({ onBackToShop, onOrderConfirmed }: CheckoutViewPro
     cart,
     cartTotalWeightKg,
     cartSubtotal,
+    cartStandardDeliveryCharge,
     cartDeliveryCharge,
     cartFinalTotal,
+    isFirstOrderEligible,
+    refreshFirstOrderEligibility,
     deliveryAreas,
     settings,
     clearCart,
@@ -45,19 +86,78 @@ export function CheckoutView({ onBackToShop, onOrderConfirmed }: CheckoutViewPro
     [deliveryAreas],
   );
 
+  const [savedAddresses, setSavedAddresses] = useState<CustomerAddress[]>([]);
+  const [selectedAddressId, setSelectedAddressId] = useState<string>('');
+  const [useManualEntry, setUseManualEntry] = useState(false);
+
   const [form, setForm] = useState<CheckoutFormInput>({
     customerName: '',
     mobileNumber: '',
+    receiverName: '',
+    receiverMobile: '',
+    addressType: 'home',
     deliveryArea: '',
+    city: 'Visakhapatnam',
+    state: 'Andhra Pradesh',
+    pincode: '',
     fullAddress: '',
     flatNumber: '',
     landmark: '',
     deliveryInstructions: '',
+    locationSource: 'manual',
+    locationConfirmed: false,
   });
+
+  const [latInput, setLatInput] = useState('');
+  const [lngInput, setLngInput] = useState('');
+  const [finalConfirmed, setFinalConfirmed] = useState(false);
+
+  // Separate optional Customer Current Location (NEVER overwrites delivery address!)
+  const [currentLocBusy, setCurrentLocBusy] = useState(false);
+  const [currentLoc, setCurrentLoc] = useState<{ lat: number; lng: number; accuracyMeters?: number } | null>(null);
+  const [currentLocError, setCurrentLocError] = useState<string | null>(null);
+  const [currentLocErrorMeta, setCurrentLocErrorMeta] = useState<{ code?: string; embedded?: boolean }>({});
+
+  // Optional Delivery Pin GPS
+  const [deliveryGpsBusy, setDeliveryGpsBusy] = useState(false);
+  const [deliveryGpsError, setDeliveryGpsError] = useState<string | null>(null);
+  const [deliveryGpsErrorMeta, setDeliveryGpsErrorMeta] = useState<{ code?: string; embedded?: boolean }>({});
+  const [deliveryGpsInfo, setDeliveryGpsInfo] = useState<string | null>(null);
+  const [locNoticeDismissed, setLocNoticeDismissed] = useState(false);
+  const { status: geoPermissionStatus, isEmbedded: geoIsEmbedded } = useGeolocationPermissionStatus();
+
   const [profileExists, setProfileExists] = useState(false);
   const [areaTouched, setAreaTouched] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const applySavedAddress = (addr: CustomerAddress) => {
+    setSelectedAddressId(addr.id);
+    setUseManualEntry(false);
+    setAreaTouched(true);
+    setFinalConfirmed(false);
+    const hasCoords = isValidCoordinates(addr.latitude, addr.longitude);
+    setLatInput(hasCoords ? String(addr.latitude) : '');
+    setLngInput(hasCoords ? String(addr.longitude) : '');
+    setDeliveryGpsError(null);
+    setDeliveryGpsInfo(null);
+    setForm((prev) => ({
+      ...prev,
+      selectedAddressId: addr.id,
+      receiverName: addr.receiverName,
+      receiverMobile: addr.receiverMobile,
+      addressType: addr.addressType || 'home',
+      deliveryArea: addr.area,
+      city: addr.city || 'Visakhapatnam',
+      state: addr.state || 'Andhra Pradesh',
+      pincode: addr.pincode || '',
+      flatNumber: addr.houseFlatNumber,
+      fullAddress: addr.streetRoad,
+      landmark: addr.landmark,
+      locationSource: 'saved_address',
+      locationConfirmed: Boolean(addr.locationConfirmed),
+    }));
+  };
 
   useEffect(() => {
     if (!user) return;
@@ -65,27 +165,80 @@ export function CheckoutView({ onBackToShop, onOrderConfirmed }: CheckoutViewPro
       ...prev,
       customerName: prev.customerName || user.displayName || '',
     }));
-    fetchUserProfile(user.uid)
-      .then((profile) => {
-        if (!profile) return;
-        setProfileExists(true);
-        setForm((prev) => ({
-          customerName: prev.customerName || profile.displayName || user.displayName || '',
-          mobileNumber: prev.mobileNumber || profile.mobileNumber || '',
-          deliveryArea: prev.deliveryArea || profile.deliveryArea || '',
-          fullAddress: prev.fullAddress || profile.fullAddress || '',
-          flatNumber: prev.flatNumber || profile.flatNumber || '',
-          landmark: prev.landmark || profile.landmark || '',
-          deliveryInstructions: prev.deliveryInstructions || '',
-        }));
-      })
-      .catch(() => {});
+
+    Promise.allSettled([fetchUserAddresses(user.uid), fetchUserProfile(user.uid)]).then(
+      ([addrRes, profRes]) => {
+        const profile = profRes.status === 'fulfilled' ? profRes.value : null;
+        if (profile) {
+          setProfileExists(true);
+          setForm((prev) => ({
+            ...prev,
+            customerName: prev.customerName || profile.displayName || user.displayName || '',
+            mobileNumber: prev.mobileNumber || profile.mobileNumber || '',
+          }));
+        }
+
+        const addrs = addrRes.status === 'fulfilled' ? addrRes.value : [];
+        setSavedAddresses(addrs);
+        if (addrs.length > 0) {
+          const def = addrs.find((a) => a.isDefault) || addrs[0];
+          applySavedAddress(def);
+          if (!profile?.mobileNumber) {
+            setForm((prev) => ({
+              ...prev,
+              mobileNumber: prev.mobileNumber || def.receiverMobile || '',
+            }));
+          }
+        } else if (profile) {
+          setUseManualEntry(true);
+          setForm((prev) => ({
+            ...prev,
+            receiverName: prev.receiverName || profile.displayName || user.displayName || '',
+            receiverMobile: prev.receiverMobile || profile.mobileNumber || '',
+            deliveryArea: prev.deliveryArea || profile.deliveryArea || '',
+            fullAddress: prev.fullAddress || profile.fullAddress || '',
+            flatNumber: prev.flatNumber || profile.flatNumber || '',
+            landmark: prev.landmark || profile.landmark || '',
+          }));
+        } else {
+          setUseManualEntry(true);
+        }
+      },
+    );
   }, [user]);
 
-  const approvedAreaMatch = useMemo(
-    () => findApprovedDeliveryArea(form.deliveryArea, deliveryAreas),
-    [form.deliveryArea, deliveryAreas],
+  const parsedLat = parseCoordInput(latInput);
+  const parsedLng = parseCoordInput(lngInput);
+  const hasValidCoords = isValidCoordinates(parsedLat, parsedLng);
+  const mapsUrl = hasValidCoords ? buildGoogleMapsUrl(parsedLat, parsedLng) : '';
+
+  const areaEval = useMemo(
+    () => evaluateServiceArea(form.deliveryArea, deliveryAreas, form.pincode),
+    [form.deliveryArea, deliveryAreas, form.pincode],
   );
+
+  const consistency = useMemo(
+    () =>
+      checkAddressGpsConsistency({
+        area: form.deliveryArea,
+        city: form.city,
+        latitude: hasValidCoords ? parsedLat : null,
+        longitude: hasValidCoords ? parsedLng : null,
+      }),
+    [form.deliveryArea, form.city, hasValidCoords, parsedLat, parsedLng],
+  );
+
+  // Separate check: if user voluntarily checked their physical GPS, compare with delivery pin (informational only!)
+  const physicalVsDeliveryKm = useMemo(() => {
+    if (!currentLoc || !hasValidCoords) return null;
+    const dist = haversineDistanceKm(
+      currentLoc.lat,
+      currentLoc.lng,
+      parsedLat as number,
+      parsedLng as number,
+    );
+    return Math.round(dist * 10) / 10;
+  }, [currentLoc, hasValidCoords, parsedLat, parsedLng]);
 
   const areaSuggestions = useMemo(() => {
     const q = form.deliveryArea.trim().toLowerCase();
@@ -93,26 +246,94 @@ export function CheckoutView({ onBackToShop, onOrderConfirmed }: CheckoutViewPro
     return activeAreas.filter((a) => a.name.toLowerCase().includes(q));
   }, [form.deliveryArea, activeAreas]);
 
+  const handleCheckCurrentLocation = async () => {
+    setCurrentLocBusy(true);
+    setCurrentLocError(null);
+    setCurrentLocErrorMeta({});
+    const res = await detectBrowserLocation();
+    setCurrentLocBusy(false);
+    if (!res.ok || res.latitude === undefined || res.longitude === undefined) {
+      setCurrentLocError(res.errorMessage || 'Could not check your current location.');
+      setCurrentLocErrorMeta({ code: res.errorCode, embedded: res.isEmbeddedFrame });
+      return;
+    }
+    setCurrentLoc({
+      lat: res.latitude,
+      lng: res.longitude,
+      accuracyMeters: res.accuracyMeters,
+    });
+  };
+
+  const handleDetectDeliveryGps = async () => {
+    setDeliveryGpsBusy(true);
+    setDeliveryGpsError(null);
+    setDeliveryGpsErrorMeta({});
+    setDeliveryGpsInfo(null);
+    const res = await detectBrowserLocation();
+    setDeliveryGpsBusy(false);
+    if (!res.ok || res.latitude === undefined || res.longitude === undefined) {
+      setDeliveryGpsError(res.errorMessage || 'GPS unavailable. Please enter address manually.');
+      setDeliveryGpsErrorMeta({ code: res.errorCode, embedded: res.isEmbeddedFrame });
+      return;
+    }
+    setLatInput(String(res.latitude));
+    setLngInput(String(res.longitude));
+    setFinalConfirmed(false);
+    setForm((prev) => ({
+      ...prev,
+      locationSource: 'gps',
+      locationConfirmed: false,
+    }));
+    setDeliveryGpsInfo(
+      'Delivery location captured securely and stored privately in our database and delivery sheet.',
+    );
+  };
+
   const validateForm = (): string | null => {
     if (cart.length === 0) return 'Your cart is empty.';
     if (form.customerName.trim().length < 2) {
-      return 'Please enter your full name.';
+      return 'Please enter your customer name.';
     }
-    const digits = form.mobileNumber.replace(/\D/g, '');
-    if (digits.length < 10 || digits.length > 13) {
-      return 'Please enter a valid 10-digit mobile number.';
+    const mobileDigits = form.mobileNumber.replace(/\D/g, '');
+    if (mobileDigits.length < 10 || mobileDigits.length > 13) {
+      return 'Please enter a valid 10-digit customer mobile number.';
     }
-    if (!approvedAreaMatch) {
-      return `We currently deliver only to our ${activeAreas.length} approved Visakhapatnam neighborhoods. "${form.deliveryArea || 'This location'}" is outside our serviceable area.`;
+
+    const receiverName = (form.receiverName || form.customerName).trim();
+    const receiverMobile = (form.receiverMobile || form.mobileNumber).trim();
+    if (receiverName.length < 2) {
+      return 'Please enter the receiver name.';
     }
+    const receiverDigits = receiverMobile.replace(/\D/g, '');
+    if (receiverDigits.length < 10 || receiverDigits.length > 13) {
+      return 'Please enter a valid 10-digit receiver mobile number.';
+    }
+
+    if (areaEval.status === 'fuzzy_suggestion' && areaEval.suggestedArea) {
+      return `Please confirm your delivery area spelling: tap "Use ${areaEval.suggestedArea.name}" below to verify before placing the order.`;
+    }
+    if (areaEval.status !== 'exact' || !areaEval.matchedArea) {
+      return `Delivery is currently available only in active Visakhapatnam service areas. "${form.deliveryArea || 'This location'}" cannot accept delivery orders right now.`;
+    }
+
     if (!form.flatNumber.trim()) {
-      return 'Please enter your flat or house number.';
+      return 'Please enter the flat or house number.';
     }
     if (form.fullAddress.trim().length < 5) {
-      return 'Please enter your complete street address.';
+      return 'Please enter the complete street address.';
     }
     if (!form.landmark.trim()) {
       return 'Please enter a nearby landmark.';
+    }
+
+    const hasPartialCoords =
+      (latInput.trim() !== '' && lngInput.trim() === '') ||
+      (latInput.trim() === '' && lngInput.trim() !== '');
+    if (hasPartialCoords || (latInput.trim() !== '' && !hasValidCoords)) {
+      return 'Captured location data looks incomplete. Please click Clear and tap Use GPS for Delivery again, or continue without GPS.';
+    }
+    if (!finalConfirmed) {
+      return 'Please tick the final delivery address confirmation checkbox before placing your order.';
     }
     return null;
   };
@@ -132,6 +353,32 @@ export function CheckoutView({ onBackToShop, onOrderConfirmed }: CheckoutViewPro
       setErrorMsg('Please sign in with Google above so we can save your order.');
       return;
     }
+
+    const approvedArea = areaEval.matchedArea!;
+    const checkoutPayload: CheckoutFormInput = {
+      ...form,
+      customerName: form.customerName.trim(),
+      mobileNumber: form.mobileNumber.trim(),
+      receiverName: (form.receiverName || form.customerName).trim(),
+      receiverMobile: (form.receiverMobile || form.mobileNumber).trim(),
+      selectedAddressId: useManualEntry ? undefined : selectedAddressId || undefined,
+      addressType: (form.addressType || 'home') as AddressType,
+      deliveryArea: approvedArea.name,
+      city: (form.city || approvedArea.city || 'Visakhapatnam').trim(),
+      state: (form.state || 'Andhra Pradesh').trim(),
+      pincode: (form.pincode || approvedArea.pincode || '').replace(/\D/g, '').slice(0, 6),
+      flatNumber: form.flatNumber.trim(),
+      fullAddress: form.fullAddress.trim(),
+      landmark: form.landmark.trim(),
+      deliveryInstructions: (form.deliveryInstructions || '').trim(),
+      latitude: hasValidCoords ? parsedLat : null,
+      longitude: hasValidCoords ? parsedLng : null,
+      googleMapsUrl: hasValidCoords ? mapsUrl : '',
+      locationSource:
+        form.locationSource || (selectedAddressId && !useManualEntry ? 'saved_address' : 'manual'),
+      locationConfirmed: true,
+      locationMismatchWarning: consistency.mismatch,
+    };
 
     setSubmitting(true);
     try {
@@ -154,10 +401,7 @@ export function CheckoutView({ onBackToShop, onOrderConfirmed }: CheckoutViewPro
               customGrams: item.weightGrams,
               units: item.units,
             })),
-            customer: {
-              ...form,
-              deliveryArea: approvedAreaMatch!.name,
-            },
+            customer: checkoutPayload,
           }),
         });
 
@@ -170,10 +414,8 @@ export function CheckoutView({ onBackToShop, onOrderConfirmed }: CheckoutViewPro
         if (placeRes.ok && parsed.isJson && parsed.data?.placed && parsed.data.order) {
           confirmed = parsed.data.order;
         } else if (parsed.isJson && placeRes.status >= 400 && placeRes.status < 500) {
-          // Real validation / auth error from server — show directly to customer
           throw new Error(parsed.data?.error || 'Unable to place your order.');
         } else {
-          // Serverless crash / non-JSON (e.g. Vercel FUNCTION_INVOCATION_FAILED) / 5xx — use direct Firestore path
           shouldFallbackToFirestore = true;
         }
       } catch (apiErr) {
@@ -195,11 +437,14 @@ export function CheckoutView({ onBackToShop, onOrderConfirmed }: CheckoutViewPro
           uid: user.uid,
           userEmail: user.email || '',
           items: cart,
-          customer: {
-            ...form,
-            deliveryArea: approvedAreaMatch!.name,
-          },
+          customer: checkoutPayload,
         });
+        // Best-effort secondary sync to Google Sheets without ever blocking the confirmed order
+        if (confirmed?.id) {
+          authFetch(`/api/orders/${confirmed.id}/sync-sheets-trigger`, {
+            method: 'POST',
+          }).catch(() => {});
+        }
       }
 
       if (!confirmed) {
@@ -210,19 +455,20 @@ export function CheckoutView({ onBackToShop, onOrderConfirmed }: CheckoutViewPro
         saveUserProfile(
           user.uid,
           {
-            displayName: form.customerName.trim(),
+            displayName: checkoutPayload.customerName,
             email: user.email,
-            mobileNumber: form.mobileNumber.trim(),
-            deliveryArea: approvedAreaMatch?.name || form.deliveryArea.trim(),
-            fullAddress: form.fullAddress.trim(),
-            flatNumber: form.flatNumber.trim(),
-            landmark: form.landmark.trim(),
+            mobileNumber: checkoutPayload.mobileNumber,
+            deliveryArea: checkoutPayload.deliveryArea,
+            fullAddress: checkoutPayload.fullAddress,
+            flatNumber: checkoutPayload.flatNumber,
+            landmark: checkoutPayload.landmark,
           },
           profileExists,
         ).catch(() => {});
       }
 
       setConfirmedOrder(confirmed);
+      void refreshFirstOrderEligibility();
       clearCart();
       onOrderConfirmed(confirmed);
     } catch (err) {
@@ -271,20 +517,25 @@ export function CheckoutView({ onBackToShop, onOrderConfirmed }: CheckoutViewPro
         {/* Left: Delivery Details Form */}
         <form
           onSubmit={handleCheckoutSubmit}
-          className="lg:col-span-7 bg-white dark:bg-[#131C17] border border-[#E5E7EB] dark:border-[#26352C] rounded-2xl p-6 sm:p-8 space-y-6 retail-card-shadow"
+          className="lg:col-span-7 bg-white dark:bg-[#131C17] border border-[#E5E7EB] dark:border-[#26352C] rounded-2xl p-5 sm:p-8 space-y-6 retail-card-shadow"
         >
-          <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.06em] text-[#0C831F] dark:text-[#4ADE80] mb-1">
-              Delivery Details
-            </p>
-            <h1 className="text-2xl sm:text-3xl font-bold text-[#111827] dark:text-white tracking-tight">
-              Confirm your delivery address
-            </h1>
-            {profileExists && (
-              <p className="text-xs text-[#0C831F] dark:text-[#4ADE80] mt-1.5 flex items-center gap-1.5 font-medium">
-                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                <span>Saved address pre-filled from your last order — edit anything anytime.</span>
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-[0.06em] text-[#0C831F] dark:text-[#4ADE80] mb-1">
+                Delivery Location
               </p>
+              <h1 className="text-2xl sm:text-3xl font-bold text-[#111827] dark:text-white tracking-tight">
+                Confirm your delivery address
+              </h1>
+            </div>
+            {user && onOpenAddresses && (
+              <button
+                type="button"
+                onClick={onOpenAddresses}
+                className="px-3 h-9 rounded-lg border border-[#E5E7EB] dark:border-[#2C3E33] hover:border-[#0C831F] text-xs font-semibold text-[#0C831F] dark:text-[#4ADE80] cursor-pointer whitespace-nowrap"
+              >
+                Manage Addresses
+              </button>
             )}
           </div>
 
@@ -299,7 +550,11 @@ export function CheckoutView({ onBackToShop, onOrderConfirmed }: CheckoutViewPro
                 </span>
               </span>
               <span className="text-white/80 block text-xs mt-0.5">
-                Delivery charge: {formatINR(settings.baseCharge)} up to {settings.baseWeightLimitKg} kg (+{formatINR(settings.extraChargePerKg)}/kg extra)
+                {user && isFirstOrderEligible
+                  ? 'First order offer applied: FREE delivery on this order!'
+                  : !user
+                    ? `Free delivery on your 1st order! After that: ${formatINR(settings.baseCharge)} up to ${settings.baseWeightLimitKg} kg (+${formatINR(settings.extraChargePerKg)}/kg extra).`
+                    : `Delivery charge: ${formatINR(settings.baseCharge)} up to ${settings.baseWeightLimitKg} kg (+${formatINR(settings.extraChargePerKg)}/kg extra)`}
               </span>
             </div>
           </div>
@@ -311,7 +566,7 @@ export function CheckoutView({ onBackToShop, onOrderConfirmed }: CheckoutViewPro
                   <strong className="text-[#111827] dark:text-white block text-sm mb-0.5">
                     Sign in with Google to place your order
                   </strong>
-                  Save your address and track your delivery slot inside My Orders.
+                  Save multiple addresses and track your delivery slot inside My Orders.
                 </div>
                 <button
                   type="button"
@@ -329,6 +584,69 @@ export function CheckoutView({ onBackToShop, onOrderConfirmed }: CheckoutViewPro
             </div>
           )}
 
+          {/* Proactive Location Off / Denied Notification */}
+          {!locNoticeDismissed &&
+            (geoPermissionStatus === 'denied' ||
+              currentLocErrorMeta.code === 'denied' ||
+              deliveryGpsErrorMeta.code === 'denied') && (
+              <LocationPermissionNotice
+                blockedByPreview={
+                  Boolean(currentLocErrorMeta.embedded || deliveryGpsErrorMeta.embedded || geoIsEmbedded)
+                }
+                message={deliveryGpsError || currentLocError || null}
+                busy={deliveryGpsBusy || currentLocBusy}
+                onEnable={handleDetectDeliveryGps}
+                onDismiss={() => setLocNoticeDismissed(true)}
+                enableLabel="Enable Location"
+              />
+            )}
+
+          {/* Separate Optional Current Physical Location Check (Hyderabad -> Vizag support) */}
+          <div className="p-3.5 bg-[#EFF6FF]/60 dark:bg-[#172554]/25 border border-[#BFDBFE] dark:border-[#1E3A8A] rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-start gap-2.5 min-w-0">
+              <Compass className="w-4 h-4 text-[#1D4ED8] dark:text-[#93C5FD] shrink-0 mt-0.5" aria-hidden="true" />
+              <div className="text-xs min-w-0">
+                <p className="font-semibold text-[#111827] dark:text-white">
+                  Current Location (Optional — separate from Delivery Location)
+                </p>
+                <p className="text-[#4B5563] dark:text-[#9CA3AF]">
+                  We never assume your current GPS is the delivery destination. Ordering for family in Vizag from elsewhere is supported.
+                </p>
+                {currentLoc && (
+                  <p className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#1D4ED8] dark:text-[#93C5FD] mt-1">
+                    <ShieldCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span>
+                      Current location detected (kept private)
+                      {physicalVsDeliveryKm !== null && physicalVsDeliveryKm > 20
+                        ? ` · ~${physicalVsDeliveryKm} km from delivery address — ordering for someone else?`
+                        : ''}
+                    </span>
+                  </p>
+                )}
+                {currentLocError && currentLocErrorMeta.code !== 'denied' && (
+                  <p className="mt-1.5 text-[#B91C1C] dark:text-[#FCA5A5]">{currentLocError}</p>
+                )}
+              </div>
+            </div>
+            <button
+              type="button"
+              disabled={currentLocBusy}
+              onClick={() => {
+                setLocNoticeDismissed(false);
+                void handleCheckCurrentLocation();
+              }}
+              className="px-3 h-8 rounded-lg bg-white dark:bg-[#131C17] border border-[#BFDBFE] dark:border-[#1E40AF] text-xs font-semibold text-[#1D4ED8] dark:text-[#93C5FD] whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
+            >
+              {currentLocBusy
+                ? 'Checking...'
+                : currentLocErrorMeta.code === 'denied' || geoPermissionStatus === 'denied'
+                  ? 'Enable Location'
+                  : currentLocError
+                    ? 'Retry GPS'
+                    : 'Check Current GPS'}
+            </button>
+          </div>
+
           {errorMsg && (
             <div
               role="alert"
@@ -339,13 +657,98 @@ export function CheckoutView({ onBackToShop, onOrderConfirmed }: CheckoutViewPro
             </div>
           )}
 
+          {/* Saved Addresses Selector */}
+          {user && savedAddresses.length > 0 && (
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between">
+                <p className="text-xs font-bold text-[#111827] dark:text-white">
+                  Select a Saved Delivery Address
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setUseManualEntry(true);
+                    setSelectedAddressId('');
+                    setFinalConfirmed(false);
+                    setForm((prev) => ({
+                      ...prev,
+                      selectedAddressId: undefined,
+                      locationSource: 'manual',
+                    }));
+                  }}
+                  className="text-xs font-semibold text-[#0C831F] dark:text-[#4ADE80] hover:underline cursor-pointer"
+                >
+                  + Enter Different Address
+                </button>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                {savedAddresses.map((addr) => {
+                  const selected = !useManualEntry && selectedAddressId === addr.id;
+                  const ev = evaluateServiceArea(addr.area, deliveryAreas, addr.pincode);
+                  return (
+                    <button
+                      key={addr.id}
+                      type="button"
+                      onClick={() => applySavedAddress(addr)}
+                      className={`text-left p-3 rounded-xl border transition-colors cursor-pointer space-y-1 ${
+                        selected
+                          ? 'bg-[#F0FDF4] dark:bg-[#14301E] border-[#0C831F] dark:border-[#22C55E]'
+                          : 'bg-[#F9FAFB] dark:bg-[#18231D] border-[#E5E7EB] dark:border-[#26352C] hover:border-[#0C831F]'
+                      }`}
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-1">
+                        <span className="inline-flex items-center gap-1 text-[10.5px] font-bold uppercase text-[#111827] dark:text-white">
+                          {addr.addressType === 'office' ? (
+                            <Briefcase className="w-3 h-3" />
+                          ) : addr.addressType === 'home' ? (
+                            <Home className="w-3 h-3" />
+                          ) : (
+                            <MapPin className="w-3 h-3" />
+                          )}
+                          <span>{addr.addressType}</span>
+                          {addr.isDefault && (
+                            <Star className="w-3 h-3 text-[#0C831F] dark:text-[#4ADE80] fill-current ml-0.5" />
+                          )}
+                        </span>
+                        <span
+                          className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${
+                            ev.status === 'exact'
+                              ? 'bg-[#DCFCE7] dark:bg-[#13261B] text-[#166534] dark:text-[#4ADE80]'
+                              : 'bg-[#FEF2F2] dark:bg-[#2C1616] text-[#991B1B] dark:text-[#FCA5A5]'
+                          }`}
+                        >
+                          {ev.status === 'exact' ? 'Serviceable' : 'Check Area'}
+                        </span>
+                      </div>
+                      <p className="text-xs font-semibold text-[#111827] dark:text-white truncate">
+                        {addr.receiverName} · {addr.receiverMobile}
+                      </p>
+                      <p className="text-[11px] text-[#4B5563] dark:text-[#9CA3AF] line-clamp-2">
+                        {formatAddressSummary({
+                          houseFlatNumber: addr.houseFlatNumber,
+                          streetRoad: addr.streetRoad,
+                          landmark: addr.landmark,
+                          area: addr.area,
+                          city: addr.city,
+                          state: addr.state,
+                          pincode: addr.pincode,
+                        })}
+                      </p>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Customer Account Contact */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label
                 htmlFor="checkout-name"
                 className="block text-xs font-semibold text-[#111827] dark:text-[#F3F4F6] mb-1.5"
               >
-                Customer Name *
+                Your Name (Ordering Account) *
               </label>
               <input
                 id="checkout-name"
@@ -354,7 +757,7 @@ export function CheckoutView({ onBackToShop, onOrderConfirmed }: CheckoutViewPro
                 value={form.customerName}
                 onChange={(e) => setForm({ ...form, customerName: e.target.value })}
                 placeholder="e.g., Srinivas Rao"
-                className="w-full px-3.5 py-2.5 text-sm bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#26352C] rounded-lg text-[#111827] dark:text-white placeholder:text-[#9CA3AF] dark:placeholder:text-[#6B7280] focus:outline-none focus:border-[#0C831F] dark:focus:border-[#22C55E]"
+                className="w-full px-3.5 py-2.5 text-sm bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#26352C] rounded-lg text-[#111827] dark:text-white focus:outline-none focus:border-[#0C831F]"
               />
             </div>
 
@@ -363,7 +766,7 @@ export function CheckoutView({ onBackToShop, onOrderConfirmed }: CheckoutViewPro
                 htmlFor="checkout-mobile"
                 className="block text-xs font-semibold text-[#111827] dark:text-[#F3F4F6] mb-1.5"
               >
-                Mobile Number (for WhatsApp updates) *
+                Your Mobile (WhatsApp updates) *
               </label>
               <input
                 id="checkout-mobile"
@@ -372,12 +775,55 @@ export function CheckoutView({ onBackToShop, onOrderConfirmed }: CheckoutViewPro
                 value={form.mobileNumber}
                 onChange={(e) => setForm({ ...form, mobileNumber: e.target.value })}
                 placeholder="e.g., 9848012345"
-                className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#26352C] rounded-lg text-[#111827] dark:text-white placeholder:text-[#9CA3AF] dark:placeholder:text-[#6B7280] focus:outline-none focus:border-[#0C831F] dark:focus:border-[#22C55E]"
+                className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#26352C] rounded-lg text-[#111827] dark:text-white focus:outline-none focus:border-[#0C831F]"
               />
             </div>
           </div>
 
-          {/* Delivery Area Strict Approved Checker */}
+          {/* Receiver Details (if ordering for someone else) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label
+                htmlFor="checkout-receiver-name"
+                className="block text-xs font-semibold text-[#111827] dark:text-[#F3F4F6] mb-1.5"
+              >
+                Receiver Name *
+              </label>
+              <input
+                id="checkout-receiver-name"
+                type="text"
+                value={form.receiverName || ''}
+                onChange={(e) => {
+                  setForm({ ...form, receiverName: e.target.value });
+                  setFinalConfirmed(false);
+                }}
+                placeholder="Same as your name if blank"
+                className="w-full px-3.5 py-2.5 text-sm bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#26352C] rounded-lg text-[#111827] dark:text-white focus:outline-none focus:border-[#0C831F]"
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="checkout-receiver-mobile"
+                className="block text-xs font-semibold text-[#111827] dark:text-[#F3F4F6] mb-1.5"
+              >
+                Receiver Mobile *
+              </label>
+              <input
+                id="checkout-receiver-mobile"
+                type="tel"
+                value={form.receiverMobile || ''}
+                onChange={(e) => {
+                  setForm({ ...form, receiverMobile: e.target.value });
+                  setFinalConfirmed(false);
+                }}
+                placeholder="Same as your mobile if blank"
+                className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#26352C] rounded-lg text-[#111827] dark:text-white focus:outline-none focus:border-[#0C831F]"
+              />
+            </div>
+          </div>
+
+          {/* Delivery Area Normalized & Fuzzy Serviceability Checker */}
           <div className="space-y-2.5">
             <label
               htmlFor="checkout-area"
@@ -393,45 +839,73 @@ export function CheckoutView({ onBackToShop, onOrderConfirmed }: CheckoutViewPro
               onChange={(e) => {
                 setForm({ ...form, deliveryArea: e.target.value });
                 setAreaTouched(true);
+                setFinalConfirmed(false);
               }}
               onBlur={() => setAreaTouched(true)}
-              placeholder="Type or click one of the approved areas below"
-              className="w-full px-3.5 py-2.5 text-sm bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#26352C] rounded-lg text-[#111827] dark:text-white placeholder:text-[#9CA3AF] dark:placeholder:text-[#6B7280] focus:outline-none focus:border-[#0C831F] dark:focus:border-[#22C55E]"
+              placeholder="Type or click an active service area below"
+              className="w-full px-3.5 py-2.5 text-sm bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#26352C] rounded-lg text-[#111827] dark:text-white focus:outline-none focus:border-[#0C831F]"
             />
 
-            {areaTouched &&
-              form.deliveryArea.trim() !== '' &&
-              (approvedAreaMatch ? (
-                <p className="text-xs text-[#0C831F] dark:text-[#4ADE80] flex items-center gap-1.5 font-medium">
-                  <CheckCircle2 className="w-4 h-4 shrink-0" />
-                  <span>
-                    Serviceable: {approvedAreaMatch.name} ({approvedAreaMatch.pincode || 'Visakhapatnam'})
-                  </span>
-                </p>
-              ) : (
-                <p className="text-xs text-[#B91C1C] dark:text-[#FCA5A5] flex items-start gap-1.5 font-medium">
-                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                  <span>
-                    &ldquo;{form.deliveryArea}&rdquo; is not an approved AHAAR delivery area. Please select an exact matching area below to proceed.
-                  </span>
-                </p>
-              ))}
+            {areaTouched && form.deliveryArea.trim() !== '' && (
+              <div
+                className={`p-3 rounded-lg text-xs flex flex-wrap items-center justify-between gap-2 border ${
+                  areaEval.status === 'exact'
+                    ? 'bg-[#F0FDF4] dark:bg-[#14301E] border-[#BBF7D0] dark:border-[#1E5631] text-[#166534] dark:text-[#4ADE80]'
+                    : areaEval.status === 'fuzzy_suggestion'
+                      ? 'bg-[#FFFBEB] dark:bg-[#451A03]/40 border-[#FDE68A] dark:border-[#92400E] text-[#92400E] dark:text-[#FCD34D]'
+                      : 'bg-[#FEF2F2] dark:bg-[#2C1616] border-[#FECACA] dark:border-[#7F1D1D] text-[#991B1B] dark:text-[#FCA5A5]'
+                }`}
+              >
+                <span className="inline-flex items-start gap-1.5 font-medium">
+                  {areaEval.status === 'exact' ? (
+                    <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+                  ) : (
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+                  )}
+                  <span>{areaEval.message}</span>
+                </span>
+                {areaEval.status === 'fuzzy_suggestion' && areaEval.suggestedArea && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setForm((prev) => ({
+                        ...prev,
+                        deliveryArea: areaEval.suggestedArea!.name,
+                        city: areaEval.suggestedArea!.city || prev.city,
+                        pincode: prev.pincode || areaEval.suggestedArea!.pincode || '',
+                      }));
+                      setFinalConfirmed(false);
+                    }}
+                    className="px-2.5 py-1 rounded-md bg-[#0C831F] text-white text-[11px] font-semibold cursor-pointer shrink-0"
+                  >
+                    Use {areaEval.suggestedArea.name}
+                  </button>
+                )}
+              </div>
+            )}
 
             <div className="flex flex-wrap gap-1.5 pt-1">
               {(areaSuggestions.length > 0 ? areaSuggestions : activeAreas).map((area) => {
-                const selected = approvedAreaMatch?.id === area.id;
+                const selected =
+                  areaEval.status === 'exact' && areaEval.matchedArea?.id === area.id;
                 return (
                   <button
                     key={area.id}
                     type="button"
                     onClick={() => {
-                      setForm({ ...form, deliveryArea: area.name });
+                      setForm((prev) => ({
+                        ...prev,
+                        deliveryArea: area.name,
+                        city: area.city || prev.city,
+                        pincode: prev.pincode || area.pincode || '',
+                      }));
                       setAreaTouched(true);
+                      setFinalConfirmed(false);
                     }}
                     className={`px-3 py-1.5 text-xs font-medium rounded-md border transition-colors cursor-pointer ${
                       selected
                         ? 'bg-[#0C831F] text-white border-[#0C831F]'
-                        : 'bg-[#F9FAFB] dark:bg-[#1A251F] text-[#4B5563] dark:text-[#D1D5DB] border-[#E5E7EB] dark:border-[#26352C] hover:border-[#0C831F] dark:hover:border-[#22C55E] hover:text-[#111827] dark:hover:text-white'
+                        : 'bg-[#F9FAFB] dark:bg-[#1A251F] text-[#4B5563] dark:text-[#D1D5DB] border-[#E5E7EB] dark:border-[#26352C] hover:border-[#0C831F]'
                     }`}
                   >
                     {area.name}
@@ -454,9 +928,12 @@ export function CheckoutView({ onBackToShop, onOrderConfirmed }: CheckoutViewPro
                 type="text"
                 required
                 value={form.flatNumber}
-                onChange={(e) => setForm({ ...form, flatNumber: e.target.value })}
+                onChange={(e) => {
+                  setForm({ ...form, flatNumber: e.target.value });
+                  setFinalConfirmed(false);
+                }}
                 placeholder="e.g., Flat 302, Green Park Apts"
-                className="w-full px-3.5 py-2.5 text-sm bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#26352C] rounded-lg text-[#111827] dark:text-white placeholder:text-[#9CA3AF] dark:placeholder:text-[#6B7280] focus:outline-none focus:border-[#0C831F] dark:focus:border-[#22C55E]"
+                className="w-full px-3.5 py-2.5 text-sm bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#26352C] rounded-lg text-[#111827] dark:text-white focus:outline-none focus:border-[#0C831F]"
               />
             </div>
 
@@ -472,9 +949,12 @@ export function CheckoutView({ onBackToShop, onOrderConfirmed }: CheckoutViewPro
                 type="text"
                 required
                 value={form.landmark}
-                onChange={(e) => setForm({ ...form, landmark: e.target.value })}
+                onChange={(e) => {
+                  setForm({ ...form, landmark: e.target.value });
+                  setFinalConfirmed(false);
+                }}
                 placeholder="e.g., Near Rythu Bazaar"
-                className="w-full px-3.5 py-2.5 text-sm bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#26352C] rounded-lg text-[#111827] dark:text-white placeholder:text-[#9CA3AF] dark:placeholder:text-[#6B7280] focus:outline-none focus:border-[#0C831F] dark:focus:border-[#22C55E]"
+                className="w-full px-3.5 py-2.5 text-sm bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#26352C] rounded-lg text-[#111827] dark:text-white focus:outline-none focus:border-[#0C831F]"
               />
             </div>
           </div>
@@ -491,10 +971,163 @@ export function CheckoutView({ onBackToShop, onOrderConfirmed }: CheckoutViewPro
               required
               rows={2}
               value={form.fullAddress}
-              onChange={(e) => setForm({ ...form, fullAddress: e.target.value })}
+              onChange={(e) => {
+                setForm({ ...form, fullAddress: e.target.value });
+                setFinalConfirmed(false);
+              }}
               placeholder="Street name, sector, colony details"
-              className="w-full px-3.5 py-2.5 text-sm bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#26352C] rounded-lg text-[#111827] dark:text-white placeholder:text-[#9CA3AF] dark:placeholder:text-[#6B7280] focus:outline-none focus:border-[#0C831F] dark:focus:border-[#22C55E]"
+              className="w-full px-3.5 py-2.5 text-sm bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#26352C] rounded-lg text-[#111827] dark:text-white focus:outline-none focus:border-[#0C831F]"
             />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <div>
+              <label
+                htmlFor="checkout-city"
+                className="block text-xs font-semibold text-[#111827] dark:text-[#F3F4F6] mb-1.5"
+              >
+                City
+              </label>
+              <input
+                id="checkout-city"
+                type="text"
+                value={form.city || ''}
+                onChange={(e) => setForm({ ...form, city: e.target.value })}
+                className="w-full px-3 py-2 text-sm bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#26352C] rounded-lg text-[#111827] dark:text-white focus:outline-none focus:border-[#0C831F]"
+              />
+            </div>
+            <div>
+              <label
+                htmlFor="checkout-state"
+                className="block text-xs font-semibold text-[#111827] dark:text-[#F3F4F6] mb-1.5"
+              >
+                State
+              </label>
+              <input
+                id="checkout-state"
+                type="text"
+                value={form.state || ''}
+                onChange={(e) => setForm({ ...form, state: e.target.value })}
+                className="w-full px-3 py-2 text-sm bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#26352C] rounded-lg text-[#111827] dark:text-white focus:outline-none focus:border-[#0C831F]"
+              />
+            </div>
+            <div>
+              <label
+                htmlFor="checkout-pincode"
+                className="block text-xs font-semibold text-[#111827] dark:text-[#F3F4F6] mb-1.5"
+              >
+                Pincode
+              </label>
+              <input
+                id="checkout-pincode"
+                type="text"
+                inputMode="numeric"
+                maxLength={6}
+                value={form.pincode || ''}
+                onChange={(e) =>
+                  setForm({
+                    ...form,
+                    pincode: e.target.value.replace(/\D/g, '').slice(0, 6),
+                  })
+                }
+                placeholder="530017"
+                className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#26352C] rounded-lg text-[#111827] dark:text-white focus:outline-none focus:border-[#0C831F]"
+              />
+            </div>
+          </div>
+
+          {/* Optional Delivery GPS Pin (coordinates kept completely private — stored only in DB & Sheet) */}
+          <div className="p-4 bg-[#F9FAFB] dark:bg-[#18231D] border border-[#E5E7EB] dark:border-[#26352C] rounded-xl space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="text-xs font-bold text-[#111827] dark:text-white">
+                  Delivery Location Pin (Optional)
+                </p>
+                <p className="text-[11px] text-[#6B7280] dark:text-[#9CA3AF]">
+                  Exact coordinates are never shown on the website — they are saved privately to our database and delivery sheet only.
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={deliveryGpsBusy}
+                  onClick={() => {
+                    setLocNoticeDismissed(false);
+                    void handleDetectDeliveryGps();
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 h-8 rounded-lg bg-[#0C831F] hover:bg-[#0A6E1A] text-white text-xs font-semibold cursor-pointer disabled:opacity-60"
+                >
+                  <LocateFixed className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>
+                    {deliveryGpsBusy
+                      ? 'Detecting...'
+                      : hasValidCoords
+                        ? 'Update Delivery Pin'
+                        : deliveryGpsErrorMeta.code === 'denied' || geoPermissionStatus === 'denied'
+                          ? 'Enable Location'
+                          : 'Use GPS for Delivery'}
+                  </span>
+                </button>
+                {(latInput || lngInput) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLatInput('');
+                      setLngInput('');
+                      setDeliveryGpsInfo(null);
+                      setDeliveryGpsError(null);
+                      setDeliveryGpsErrorMeta({});
+                      setForm((prev) => ({ ...prev, locationSource: 'manual' }));
+                    }}
+                    className="px-2.5 h-8 rounded-lg border border-[#E5E7EB] dark:border-[#2C3E33] text-xs font-medium text-[#4B5563] dark:text-[#D1D5DB] hover:text-[#DC2626] cursor-pointer"
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {hasValidCoords && (
+              <div className="p-2.5 rounded-lg bg-[#F0FDF4] dark:bg-[#14301E] border border-[#BBF7D0] dark:border-[#1E5631] flex items-center gap-2 text-xs text-[#166534] dark:text-[#86EFAC] font-medium">
+                <ShieldCheck className="w-4 h-4 shrink-0 text-[#0C831F] dark:text-[#4ADE80]" aria-hidden="true" />
+                <span>
+                  Delivery location pin captured and saved privately (hidden on website; sent straight to database &amp; delivery sheet).
+                </span>
+              </div>
+            )}
+
+            {deliveryGpsInfo && !hasValidCoords && (
+              <p className="text-xs text-[#0C831F] dark:text-[#4ADE80] font-medium">
+                {deliveryGpsInfo}
+              </p>
+            )}
+
+            {deliveryGpsError && deliveryGpsErrorMeta.code !== 'denied' && (
+              <p className="text-xs text-[#B91C1C] dark:text-[#FCA5A5]">{deliveryGpsError}</p>
+            )}
+
+            {deliveryGpsErrorMeta.code === 'denied' && locNoticeDismissed && (
+              <LocationPermissionNotice
+                blockedByPreview={Boolean(deliveryGpsErrorMeta.embedded || geoIsEmbedded)}
+                message={deliveryGpsError}
+                busy={deliveryGpsBusy}
+                onEnable={handleDetectDeliveryGps}
+                enableLabel="Enable Location"
+              />
+            )}
+
+            {consistency.mismatch && (
+              <div
+                role="alert"
+                className="p-3 bg-[#FFFBEB] dark:bg-[#451A03]/45 border border-[#FDE68A] dark:border-[#92400E] rounded-lg text-xs text-[#92400E] dark:text-[#FCD34D] flex items-start gap-2"
+              >
+                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                <span>
+                  {consistency.message}
+                  {consistency.distanceKm ? ` (Pin is ~${consistency.distanceKm} km away.)` : ''}
+                </span>
+              </div>
+            )}
           </div>
 
           <div>
@@ -512,9 +1145,22 @@ export function CheckoutView({ onBackToShop, onOrderConfirmed }: CheckoutViewPro
                 setForm({ ...form, deliveryInstructions: e.target.value })
               }
               placeholder="e.g., Ring doorbell once or leave at security gate"
-              className="w-full px-3.5 py-2.5 text-sm bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#26352C] rounded-lg text-[#111827] dark:text-white placeholder:text-[#9CA3AF] dark:placeholder:text-[#6B7280] focus:outline-none focus:border-[#0C831F] dark:focus:border-[#22C55E]"
+              className="w-full px-3.5 py-2.5 text-sm bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#26352C] rounded-lg text-[#111827] dark:text-white focus:outline-none focus:border-[#0C831F]"
             />
           </div>
+
+          {/* Mandatory Final Delivery Address Confirmation */}
+          <label className="p-3.5 rounded-xl bg-[#F0FDF4] dark:bg-[#14301E] border border-[#BBF7D0] dark:border-[#1E5631] flex items-start gap-2.5 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={finalConfirmed}
+              onChange={(e) => setFinalConfirmed(e.target.checked)}
+              className="mt-0.5 accent-[#0C831F]"
+            />
+            <span className="text-xs text-[#111827] dark:text-[#F3F4F6] leading-relaxed">
+              <strong>I confirm this delivery address is accurate</strong> and understand a permanent snapshot of this address{hasValidCoords ? ' and GPS pin' : ''} will be attached to this order.
+            </span>
+          </label>
 
           <button
             type="submit"
@@ -572,11 +1218,13 @@ export function CheckoutView({ onBackToShop, onOrderConfirmed }: CheckoutViewPro
               <div className="p-3 bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#26352C] rounded-xl space-y-1.5">
                 <div className="flex items-center justify-between text-[11px] font-medium">
                   <span className="text-[#4B5563] dark:text-[#D1D5DB]">
-                    {isOverLimit
-                      ? `Above ${limitKg} kg (+${formatINR(settings.extraChargePerKg)}/kg extra)`
-                      : remainingKg > 0
-                        ? `Add ${remainingKg} kg more at same ${formatINR(settings.baseCharge)} flat fee`
-                        : `Right at the ${limitKg} kg flat delivery sweet spot`}
+                    {user && isFirstOrderEligible
+                      ? 'First order offer active — FREE delivery on this order!'
+                      : isOverLimit
+                        ? `Above ${limitKg} kg (+${formatINR(settings.extraChargePerKg)}/kg extra)`
+                        : remainingKg > 0
+                          ? `Add ${remainingKg} kg more at same ${formatINR(settings.baseCharge)} flat fee`
+                          : `Right at the ${limitKg} kg flat delivery sweet spot`}
                   </span>
                   <span className="tabular-nums font-semibold text-[#0C831F] dark:text-[#4ADE80]">
                     {cartTotalWeightKg}/{limitKg} kg
@@ -601,12 +1249,31 @@ export function CheckoutView({ onBackToShop, onOrderConfirmed }: CheckoutViewPro
                 {formatINR(cartSubtotal)}
               </span>
             </div>
-            <div className="flex justify-between text-[#4B5563] dark:text-[#9CA3AF]">
+            <div className="flex justify-between items-start gap-2 text-[#4B5563] dark:text-[#9CA3AF]">
               <span>
                 Delivery &amp; Handling ({cartTotalWeightKg} kg)
+                {user && isFirstOrderEligible && (
+                  <span className="block text-[11px] font-semibold text-[#0C831F] dark:text-[#4ADE80]">
+                    1st order offer — FREE delivery!
+                  </span>
+                )}
+                {!user && (
+                  <span className="block text-[11px] font-medium text-[#0C831F] dark:text-[#4ADE80]">
+                    FREE on your 1st order after sign-in
+                  </span>
+                )}
               </span>
-              <span className="font-medium tabular-nums text-[#111827] dark:text-[#F3F4F6]">
-                {formatINR(cartDeliveryCharge)}
+              <span className="font-medium tabular-nums text-[#111827] dark:text-[#F3F4F6] text-right shrink-0">
+                {user && isFirstOrderEligible ? (
+                  <span className="inline-flex items-center gap-1.5">
+                    <span className="text-xs line-through text-[#9CA3AF]">
+                      {formatINR(cartStandardDeliveryCharge)}
+                    </span>
+                    <span className="font-bold text-[#0C831F] dark:text-[#4ADE80]">FREE</span>
+                  </span>
+                ) : (
+                  formatINR(cartDeliveryCharge)
+                )}
               </span>
             </div>
             <div className="flex justify-between gap-3 text-[#4B5563] dark:text-[#9CA3AF]">
@@ -626,7 +1293,7 @@ export function CheckoutView({ onBackToShop, onOrderConfirmed }: CheckoutViewPro
           <div className="p-3.5 bg-[#F0FDF4] dark:bg-[#14301E] border border-[#DCFCE7] dark:border-[#1E5631] rounded-xl text-xs text-[#4B5563] dark:text-[#D1D5DB] flex items-start gap-2.5">
             <ShieldCheck className="w-4 h-4 text-[#0C831F] dark:text-[#4ADE80] shrink-0 mt-0.5" />
             <span>
-              Your order total and serviceable Visakhapatnam area are verified on the server. Payment is collected on delivery or upon dispatch confirmation.
+              Your order total, serviceable area, and permanent address snapshot are verified before saving. Payment is collected on delivery.
             </span>
           </div>
         </aside>

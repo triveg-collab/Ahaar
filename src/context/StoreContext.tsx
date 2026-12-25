@@ -18,13 +18,17 @@ import {
 import {
   auth,
   authFetch,
+  clearWorkspaceAccessToken,
+  connectGoogleWorkspace,
   formatFirebaseAuthError,
+  getWorkspaceAccessToken,
   logOut,
   safeParseJson,
   signInWithGoogle,
   testFirestoreConnection,
 } from '../lib/firebase.ts';
 import {
+  checkIsFirstOrderEligible,
   loadStorefrontCatalog,
   seedFirestoreCatalogIfEmpty,
 } from '../lib/firestoreStore.ts';
@@ -49,6 +53,7 @@ interface StoreContextValue {
   adminOtpVerified: boolean;
   adminOtpToken: string | null;
   emailOtpConfigured: boolean;
+  emailMode: 'resend' | 'smtp' | 'n8n' | 'gmail_oauth';
   authError: string | null;
   isAuthModalOpen: boolean;
   setIsAuthModalOpen: (open: boolean) => void;
@@ -64,8 +69,12 @@ interface StoreContextValue {
   cartCount: number;
   cartTotalWeightKg: number;
   cartSubtotal: number;
+  cartStandardDeliveryCharge: number;
   cartDeliveryCharge: number;
   cartFinalTotal: number;
+  isFirstOrderEligible: boolean;
+  firstOrderCheckReady: boolean;
+  refreshFirstOrderEligibility: () => Promise<void>;
   isCartOpen: boolean;
   setIsCartOpen: (open: boolean) => void;
   lastAddedItem: {
@@ -88,7 +97,6 @@ interface StoreContextValue {
     sent: boolean;
     deliveryMethod: string;
     message: string;
-    previewOtp?: string;
   }>;
   verifyAdminOtp: (otp: string) => Promise<void>;
   lockAdminSession: () => void;
@@ -120,6 +128,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const adminOtpTokenRef = useRef<string | null>(null);
   const otpChallengeTokenRef = useRef<string | null>(null);
   const [emailOtpConfigured, setEmailOtpConfigured] = useState(false);
+  const [emailMode, setEmailMode] = useState<'resend' | 'smtp' | 'n8n' | 'gmail_oauth'>('gmail_oauth');
   const [authError, setAuthError] = useState<string | null>(null);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
 
@@ -134,9 +143,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [integrations, setIntegrations] = useState<IntegrationCapabilities>({
     razorpayConfigured: false,
     n8nConfigured: false,
+    googleSheetsConfigured: false,
+    googleSheetsMode: 'none',
   });
 
   const [cart, setCart] = useState<CartItem[]>(loadPersistedCart);
+  const [isFirstOrderEligible, setIsFirstOrderEligible] = useState(false);
+  const [firstOrderCheckReady, setFirstOrderCheckReady] = useState(false);
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [confirmedOrder, setConfirmedOrder] = useState<Order | null>(null);
   const [lastAddedItem, setLastAddedItem] = useState<StoreContextValue['lastAddedItem']>(null);
@@ -203,11 +216,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           isAdmin?: boolean;
           otpVerified?: boolean;
           emailDeliveryConfigured?: boolean;
+          emailMode?: 'resend' | 'smtp' | 'n8n' | 'gmail_oauth';
         }>(res);
         const adminOk = Boolean(data?.isAdmin);
         setIsAdmin(adminOk);
         setAdminOtpVerified(Boolean(data?.otpVerified));
         setEmailOtpConfigured(Boolean(data?.emailDeliveryConfigured));
+        if (data?.emailMode) {
+          setEmailMode(data.emailMode);
+        }
         return adminOk;
       } catch {
         setIsAdmin(false);
@@ -233,11 +250,24 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       .catch(() => {});
   }, [refreshCatalog]);
 
+  const refreshFirstOrderEligibility = useCallback(async (uidOverride?: string) => {
+    const uid = uidOverride || auth.currentUser?.uid;
+    if (!uid) {
+      setIsFirstOrderEligible(false);
+      setFirstOrderCheckReady(true);
+      return;
+    }
+    const eligible = await checkIsFirstOrderEligible(uid);
+    setIsFirstOrderEligible(eligible);
+    setFirstOrderCheckReady(true);
+  }, []);
+
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (nextUser) => {
       setUser(nextUser);
       setAuthReady(true);
       if (nextUser) {
+        void refreshFirstOrderEligibility(nextUser.uid);
         const adminOk = await checkServerAdminStatus();
         if (adminOk) {
           try {
@@ -254,10 +284,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setAdminOtpVerified(false);
         adminOtpTokenRef.current = null;
         setAdminOtpToken(null);
+        setIsFirstOrderEligible(false);
+        setFirstOrderCheckReady(true);
       }
     });
     return unsub;
-  }, [checkServerAdminStatus, refreshCatalog]);
+  }, [checkServerAdminStatus, refreshCatalog, refreshFirstOrderEligibility]);
 
   useEffect(() => {
     try {
@@ -373,25 +405,61 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   }, [adminOtpToken, checkServerAdminStatus, refreshCatalog]);
 
   const requestAdminOtp = useCallback(async () => {
-    const res = await authFetch('/api/admin/otp/request', { method: 'POST' });
-    const { data, isJson } = await safeParseJson<{
-      error?: string;
-      challengeToken?: string;
-      sent?: boolean;
-      deliveryMethod?: string;
-      message?: string;
-      previewOtp?: string;
-    }>(res);
-    if (!res.ok || !isJson || !data) {
-      throw new Error(data?.error || 'Could not send email verification code right now.');
+    const sendRequest = async (googleToken: string | null) => {
+      const headers: Record<string, string> = {};
+      if (googleToken) {
+        headers['X-Google-Access-Token'] = googleToken;
+      }
+      const res = await authFetch('/api/admin/otp/request', {
+        method: 'POST',
+        headers,
+      });
+      const parsed = await safeParseJson<{
+        error?: string;
+        challengeToken?: string;
+        sent?: boolean;
+        deliveryMethod?: string;
+        message?: string;
+        requiresGmailAuth?: boolean;
+      }>(res);
+      return { res, ...parsed };
+    };
+
+    let currentToken = getWorkspaceAccessToken();
+    let result = await sendRequest(currentToken);
+
+    if (
+      !result.res.ok &&
+      result.data?.requiresGmailAuth &&
+      (result.res.status === 400 || result.res.status === 401)
+    ) {
+      if (currentToken) {
+        clearWorkspaceAccessToken();
+      }
+      try {
+        const connected = await connectGoogleWorkspace();
+        currentToken = connected.accessToken;
+      } catch (err) {
+        throw new Error(formatFirebaseAuthError(err));
+      }
+      result = await sendRequest(currentToken);
     }
+
+    if (!result.res.ok || !result.isJson || !result.data?.sent) {
+      throw new Error(
+        result.data?.error || 'Could not send real verification code to your email right now.',
+      );
+    }
+
     otpChallengeTokenRef.current =
-      typeof data.challengeToken === 'string' ? data.challengeToken : null;
-    return data as {
-      sent: boolean;
-      deliveryMethod: string;
-      message: string;
-      previewOtp?: string;
+      typeof result.data.challengeToken === 'string' ? result.data.challengeToken : null;
+
+    return {
+      sent: true,
+      deliveryMethod: result.data.deliveryMethod || 'gmail_oauth',
+      message:
+        result.data.message ||
+        'A real 6-digit verification code has been sent to your authorized email inbox.',
     };
   }, []);
 
@@ -443,7 +511,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       (acc, item) => acc + item.unitPrice * item.units,
       0,
     );
-    const cartDeliveryCharge = computeDeliveryCharge(cartTotalWeightKg, settings);
+    const cartStandardDeliveryCharge = computeDeliveryCharge(cartTotalWeightKg, settings);
+    const applyFreeFirstOrder = Boolean(user && isFirstOrderEligible);
+    const cartDeliveryCharge = applyFreeFirstOrder ? 0 : cartStandardDeliveryCharge;
     const cartFinalTotal =
       cartSubtotal > 0 ? Math.round((cartSubtotal + cartDeliveryCharge) * 100) / 100 : 0;
 
@@ -451,10 +521,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       cartCount,
       cartTotalWeightKg,
       cartSubtotal,
+      cartStandardDeliveryCharge,
       cartDeliveryCharge,
       cartFinalTotal,
     };
-  }, [cart, settings]);
+  }, [cart, settings, user, isFirstOrderEligible]);
 
   const value: StoreContextValue = {
     user,
@@ -464,6 +535,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     adminOtpVerified,
     adminOtpToken,
     emailOtpConfigured,
+    emailMode,
     authError,
     isAuthModalOpen,
     setIsAuthModalOpen,
@@ -477,6 +549,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     integrations,
     cart,
     ...totals,
+    isFirstOrderEligible,
+    firstOrderCheckReady,
+    refreshFirstOrderEligibility: async () => refreshFirstOrderEligibility(),
     isCartOpen,
     setIsCartOpen,
     lastAddedItem,

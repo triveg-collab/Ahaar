@@ -21,6 +21,7 @@ export function ProductCard({ product, highlighted = false, onOpenRecipe }: Prod
   const defaultOption = options.includes('500 g') ? '500 g' : options[0];
   const [selectedOption, setSelectedOption] = useState<string>(defaultOption);
   const [customGrams, setCustomGrams] = useState<number>(750);
+  const [customGramsInput, setCustomGramsInput] = useState<string>('750');
 
   const isCustomSelected = selectedOption === 'Custom';
   const effectiveWeightGrams = useMemo(
@@ -182,10 +183,24 @@ export function ProductCard({ product, highlighted = false, onOpenRecipe }: Prod
                 min={100}
                 max={10000}
                 step={50}
-                value={customGrams}
-                onChange={(e) =>
-                  setCustomGrams(Math.max(100, Math.min(10000, Number(e.target.value) || 250)))
-                }
+                value={customGramsInput}
+                onChange={(e) => {
+                  const raw = e.target.value;
+                  setCustomGramsInput(raw);
+                  const num = Number(raw);
+                  if (raw.trim() !== '' && Number.isFinite(num) && num >= 100) {
+                    setCustomGrams(Math.min(10000, Math.round(num)));
+                  }
+                }}
+                onBlur={() => {
+                  const num = Number(customGramsInput);
+                  const clamped =
+                    customGramsInput.trim() === '' || !Number.isFinite(num)
+                      ? 250
+                      : Math.max(100, Math.min(10000, Math.round(num)));
+                  setCustomGrams(clamped);
+                  setCustomGramsInput(String(clamped));
+                }}
                 className="w-20 px-2 h-8 text-xs tabular-nums border border-[#E5E7EB] dark:border-[#2C3E33] rounded-md bg-white dark:bg-[#1A251F] text-[#111827] dark:text-white focus:border-[#0C831F]"
               />
             </div>

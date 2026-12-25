@@ -7,6 +7,7 @@ import {
   Phone,
   RefreshCw,
   RotateCcw,
+  ShieldCheck,
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext.tsx';
 import { resolveFreshProductImage } from '../data/seedCatalog.ts';
@@ -16,6 +17,7 @@ import {
   getOrderTimestampMs,
   subscribeCustomerOrders,
 } from '../lib/firestoreStore.ts';
+import { getOrderSnapshot, isSafeGoogleMapsUrl } from '../lib/location.ts';
 import { formatINR } from '../lib/pricing.ts';
 import type { Order, OrderItem } from '../types/ahar.ts';
 import { AuthErrorAlert, GoogleMark } from './AuthModal.tsx';
@@ -399,13 +401,39 @@ export function MyOrdersView({ onBackToShop }: { onBackToShop: () => void }) {
                     <p className="text-sm font-medium text-[#111827] dark:text-[#F3F4F6] leading-snug">
                       {ord.itemsSummary}
                     </p>
-                    <p className="inline-flex items-start gap-1 text-xs text-[#6B7280] dark:text-[#9CA3AF]">
-                      <MapPin className="w-3.5 h-3.5 text-[#0C831F] dark:text-[#4ADE80] shrink-0 mt-0.5" aria-hidden="true" />
-                      <span>
-                        {ord.flatNumber}, {ord.deliveryArea}
-                        {ord.landmark ? ` (Near ${ord.landmark})` : ''} · {ord.deliveryTiming}
-                      </span>
-                    </p>
+                    {(() => {
+                      const snap = getOrderSnapshot(ord);
+                      const hasMaps = isSafeGoogleMapsUrl(snap.googleMapsUrl);
+                      const showReceiver =
+                        snap.receiverName &&
+                        (snap.receiverName !== ord.customerName ||
+                          snap.receiverMobile !== ord.mobileNumber);
+                      return (
+                        <div className="space-y-1">
+                          <p className="inline-flex items-start gap-1 text-xs text-[#6B7280] dark:text-[#9CA3AF]">
+                            <MapPin className="w-3.5 h-3.5 text-[#0C831F] dark:text-[#4ADE80] shrink-0 mt-0.5" aria-hidden="true" />
+                            <span>
+                              {snap.fullFormattedAddress ||
+                                `${ord.flatNumber}, ${ord.deliveryArea}${ord.landmark ? ` (Near ${ord.landmark})` : ''}`}{' '}
+                              · {ord.deliveryTiming}
+                            </span>
+                          </p>
+                          <div className="flex flex-wrap items-center gap-3 text-[11px]">
+                            {showReceiver && (
+                              <span className="text-[#4B5563] dark:text-[#D1D5DB]">
+                                Receiver: <strong>{snap.receiverName}</strong> ({snap.receiverMobile})
+                              </span>
+                            )}
+                            {hasMaps && (
+                              <span className="inline-flex items-center gap-1 font-medium text-[#0C831F] dark:text-[#4ADE80]">
+                                <ShieldCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                                <span>Delivery pin saved privately</span>
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })()}
                   </div>
 
                   <div className="text-right shrink-0">
@@ -427,7 +455,12 @@ export function MyOrdersView({ onBackToShop }: { onBackToShop: () => void }) {
                     Items: <strong className="text-[#111827] dark:text-white">{formatINR(ord.subtotal)}</strong>
                   </span>
                   <span>
-                    Delivery: <strong className="text-[#111827] dark:text-white">{formatINR(ord.deliveryCharge)}</strong>
+                    Delivery:{' '}
+                    {ord.deliveryCharge === 0 ? (
+                      <strong className="text-[#0C831F] dark:text-[#4ADE80]">FREE (1st Order)</strong>
+                    ) : (
+                      <strong className="text-[#111827] dark:text-white">{formatINR(ord.deliveryCharge)}</strong>
+                    )}
                   </span>
                   <span>
                     Payment:{' '}
