@@ -106,6 +106,7 @@ export interface CustomerAddress {
   userId: string;
   receiverName: string;
   receiverMobile: string;
+  alternateMobile?: string;
   houseFlatNumber: string;
   streetRoad: string;
   area: string;
@@ -135,6 +136,7 @@ export interface OrderAddressSnapshot {
   addressId?: string;
   receiverName: string;
   receiverMobile: string;
+  alternateMobile?: string;
   houseFlatNumber: string;
   streetRoad: string;
   area: string;
@@ -208,6 +210,7 @@ export interface CheckoutFormInput {
   mobileNumber: string;
   receiverName?: string;
   receiverMobile?: string;
+  alternateMobile?: string;
   selectedAddressId?: string;
   addressType?: AddressType;
   deliveryArea: string;

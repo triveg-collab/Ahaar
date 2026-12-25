@@ -159,9 +159,11 @@ export function buildSheetsRowFromOrder(
   const customerName = String(
     order.customerName || snapshot?.receiverName || '',
   ).trim();
-  const mobileNumber = String(
+  const primaryMobile = String(
     order.mobileNumber || snapshot?.receiverMobile || '',
   ).trim();
+  const altMobile = String(snapshot?.alternateMobile || '').trim();
+  const mobileNumber = altMobile ? `${primaryMobile} / Alt: ${altMobile}` : primaryMobile;
   const area = String(snapshot?.area || order.deliveryArea || '').trim();
 
   const formattedFromSnapshot = String(snapshot?.fullFormattedAddress || '').trim();

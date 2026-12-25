@@ -110,9 +110,11 @@ export function OrderConfirmationView({
                     </span>
                   </div>
                   {(snap.receiverName !== order.customerName ||
-                    snap.receiverMobile !== order.mobileNumber) && (
+                    snap.receiverMobile !== order.mobileNumber ||
+                    snap.alternateMobile) && (
                     <p className="text-[11px] text-[#4B5563] dark:text-[#D1D5DB]">
                       Receiver: <strong className="text-[#111827] dark:text-white">{snap.receiverName}</strong> ({snap.receiverMobile})
+                      {snap.alternateMobile ? ` · Alt: ${snap.alternateMobile}` : ''}
                     </p>
                   )}
                   {hasMaps && (
@@ -200,9 +202,7 @@ export function OrderConfirmationView({
                 <span>Delivery &amp; Handling</span>
                 <span className="font-medium text-[#111827] dark:text-[#F3F4F6] tabular-nums">
                   {order.deliveryCharge === 0 ? (
-                    <span className="font-bold text-[#0C831F] dark:text-[#4ADE80]">
-                      FREE (1st Order Offer)
-                    </span>
+                    <span className="font-bold text-[#0C831F] dark:text-[#4ADE80]">FREE</span>
                   ) : (
                     formatINR(order.deliveryCharge)
                   )}

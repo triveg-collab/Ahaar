@@ -47,6 +47,7 @@ interface AddressFormState {
   id: string;
   receiverName: string;
   receiverMobile: string;
+  alternateMobile: string;
   houseFlatNumber: string;
   streetRoad: string;
   area: string;
@@ -65,6 +66,7 @@ const EMPTY_FORM: AddressFormState = {
   id: '',
   receiverName: '',
   receiverMobile: '',
+  alternateMobile: '',
   houseFlatNumber: '',
   streetRoad: '',
   area: '',
@@ -217,6 +219,7 @@ export function MyAddressesView({
       id: addr.id,
       receiverName: addr.receiverName,
       receiverMobile: addr.receiverMobile,
+      alternateMobile: addr.alternateMobile || '',
       houseFlatNumber: addr.houseFlatNumber,
       streetRoad: addr.streetRoad,
       area: addr.area,
@@ -286,6 +289,7 @@ export function MyAddressesView({
           id: form.id,
           receiverName: form.receiverName,
           receiverMobile: form.receiverMobile,
+          alternateMobile: form.alternateMobile,
           houseFlatNumber: form.houseFlatNumber,
           streetRoad: form.streetRoad,
           area: form.area,
@@ -589,6 +593,25 @@ export function MyAddressesView({
                 value={form.receiverMobile}
                 onChange={(e) => setForm({ ...form, receiverMobile: e.target.value })}
                 placeholder="10-digit mobile number"
+                className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#2C3E33] rounded-lg text-[#111827] dark:text-white focus:outline-none focus:border-[#0C831F] dark:focus:border-[#22C55E]"
+              />
+            </div>
+
+            <div className="sm:col-span-2">
+              <label
+                htmlFor="addr-alternate-mobile"
+                className="block text-xs font-semibold text-[#111827] dark:text-[#F3F4F6] mb-1.5"
+              >
+                Alternative Mobile Number{' '}
+                <span className="font-normal text-[#6B7280] dark:text-[#9CA3AF]">(Optional)</span>
+              </label>
+              <input
+                id="addr-alternate-mobile"
+                type="tel"
+                maxLength={15}
+                value={form.alternateMobile}
+                onChange={(e) => setForm({ ...form, alternateMobile: e.target.value })}
+                placeholder="Backup 10-digit number for delivery calls"
                 className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#2C3E33] rounded-lg text-[#111827] dark:text-white focus:outline-none focus:border-[#0C831F] dark:focus:border-[#22C55E]"
               />
             </div>
@@ -1014,6 +1037,7 @@ export function MyAddressesView({
                     </p>
                     <p className="text-xs font-mono tabular-nums text-[#4B5563] dark:text-[#9CA3AF]">
                       {addr.receiverMobile}
+                      {addr.alternateMobile ? ` · Alt: ${addr.alternateMobile}` : ''}
                     </p>
                   </div>
 

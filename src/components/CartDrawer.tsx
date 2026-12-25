@@ -10,15 +10,12 @@ interface CartDrawerProps {
 
 export function CartDrawer({ onProceedToCheckout }: CartDrawerProps) {
   const {
-    user,
     cart,
     cartCount,
     cartTotalWeightKg,
     cartSubtotal,
-    cartStandardDeliveryCharge,
     cartDeliveryCharge,
     cartFinalTotal,
-    isFirstOrderEligible,
     settings,
     isCartOpen,
     setIsCartOpen,
@@ -234,31 +231,12 @@ export function CartDrawer({ onProceedToCheckout }: CartDrawerProps) {
               <div className="flex justify-between items-start gap-2 text-[#4B5563] dark:text-[#9CA3AF]">
                 <span>
                   Delivery &amp; Handling
-                  {user && isFirstOrderEligible ? (
-                    <span className="block text-[11px] font-semibold text-[#0C831F] dark:text-[#4ADE80]">
-                      FREE delivery applied — 1st order offer!
-                    </span>
-                  ) : !user ? (
-                    <span className="block text-[11px] font-medium text-[#0C831F] dark:text-[#4ADE80]">
-                      FREE on your 1st order! Sign in at checkout to claim.
-                    </span>
-                  ) : (
-                    <span className="block text-[11px] text-[#6B7280] dark:text-[#7E9084]">
-                      {formatINR(settings.baseCharge)} up to {weightLimit} kg · +{formatINR(settings.extraChargePerKg)}/kg extra
-                    </span>
-                  )}
+                  <span className="block text-[11px] text-[#6B7280] dark:text-[#7E9084]">
+                    {formatINR(settings.baseCharge)} up to {weightLimit} kg · +{formatINR(settings.extraChargePerKg)}/kg extra
+                  </span>
                 </span>
                 <span className="tabular-nums font-medium text-[#111827] dark:text-white text-right shrink-0">
-                  {user && isFirstOrderEligible ? (
-                    <span className="inline-flex items-center gap-1.5">
-                      <span className="text-xs line-through text-[#9CA3AF]">
-                        {formatINR(cartStandardDeliveryCharge)}
-                      </span>
-                      <span className="font-bold text-[#0C831F] dark:text-[#4ADE80]">FREE</span>
-                    </span>
-                  ) : (
-                    formatINR(cartDeliveryCharge)
-                  )}
+                  {formatINR(cartDeliveryCharge)}
                 </span>
               </div>
               <div className="pt-2 border-t border-[#E5E7EB] dark:border-[#26352C] flex justify-between items-baseline font-bold text-[#111827] dark:text-white">

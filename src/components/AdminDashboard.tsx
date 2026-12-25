@@ -2164,6 +2164,11 @@ export function AdminDashboard() {
                     </p>
                     <p>
                       Receiver: <strong className="text-[#111827] dark:text-white">{snap.receiverName}</strong> ({snap.receiverMobile})
+                      {snap.alternateMobile ? (
+                        <span className="text-[#0C831F] dark:text-[#4ADE80] font-medium">
+                          {' '}· Alt: {snap.alternateMobile}
+                        </span>
+                      ) : null}
                     </p>
                   </div>
 

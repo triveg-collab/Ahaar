@@ -142,13 +142,14 @@ service cloud.firestore {
           'fullFormattedAddress', 'addressType', 'locationConfirmed', 'locationMismatchWarning'
         ])
         && snap.keys().hasOnly([
-          'addressId', 'receiverName', 'receiverMobile', 'houseFlatNumber', 'streetRoad',
+          'addressId', 'receiverName', 'receiverMobile', 'alternateMobile', 'houseFlatNumber', 'streetRoad',
           'area', 'city', 'state', 'pincode', 'landmark',
           'fullFormattedAddress', 'addressType', 'latitude', 'longitude',
           'googleMapsUrl', 'locationConfirmed', 'locationMismatchWarning'
         ])
         && snap.receiverName is string && snap.receiverName.size() >= 2 && snap.receiverName.size() <= 120
         && snap.receiverMobile is string && snap.receiverMobile.size() >= 10 && snap.receiverMobile.size() <= 15
+        && (!snap.keys().hasAny(['alternateMobile']) || (snap.alternateMobile is string && (snap.alternateMobile.size() == 0 || (snap.alternateMobile.size() >= 10 && snap.alternateMobile.size() <= 15 && snap.alternateMobile.matches('^[0-9+\\-\\s]{10,15}$')))))
         && snap.houseFlatNumber is string && snap.houseFlatNumber.size() >= 1 && snap.houseFlatNumber.size() <= 80
         && snap.streetRoad is string && snap.streetRoad.size() >= 3 && snap.streetRoad.size() <= 300
         && snap.area is string && snap.area.size() >= 2 && snap.area.size() <= 100
@@ -285,7 +286,7 @@ service cloud.firestore {
           'addressType', 'isDefault', 'createdAt', 'updatedAt'
         ])
         && data.keys().hasOnly([
-          'id', 'userId', 'receiverName', 'receiverMobile', 'houseFlatNumber',
+          'id', 'userId', 'receiverName', 'receiverMobile', 'alternateMobile', 'houseFlatNumber',
           'streetRoad', 'area', 'city', 'state', 'pincode', 'landmark',
           'latitude', 'longitude', 'googleMapsUrl', 'addressType', 'isDefault',
           'locationConfirmed', 'locationMismatchWarning', 'createdAt', 'updatedAt'
@@ -296,6 +297,7 @@ service cloud.firestore {
         && isValidId(data.userId)
         && data.receiverName is string && data.receiverName.size() >= 2 && data.receiverName.size() <= 120
         && data.receiverMobile is string && data.receiverMobile.size() >= 10 && data.receiverMobile.size() <= 15 && data.receiverMobile.matches('^[0-9+\\-\\s]{10,15}$')
+        && (!data.keys().hasAny(['alternateMobile']) || (data.alternateMobile is string && (data.alternateMobile.size() == 0 || (data.alternateMobile.size() >= 10 && data.alternateMobile.size() <= 15 && data.alternateMobile.matches('^[0-9+\\-\\s]{10,15}$')))))
         && data.houseFlatNumber is string && data.houseFlatNumber.size() >= 1 && data.houseFlatNumber.size() <= 80
         && data.streetRoad is string && data.streetRoad.size() >= 3 && data.streetRoad.size() <= 220
         && data.area is string && data.area.size() >= 2 && data.area.size() <= 100
@@ -504,7 +506,7 @@ service cloud.firestore {
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
           && incoming().diff(existing()).affectedKeys().hasOnly([
-            'receiverName', 'receiverMobile', 'houseFlatNumber', 'streetRoad',
+            'receiverName', 'receiverMobile', 'alternateMobile', 'houseFlatNumber', 'streetRoad',
             'area', 'city', 'state', 'pincode', 'landmark',
             'latitude', 'longitude', 'googleMapsUrl', 'addressType', 'isDefault',
             'locationConfirmed', 'locationMismatchWarning', 'updatedAt'

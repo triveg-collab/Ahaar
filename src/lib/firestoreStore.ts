@@ -441,21 +441,6 @@ export async function fetchCustomerOrders(uid: string): Promise<Order[]> {
   }
 }
 
-export async function checkIsFirstOrderEligible(uid: string): Promise<boolean> {
-  if (!uid) return false;
-  try {
-    const q = query(
-      collection(db, 'orders'),
-      where('userId', '==', uid),
-      limit(1),
-    );
-    const snap = await getDocs(q);
-    return snap.empty;
-  } catch {
-    return false;
-  }
-}
-
 export function subscribeCustomerOrders(
   uid: string,
   onOrders: (orders: Order[]) => void,
@@ -669,6 +654,12 @@ export async function saveUserAddress(
     .trim()
     .slice(0, 15);
   const digits = receiverMobile.replace(/\D/g, '');
+  const alternateMobile = String(input.alternateMobile || '')
+    .replace(/[^0-9+\-\s]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 15);
+  const altDigits = alternateMobile.replace(/\D/g, '');
   const houseFlatNumber = String(input.houseFlatNumber || '').trim().slice(0, 80);
   const streetRoad = String(input.streetRoad || '').trim().slice(0, 220);
   const area = String(input.area || '').trim().slice(0, 100);
@@ -682,6 +673,12 @@ export async function saveUserAddress(
   if (receiverName.length < 2) throw new Error('Please enter receiver name (at least 2 characters).');
   if (digits.length < 10 || digits.length > 13 || !/^[0-9+\-\s]{10,15}$/.test(receiverMobile)) {
     throw new Error('Please enter a valid 10-digit receiver mobile number.');
+  }
+  if (
+    alternateMobile &&
+    (altDigits.length < 10 || altDigits.length > 13 || !/^[0-9+\-\s]{10,15}$/.test(alternateMobile))
+  ) {
+    throw new Error('Please enter a valid 10-digit alternative mobile number, or leave it blank.');
   }
   if (!houseFlatNumber) throw new Error('Please enter House / Flat number.');
   if (streetRoad.length < 3) throw new Error('Please enter Street / Road name.');
@@ -719,6 +716,7 @@ export async function saveUserAddress(
     userId: uid,
     receiverName,
     receiverMobile,
+    alternateMobile,
     houseFlatNumber,
     streetRoad,
     area,
@@ -760,6 +758,7 @@ export async function saveUserAddress(
       batch.update(ref, {
         receiverName: payload.receiverName,
         receiverMobile: payload.receiverMobile,
+        alternateMobile: payload.alternateMobile,
         houseFlatNumber: payload.houseFlatNumber,
         streetRoad: payload.streetRoad,
         area: payload.area,
@@ -1033,10 +1032,7 @@ export async function placeVerifiedDirectOrder(params: {
   }
 
   const totalWeightKg = Number((totalGrams / 1000).toFixed(2));
-  const isFirstOrder = await checkIsFirstOrderEligible(uid);
-  const deliveryCharge = isFirstOrder
-    ? 0
-    : computeDeliveryCharge(totalWeightKg, catalog.settings);
+  const deliveryCharge = computeDeliveryCharge(totalWeightKg, catalog.settings);
   const finalTotal = Math.round((subtotal + deliveryCharge) * 100) / 100;
   const orderRand = Math.random().toString(36).slice(2, 10);
   const orderId = `ord_${Date.now()}_${orderRand}`;
@@ -1058,6 +1054,21 @@ export async function placeVerifiedDirectOrder(params: {
     .trim()
     .slice(0, 15);
   const receiverMobile = rawReceiverMobile.length >= 10 ? rawReceiverMobile : sanitizedMobile;
+  const rawAlternateMobile = String(customer.alternateMobile || '')
+    .replace(/[^0-9+\-\s]/g, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 15);
+  const altMobileDigits = rawAlternateMobile.replace(/\D/g, '');
+  if (
+    rawAlternateMobile &&
+    (altMobileDigits.length < 10 ||
+      altMobileDigits.length > 13 ||
+      !/^[0-9+\-\s]{10,15}$/.test(rawAlternateMobile))
+  ) {
+    throw new Error('Please enter a valid 10-digit alternative mobile number, or leave it blank.');
+  }
+  const alternateMobile = rawAlternateMobile;
   const city = String(customer.city || approvedArea.city || 'Visakhapatnam').trim().slice(0, 80);
   const state = String(customer.state || 'Andhra Pradesh').trim().slice(0, 80);
   const pincode = String(customer.pincode || approvedArea.pincode || '')
@@ -1083,6 +1094,7 @@ export async function placeVerifiedDirectOrder(params: {
     addressId: String(customer.selectedAddressId || '').slice(0, 128),
     receiverName,
     receiverMobile,
+    ...(alternateMobile ? { alternateMobile } : {}),
     houseFlatNumber: flatNumber,
     streetRoad: fullAddress,
     area: approvedArea.name,

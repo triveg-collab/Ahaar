@@ -28,7 +28,6 @@ import {
   testFirestoreConnection,
 } from '../lib/firebase.ts';
 import {
-  checkIsFirstOrderEligible,
   loadStorefrontCatalog,
   seedFirestoreCatalogIfEmpty,
 } from '../lib/firestoreStore.ts';
@@ -69,12 +68,8 @@ interface StoreContextValue {
   cartCount: number;
   cartTotalWeightKg: number;
   cartSubtotal: number;
-  cartStandardDeliveryCharge: number;
   cartDeliveryCharge: number;
   cartFinalTotal: number;
-  isFirstOrderEligible: boolean;
-  firstOrderCheckReady: boolean;
-  refreshFirstOrderEligibility: () => Promise<void>;
   isCartOpen: boolean;
   setIsCartOpen: (open: boolean) => void;
   lastAddedItem: {
@@ -148,8 +143,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   });
 
   const [cart, setCart] = useState<CartItem[]>(loadPersistedCart);
-  const [isFirstOrderEligible, setIsFirstOrderEligible] = useState(false);
-  const [firstOrderCheckReady, setFirstOrderCheckReady] = useState(false);
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [confirmedOrder, setConfirmedOrder] = useState<Order | null>(null);
   const [lastAddedItem, setLastAddedItem] = useState<StoreContextValue['lastAddedItem']>(null);
@@ -250,24 +243,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       .catch(() => {});
   }, [refreshCatalog]);
 
-  const refreshFirstOrderEligibility = useCallback(async (uidOverride?: string) => {
-    const uid = uidOverride || auth.currentUser?.uid;
-    if (!uid) {
-      setIsFirstOrderEligible(false);
-      setFirstOrderCheckReady(true);
-      return;
-    }
-    const eligible = await checkIsFirstOrderEligible(uid);
-    setIsFirstOrderEligible(eligible);
-    setFirstOrderCheckReady(true);
-  }, []);
-
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (nextUser) => {
       setUser(nextUser);
       setAuthReady(true);
       if (nextUser) {
-        void refreshFirstOrderEligibility(nextUser.uid);
         const adminOk = await checkServerAdminStatus();
         if (adminOk) {
           try {
@@ -284,12 +264,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setAdminOtpVerified(false);
         adminOtpTokenRef.current = null;
         setAdminOtpToken(null);
-        setIsFirstOrderEligible(false);
-        setFirstOrderCheckReady(true);
       }
     });
     return unsub;
-  }, [checkServerAdminStatus, refreshCatalog, refreshFirstOrderEligibility]);
+  }, [checkServerAdminStatus, refreshCatalog]);
 
   useEffect(() => {
     try {
@@ -511,9 +489,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       (acc, item) => acc + item.unitPrice * item.units,
       0,
     );
-    const cartStandardDeliveryCharge = computeDeliveryCharge(cartTotalWeightKg, settings);
-    const applyFreeFirstOrder = Boolean(user && isFirstOrderEligible);
-    const cartDeliveryCharge = applyFreeFirstOrder ? 0 : cartStandardDeliveryCharge;
+    const cartDeliveryCharge = computeDeliveryCharge(cartTotalWeightKg, settings);
     const cartFinalTotal =
       cartSubtotal > 0 ? Math.round((cartSubtotal + cartDeliveryCharge) * 100) / 100 : 0;
 
@@ -521,11 +497,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       cartCount,
       cartTotalWeightKg,
       cartSubtotal,
-      cartStandardDeliveryCharge,
       cartDeliveryCharge,
       cartFinalTotal,
     };
-  }, [cart, settings, user, isFirstOrderEligible]);
+  }, [cart, settings]);
 
   const value: StoreContextValue = {
     user,
@@ -549,9 +524,6 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     integrations,
     cart,
     ...totals,
-    isFirstOrderEligible,
-    firstOrderCheckReady,
-    refreshFirstOrderEligibility: async () => refreshFirstOrderEligibility(),
     isCartOpen,
     setIsCartOpen,
     lastAddedItem,

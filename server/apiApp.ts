@@ -327,45 +327,6 @@ async function fetchFirestoreCollection<T>(
   }
 }
 
-async function isUserFirstOrder(uid: string, bearerToken?: string): Promise<boolean> {
-  if (!uid) return false;
-  try {
-    const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
-    };
-    if (bearerToken) {
-      headers.Authorization = `Bearer ${bearerToken}`;
-    }
-    const res = await fetch(`${FIRESTORE_BASE_URL}:runQuery`, {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({
-        structuredQuery: {
-          from: [{ collectionId: 'orders' }],
-          where: {
-            fieldFilter: {
-              field: { fieldPath: 'userId' },
-              op: 'EQUAL',
-              value: { stringValue: uid },
-            },
-          },
-          limit: 1,
-        },
-      }),
-    });
-    if (!res.ok) {
-      return false;
-    }
-    const parsed = await res.json().catch(() => null);
-    if (!Array.isArray(parsed)) return false;
-    const hasExistingOrder = parsed.some(
-      (row: { document?: { name?: string } }) => Boolean(row?.document?.name),
-    );
-    return !hasExistingOrder;
-  } catch {
-    return false;
-  }
-}
 
 async function fetchFirestoreDocument<T>(
   docPath: string,
@@ -1024,7 +985,7 @@ async function sendOrderConfirmationEmailBestEffort(params: {
   if (!params.to || (!process.env.RESEND_API_KEY?.trim() && !isSmtpConfigured())) {
     return;
   }
-  const deliveryText = params.deliveryCharge === 0 ? 'FREE (1st Order Offer)' : `₹${params.deliveryCharge}`;
+  const deliveryText = params.deliveryCharge === 0 ? 'FREE' : `₹${params.deliveryCharge}`;
   const subject = `AHAAR Order Confirmed — ${params.orderNumber}`;
   const text = [
     `Hi ${params.customerName},`,
@@ -1441,10 +1402,7 @@ export function createApiApp(): express.Express {
         }
 
         const totalWeightKg = Number((totalGrams / 1000).toFixed(2));
-        const isFirstOrder = await isUserFirstOrder(req.user!.uid, req.idToken);
-        const deliveryCharge = isFirstOrder
-          ? 0
-          : computeDeliveryCharge(totalWeightKg, settings);
+        const deliveryCharge = computeDeliveryCharge(totalWeightKg, settings);
         const finalTotal = Math.round((subtotal + deliveryCharge) * 100) / 100;
         const amountPaise = Math.round(finalTotal * 100);
 
@@ -1999,10 +1957,7 @@ export function createApiApp(): express.Express {
         }
 
         const totalWeightKg = Number((totalGrams / 1000).toFixed(2));
-        const isFirstOrder = await isUserFirstOrder(req.user!.uid, req.idToken);
-        const deliveryCharge = isFirstOrder
-          ? 0
-          : computeDeliveryCharge(totalWeightKg, settings);
+        const deliveryCharge = computeDeliveryCharge(totalWeightKg, settings);
         const finalTotal = Math.round((subtotal + deliveryCharge) * 100) / 100;
         const orderId = `ord_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
         const orderNumber = generateOrderNumber();
@@ -2023,6 +1978,23 @@ export function createApiApp(): express.Express {
           .replace(/\s+/g, ' ')
           .trim()
           .slice(0, 15);
+        const alternateMobile = String(customerInput.alternateMobile || '')
+          .replace(/[^0-9+\-\s]/g, '')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .slice(0, 15);
+        const altDigits = alternateMobile.replace(/\D/g, '');
+        if (
+          alternateMobile &&
+          (altDigits.length < 10 ||
+            altDigits.length > 13 ||
+            !/^[0-9+\-\s]{10,15}$/.test(alternateMobile))
+        ) {
+          res.status(400).json({
+            error: 'Please enter a valid 10-digit alternative mobile number, or leave it blank.',
+          });
+          return;
+        }
         const city = String(customerInput.city || approvedArea.city || 'Visakhapatnam')
           .trim()
           .slice(0, 80);
@@ -2056,6 +2028,7 @@ export function createApiApp(): express.Express {
           addressId: String(customerInput.selectedAddressId || '').slice(0, 128),
           receiverName: receiverName.length >= 2 ? receiverName : customerName,
           receiverMobile: receiverMobile.length >= 10 ? receiverMobile : mobileNumber,
+          ...(alternateMobile ? { alternateMobile } : {}),
           houseFlatNumber: flatNumber,
           streetRoad: fullAddress,
           area: approvedArea.name,
@@ -2103,6 +2076,9 @@ export function createApiApp(): express.Express {
           mobileNumber,
           receiverName: deliveryAddressSnapshot.receiverName,
           receiverMobile: deliveryAddressSnapshot.receiverMobile,
+          ...(deliveryAddressSnapshot.alternateMobile
+            ? { alternateMobile: deliveryAddressSnapshot.alternateMobile }
+            : {}),
           deliveryArea: approvedArea.name,
           fullAddress,
           flatNumber,

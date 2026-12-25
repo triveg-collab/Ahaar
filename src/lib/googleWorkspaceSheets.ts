@@ -59,7 +59,12 @@ export function buildClientSheetsRowFromOrder(order: Order): (string | number)[]
   return [
     sanitizeCell(order.orderNumber, 40),
     sanitizeCell(order.customerName || snap.receiverName, 120),
-    sanitizeCell(order.mobileNumber || snap.receiverMobile, 20),
+    sanitizeCell(
+      `${order.mobileNumber || snap.receiverMobile || ''}${
+        snap.alternateMobile ? ` / Alt: ${snap.alternateMobile}` : ''
+      }`,
+      45,
+    ),
     sanitizeCell(snap.fullFormattedAddress, 600),
     sanitizeCell(snap.area || order.deliveryArea, 100),
     lat,

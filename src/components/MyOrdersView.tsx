@@ -405,9 +405,10 @@ export function MyOrdersView({ onBackToShop }: { onBackToShop: () => void }) {
                       const snap = getOrderSnapshot(ord);
                       const hasMaps = isSafeGoogleMapsUrl(snap.googleMapsUrl);
                       const showReceiver =
-                        snap.receiverName &&
-                        (snap.receiverName !== ord.customerName ||
-                          snap.receiverMobile !== ord.mobileNumber);
+                        Boolean(snap.alternateMobile) ||
+                        (snap.receiverName &&
+                          (snap.receiverName !== ord.customerName ||
+                            snap.receiverMobile !== ord.mobileNumber));
                       return (
                         <div className="space-y-1">
                           <p className="inline-flex items-start gap-1 text-xs text-[#6B7280] dark:text-[#9CA3AF]">
@@ -422,6 +423,7 @@ export function MyOrdersView({ onBackToShop }: { onBackToShop: () => void }) {
                             {showReceiver && (
                               <span className="text-[#4B5563] dark:text-[#D1D5DB]">
                                 Receiver: <strong>{snap.receiverName}</strong> ({snap.receiverMobile})
+                                {snap.alternateMobile ? ` · Alt: ${snap.alternateMobile}` : ''}
                               </span>
                             )}
                             {hasMaps && (
@@ -457,7 +459,7 @@ export function MyOrdersView({ onBackToShop }: { onBackToShop: () => void }) {
                   <span>
                     Delivery:{' '}
                     {ord.deliveryCharge === 0 ? (
-                      <strong className="text-[#0C831F] dark:text-[#4ADE80]">FREE (1st Order)</strong>
+                      <strong className="text-[#0C831F] dark:text-[#4ADE80]">FREE</strong>
                     ) : (
                       <strong className="text-[#111827] dark:text-white">{formatINR(ord.deliveryCharge)}</strong>
                     )}

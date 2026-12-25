@@ -70,11 +70,8 @@ export function CheckoutView({
     cart,
     cartTotalWeightKg,
     cartSubtotal,
-    cartStandardDeliveryCharge,
     cartDeliveryCharge,
     cartFinalTotal,
-    isFirstOrderEligible,
-    refreshFirstOrderEligibility,
     deliveryAreas,
     settings,
     clearCart,
@@ -95,6 +92,7 @@ export function CheckoutView({
     mobileNumber: '',
     receiverName: '',
     receiverMobile: '',
+    alternateMobile: '',
     addressType: 'home',
     deliveryArea: '',
     city: 'Visakhapatnam',
@@ -146,6 +144,7 @@ export function CheckoutView({
       selectedAddressId: addr.id,
       receiverName: addr.receiverName,
       receiverMobile: addr.receiverMobile,
+      alternateMobile: addr.alternateMobile || '',
       addressType: addr.addressType || 'home',
       deliveryArea: addr.area,
       city: addr.city || 'Visakhapatnam',
@@ -308,6 +307,13 @@ export function CheckoutView({
     if (receiverDigits.length < 10 || receiverDigits.length > 13) {
       return 'Please enter a valid 10-digit receiver mobile number.';
     }
+    const alternateMobile = (form.alternateMobile || '').trim();
+    if (alternateMobile) {
+      const altDigits = alternateMobile.replace(/\D/g, '');
+      if (altDigits.length < 10 || altDigits.length > 13 || !/^[0-9+\-\s]{10,15}$/.test(alternateMobile)) {
+        return 'Please enter a valid 10-digit alternative mobile number, or leave it blank.';
+      }
+    }
 
     if (areaEval.status === 'fuzzy_suggestion' && areaEval.suggestedArea) {
       return `Please confirm your delivery area spelling: tap "Use ${areaEval.suggestedArea.name}" below to verify before placing the order.`;
@@ -361,6 +367,7 @@ export function CheckoutView({
       mobileNumber: form.mobileNumber.trim(),
       receiverName: (form.receiverName || form.customerName).trim(),
       receiverMobile: (form.receiverMobile || form.mobileNumber).trim(),
+      alternateMobile: (form.alternateMobile || '').trim(),
       selectedAddressId: useManualEntry ? undefined : selectedAddressId || undefined,
       addressType: (form.addressType || 'home') as AddressType,
       deliveryArea: approvedArea.name,
@@ -468,7 +475,6 @@ export function CheckoutView({
       }
 
       setConfirmedOrder(confirmed);
-      void refreshFirstOrderEligibility();
       clearCart();
       onOrderConfirmed(confirmed);
     } catch (err) {
@@ -550,11 +556,7 @@ export function CheckoutView({
                 </span>
               </span>
               <span className="text-white/80 block text-xs mt-0.5">
-                {user && isFirstOrderEligible
-                  ? 'First order offer applied: FREE delivery on this order!'
-                  : !user
-                    ? `Free delivery on your 1st order! After that: ${formatINR(settings.baseCharge)} up to ${settings.baseWeightLimitKg} kg (+${formatINR(settings.extraChargePerKg)}/kg extra).`
-                    : `Delivery charge: ${formatINR(settings.baseCharge)} up to ${settings.baseWeightLimitKg} kg (+${formatINR(settings.extraChargePerKg)}/kg extra)`}
+                Delivery charge: {formatINR(settings.baseCharge)} up to {settings.baseWeightLimitKg} kg (+{formatINR(settings.extraChargePerKg)}/kg extra)
               </span>
             </div>
           </div>
@@ -722,6 +724,7 @@ export function CheckoutView({
                       </div>
                       <p className="text-xs font-semibold text-[#111827] dark:text-white truncate">
                         {addr.receiverName} · {addr.receiverMobile}
+                        {addr.alternateMobile ? ` · Alt: ${addr.alternateMobile}` : ''}
                       </p>
                       <p className="text-[11px] text-[#4B5563] dark:text-[#9CA3AF] line-clamp-2">
                         {formatAddressSummary({
@@ -818,6 +821,28 @@ export function CheckoutView({
                   setFinalConfirmed(false);
                 }}
                 placeholder="Same as your mobile if blank"
+                className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#26352C] rounded-lg text-[#111827] dark:text-white focus:outline-none focus:border-[#0C831F]"
+              />
+            </div>
+
+            <div className="sm:col-span-2">
+              <label
+                htmlFor="checkout-alternate-mobile"
+                className="block text-xs font-semibold text-[#111827] dark:text-[#F3F4F6] mb-1.5"
+              >
+                Alternative Mobile Number{' '}
+                <span className="font-normal text-[#6B7280] dark:text-[#9CA3AF]">(Optional)</span>
+              </label>
+              <input
+                id="checkout-alternate-mobile"
+                type="tel"
+                maxLength={15}
+                value={form.alternateMobile || ''}
+                onChange={(e) => {
+                  setForm({ ...form, alternateMobile: e.target.value });
+                  setFinalConfirmed(false);
+                }}
+                placeholder="e.g., 9123456789 (backup number for delivery calls)"
                 className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#26352C] rounded-lg text-[#111827] dark:text-white focus:outline-none focus:border-[#0C831F]"
               />
             </div>
@@ -1218,13 +1243,11 @@ export function CheckoutView({
               <div className="p-3 bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#26352C] rounded-xl space-y-1.5">
                 <div className="flex items-center justify-between text-[11px] font-medium">
                   <span className="text-[#4B5563] dark:text-[#D1D5DB]">
-                    {user && isFirstOrderEligible
-                      ? 'First order offer active — FREE delivery on this order!'
-                      : isOverLimit
-                        ? `Above ${limitKg} kg (+${formatINR(settings.extraChargePerKg)}/kg extra)`
-                        : remainingKg > 0
-                          ? `Add ${remainingKg} kg more at same ${formatINR(settings.baseCharge)} flat fee`
-                          : `Right at the ${limitKg} kg flat delivery sweet spot`}
+                    {isOverLimit
+                      ? `Above ${limitKg} kg (+${formatINR(settings.extraChargePerKg)}/kg extra)`
+                      : remainingKg > 0
+                        ? `Add ${remainingKg} kg more at same ${formatINR(settings.baseCharge)} flat fee`
+                        : `Right at the ${limitKg} kg flat delivery sweet spot`}
                   </span>
                   <span className="tabular-nums font-semibold text-[#0C831F] dark:text-[#4ADE80]">
                     {cartTotalWeightKg}/{limitKg} kg
@@ -1250,30 +1273,9 @@ export function CheckoutView({
               </span>
             </div>
             <div className="flex justify-between items-start gap-2 text-[#4B5563] dark:text-[#9CA3AF]">
-              <span>
-                Delivery &amp; Handling ({cartTotalWeightKg} kg)
-                {user && isFirstOrderEligible && (
-                  <span className="block text-[11px] font-semibold text-[#0C831F] dark:text-[#4ADE80]">
-                    1st order offer — FREE delivery!
-                  </span>
-                )}
-                {!user && (
-                  <span className="block text-[11px] font-medium text-[#0C831F] dark:text-[#4ADE80]">
-                    FREE on your 1st order after sign-in
-                  </span>
-                )}
-              </span>
+              <span>Delivery &amp; Handling ({cartTotalWeightKg} kg)</span>
               <span className="font-medium tabular-nums text-[#111827] dark:text-[#F3F4F6] text-right shrink-0">
-                {user && isFirstOrderEligible ? (
-                  <span className="inline-flex items-center gap-1.5">
-                    <span className="text-xs line-through text-[#9CA3AF]">
-                      {formatINR(cartStandardDeliveryCharge)}
-                    </span>
-                    <span className="font-bold text-[#0C831F] dark:text-[#4ADE80]">FREE</span>
-                  </span>
-                ) : (
-                  formatINR(cartDeliveryCharge)
-                )}
+                {formatINR(cartDeliveryCharge)}
               </span>
             </div>
             <div className="flex justify-between gap-3 text-[#4B5563] dark:text-[#9CA3AF]">

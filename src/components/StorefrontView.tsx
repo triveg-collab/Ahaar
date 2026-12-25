@@ -207,8 +207,8 @@ export function StorefrontView({
     () => [
       {
         id: 'slot',
-        tag: `First Order Free Delivery · ${settings.deliveryTimingLabel}`,
-        title: 'Fresh vegetables — FREE delivery on your 1st order.',
+        tag: `Fresh Evening Slot · ${settings.deliveryTimingLabel}`,
+        title: 'Fresh vegetables delivered to your doorstep.',
         subtitle: `Clean, farm-picked produce delivered ${settings.deliveryWindow} to ${selectedArea?.name || 'your Visakhapatnam area'} with Pay on Delivery.`,
         cta: 'Shop Now',
         onCta: () => scrollToSection('catalog'),
@@ -217,8 +217,8 @@ export function StorefrontView({
       },
       {
         id: 'rates',
-        tag: '1st Order FREE · Simple Rates After',
-        title: `Free on your 1st order, then ${formatINR(settings.baseCharge)} up to ${settings.baseWeightLimitKg} kg.`,
+        tag: 'Transparent Flat Rates',
+        title: `${formatINR(settings.baseCharge)} up to ${settings.baseWeightLimitKg} kg delivery.`,
         subtitle: `Extra weight is +${formatINR(settings.extraChargePerKg)}/kg. No hidden charges — pick 250 g, 500 g, 1 kg, or custom weight.`,
         cta: 'Browse Daily Essentials',
         onCta: () => {

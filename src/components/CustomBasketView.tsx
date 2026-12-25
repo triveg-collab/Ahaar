@@ -85,7 +85,7 @@ interface CustomBasketViewProps {
 }
 
 export function CustomBasketView({ onBackToShop }: CustomBasketViewProps) {
-  const { user, isFirstOrderEligible, products, categories, settings, addToCart, setIsCartOpen } = useStore();
+  const { user, products, categories, settings, addToCart, setIsCartOpen } = useStore();
 
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategoryId, setSelectedCategoryId] = useState('all');
@@ -284,17 +284,15 @@ export function CustomBasketView({ onBackToShop }: CustomBasketViewProps) {
       subtotal += computeUnitPrice(pricePerKg, item.weightGrams);
     }
     const totalWeightKg = Number((totalGrams / 1000).toFixed(2));
-    const standardDeliveryCharge = computeDeliveryCharge(totalWeightKg, settings);
-    const deliveryCharge = user && isFirstOrderEligible ? 0 : standardDeliveryCharge;
+    const deliveryCharge = computeDeliveryCharge(totalWeightKg, settings);
     return {
       totalGrams,
       totalWeightKg,
       subtotal,
-      standardDeliveryCharge,
       deliveryCharge,
       total: subtotal > 0 ? Math.round((subtotal + deliveryCharge) * 100) / 100 : 0,
     };
-  }, [draftItems, productMap, settings, user, isFirstOrderEligible]);
+  }, [draftItems, productMap, settings]);
 
   const handleAddItemsToCart = (items: CustomBasketItem[], sourceLabel?: string) => {
     let added = 0;
@@ -799,25 +797,9 @@ export function CustomBasketView({ onBackToShop }: CustomBasketViewProps) {
               </span>
             </div>
             <div className="flex justify-between text-[#4B5563] dark:text-[#9CA3AF]">
-              <span>
-                Delivery Fee ({draftSummary.totalWeightKg} kg)
-                {!user && (
-                  <span className="block text-[10.5px] font-medium text-[#0C831F] dark:text-[#4ADE80]">
-                    FREE on your 1st order!
-                  </span>
-                )}
-              </span>
+              <span>Delivery Fee ({draftSummary.totalWeightKg} kg)</span>
               <span className="font-semibold text-[#111827] dark:text-white tabular-nums text-right">
-                {user && isFirstOrderEligible ? (
-                  <span className="inline-flex items-center gap-1">
-                    <span className="line-through text-[#9CA3AF] font-normal">
-                      {formatINR(draftSummary.standardDeliveryCharge)}
-                    </span>
-                    <span className="text-[#0C831F] dark:text-[#4ADE80]">FREE</span>
-                  </span>
-                ) : (
-                  formatINR(draftSummary.deliveryCharge)
-                )}
+                {formatINR(draftSummary.deliveryCharge)}
               </span>
             </div>
             <div className="flex justify-between text-sm font-bold text-[#111827] dark:text-white pt-1.5 border-t border-[#E5E7EB] dark:border-[#26352C]">
