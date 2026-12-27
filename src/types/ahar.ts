@@ -69,6 +69,7 @@ export interface DeliverySettings {
   extraChargePerKg: number;
   deliveryTimingLabel: string;
   deliveryWindow: string;
+  deliverySlots?: string[];
   supportPhone?: string;
   supportWhatsApp?: string;
   supportEmail?: string;
@@ -172,6 +173,7 @@ export interface Order {
   landmark: string;
   deliveryInstructions?: string;
   deliveryTiming: string;
+  preferredDeliverySlot?: string;
   itemCount: number;
   itemsSummary: string;
   totalWeightKg: number;
@@ -228,6 +230,7 @@ export interface CheckoutFormInput {
   buildingName?: string;
   landmark: string;
   deliveryInstructions?: string;
+  preferredDeliverySlot?: string;
   formattedAddress?: string;
   latitude?: number | null;
   longitude?: number | null;

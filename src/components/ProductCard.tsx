@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ChevronDown, MapPin, Minus, Plus, UtensilsCrossed } from 'lucide-react';
+import { ChevronDown, Minus, Plus } from 'lucide-react';
 import { useStore } from '../context/StoreContext.tsx';
 import { PRODUCT_ORIGIN_BY_ID } from '../data/seedCatalog.ts';
 import { computeUnitPrice, formatINR, parseWeightGrams } from '../lib/pricing.ts';
@@ -45,99 +45,95 @@ export function ProductCard({ product, highlighted = false, onOpenRecipe }: Prod
   return (
     <article
       id={`product-${product.id}`}
-      className={`group h-full bg-white dark:bg-[#131C17] rounded-xl overflow-hidden flex flex-col border transition-all duration-200 scroll-mt-24 retail-card-shadow ${
+      className={`group h-full flex flex-col scroll-mt-24 transition-transform duration-200 ${
         highlighted
-          ? 'border-[#0C831F] dark:border-[#22C55E] ring-2 ring-[#0C831F] dark:ring-[#22C55E] ring-offset-2 dark:ring-offset-[#0B110E] animate-item-highlight'
+          ? 'ring-2 ring-[#1E4631] dark:ring-[#74B88B] ring-offset-4 ring-offset-[#F6F2E9] dark:ring-offset-[#0F1410] rounded-lg animate-item-highlight'
           : isOutOfStock
-            ? 'border-[#E5E7EB] dark:border-[#26352C] opacity-75'
-            : 'border-[#E5E7EB] dark:border-[#26352C] hover:border-[#B7DFBD] dark:hover:border-[#3A6347]'
+            ? 'opacity-90'
+            : ''
       }`}
     >
-      {/* Seamless Studio Photo Frame */}
-      <div className="relative aspect-[4/3] bg-[#F6F4EE] dark:bg-[#EDE9DE] overflow-hidden border-b border-[#EFECE4] dark:border-[#26352C]">
+      {/* Clean Unboxed Studio Frame */}
+      <div className="relative aspect-[4/3] w-full rounded-xl overflow-hidden bg-[#ECE6D8] dark:bg-[#1C231D] border border-[#DDD5C4]/80 dark:border-[#2B362C] mb-3">
         <ProductImage
           src={product.imageUrl}
           alt={product.name}
           title={product.name}
-          className={`transition-transform duration-300 ease-out ${
-            isOutOfStock ? 'grayscale-[45%]' : 'group-hover:scale-[1.04]'
+          className={`transition-transform duration-500 ease-out ${
+            isOutOfStock ? 'grayscale-[25%] brightness-[0.88]' : 'group-hover:scale-[1.05]'
           }`}
         />
-
         {isOutOfStock && (
-          <div className="absolute inset-0 bg-[#111827]/55 flex items-center justify-center p-2">
-            <span className="px-2.5 py-1 bg-white dark:bg-[#131C17] text-[#111827] dark:text-white text-[11px] font-semibold rounded-md shadow-sm whitespace-nowrap">
-              Out of Stock
+          <div className="absolute top-2.5 right-2.5">
+            <span className="px-2.5 py-1 bg-[#1C241E]/88 dark:bg-[#0F1410]/90 text-[#F6F2E9] border border-white/15 text-[11px] font-semibold tracking-wide rounded-full shadow-sm">
+              Sold Out
             </span>
           </div>
         )}
       </div>
 
-      {/* Clean BigBasket / Blinkit Card Body */}
-      <div className="p-2.5 sm:p-3.5 flex-1 flex flex-col">
-        <div className="flex items-center justify-between gap-1 text-[10px] sm:text-[11px] text-[#6B7280] dark:text-[#9CA3AF] mb-1">
-          <span className="inline-flex items-center gap-0.5 min-w-0 truncate">
-            <MapPin className="w-3 h-3 text-[#0C831F] dark:text-[#4ADE80] shrink-0" aria-hidden="true" />
-            <span className="truncate">{shortOrigin}</span>
-          </span>
-          <span className="tabular-nums font-medium whitespace-nowrap shrink-0">
+      {/* Editorial Unboxed Metadata */}
+      <div className="flex-1 flex flex-col">
+        <div className="flex items-center justify-between gap-2 text-[11px] text-[#5D655B] dark:text-[#9BA49A] mb-1">
+          <span className="truncate">{shortOrigin}</span>
+          <span className="font-mono tabular-nums shrink-0">
             {formatINR(product.pricePerKg)}/{product.unitLabel || 'kg'}
           </span>
         </div>
 
-        <h3 className="text-[13px] sm:text-[14px] font-semibold text-[#111827] dark:text-white leading-snug line-clamp-1">
-          {product.name}
-        </h3>
-        <div className="flex items-center justify-between gap-1.5 mt-0.5 mb-2">
-          <p className="text-[11px] text-[#6B7280] dark:text-[#9CA3AF] truncate">
-            {product.teluguName || ''}
-          </p>
+        <div className="flex items-baseline justify-between gap-2">
+          <h3 className="text-[15px] sm:text-base font-semibold text-[#1C241E] dark:text-[#F3EFE6] leading-snug line-clamp-1">
+            {product.name}
+          </h3>
           {onOpenRecipe && (
             <button
               type="button"
               onClick={() => onOpenRecipe(product.id)}
-              className="inline-flex items-center gap-1 text-[10.5px] font-semibold text-[#0C831F] dark:text-[#4ADE80] hover:underline whitespace-nowrap shrink-0 cursor-pointer"
+              className="text-[11px] font-medium text-[#1E4631] dark:text-[#74B88B] underline underline-offset-2 decoration-[#1E4631]/40 dark:decoration-[#74B88B]/40 hover:decoration-current whitespace-nowrap shrink-0 cursor-pointer"
             >
-              <UtensilsCrossed className="w-2.5 h-2.5" aria-hidden="true" />
-              <span>Recipe</span>
+              Recipe
             </button>
           )}
         </div>
 
-        {/* Pack Size + Price + Add Button pinned to shared baseline */}
-        <div className="mt-auto space-y-2 pt-2 border-t border-[#F3F4F6] dark:border-[#223027]">
-          {/* Mobile (< sm): Compact Dropdown */}
-          <div className="sm:hidden">
+        {product.teluguName && (
+          <p className="text-xs text-[#6B7369] dark:text-[#8E988E] truncate mt-0.5 mb-2.5">
+            {product.teluguName}
+          </p>
+        )}
+
+        {/* Controls pinned cleanly to shared baseline */}
+        <div className="mt-auto space-y-2.5 pt-2.5 border-t border-[#DDD5C4]/80 dark:border-[#2B362C]">
+          {/* Mobile (< sm): Compact Select */}
+          <div className="sm:hidden relative">
             <label htmlFor={`pack-${product.id}`} className="sr-only">
               Select weight for {product.name}
             </label>
-            <div className="relative">
-              <select
-                id={`pack-${product.id}`}
-                disabled={isOutOfStock}
-                value={selectedOption}
-                onChange={(e) => setSelectedOption(e.target.value)}
-                className="w-full appearance-none bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#2C3E33] rounded-lg pl-2.5 pr-6 h-9 text-xs font-medium text-[#111827] dark:text-[#F3F4F6] focus:border-[#0C831F] cursor-pointer disabled:cursor-not-allowed"
-              >
-                {options.map((opt) => {
-                  const g = parseWeightGrams(opt, customGrams);
-                  return (
-                    <option key={opt} value={opt}>
-                      {opt} — {formatINR(computeUnitPrice(product.pricePerKg, g))}
-                    </option>
-                  );
-                })}
-                {product.allowCustomQuantity && <option value="Custom">Custom weight</option>}
-              </select>
-              <ChevronDown
-                className="w-3.5 h-3.5 text-[#6B7280] dark:text-[#9CA3AF] pointer-events-none absolute right-2 top-1/2 -translate-y-1/2"
-                aria-hidden="true"
-              />
-            </div>
+            <select
+              id={`pack-${product.id}`}
+              disabled={isOutOfStock}
+              value={selectedOption}
+              onChange={(e) => setSelectedOption(e.target.value)}
+              className="w-full appearance-none bg-[#FFFEFA] dark:bg-[#171E18] border border-[#DDD5C4] dark:border-[#2B362C] rounded-lg pl-3 pr-7 h-10 text-xs font-medium text-[#1C241E] dark:text-[#F3EFE6] cursor-pointer disabled:cursor-not-allowed"
+            >
+              {options.map((opt) => {
+                const g = parseWeightGrams(opt, customGrams);
+                return (
+                  <option key={opt} value={opt}>
+                    {opt} — {formatINR(computeUnitPrice(product.pricePerKg, g))}
+                  </option>
+                );
+              })}
+              {product.allowCustomQuantity && <option value="Custom">Custom weight</option>}
+            </select>
+            <ChevronDown
+              className="w-3.5 h-3.5 text-[#5D655B] dark:text-[#9BA49A] pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2"
+              aria-hidden="true"
+            />
           </div>
 
-          {/* Desktop / Tablet (sm+): Compact Weight Chips */}
-          <div className="hidden sm:flex flex-wrap gap-1">
+          {/* Desktop / Tablet (sm+): Clean Inline Weight Tabs */}
+          <div className="hidden sm:flex flex-wrap items-center gap-x-2.5 gap-y-1">
             {options.map((opt) => {
               const active = selectedOption === opt;
               return (
@@ -146,10 +142,10 @@ export function ProductCard({ product, highlighted = false, onOpenRecipe }: Prod
                   type="button"
                   disabled={isOutOfStock}
                   onClick={() => setSelectedOption(opt)}
-                  className={`px-2 py-1 text-[11px] font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:cursor-not-allowed ${
+                  className={`text-[11.5px] pb-0.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:cursor-not-allowed border-b ${
                     active
-                      ? 'bg-[#111827] dark:bg-[#22C55E] text-white dark:text-[#07160C] border-[#111827] dark:border-[#22C55E]'
-                      : 'bg-white dark:bg-[#1A251F] text-[#374151] dark:text-[#D1D5DB] border-[#E5E7EB] dark:border-[#2C3E33] hover:border-[#0C831F] dark:hover:border-[#4ADE80]'
+                      ? 'font-semibold text-[#1C241E] dark:text-[#F3EFE6] border-[#1E4631] dark:border-[#E8C97E]'
+                      : 'font-normal text-[#5D655B] dark:text-[#9BA49A] border-transparent hover:text-[#1C241E] dark:hover:text-[#F3EFE6]'
                   }`}
                 >
                   {opt}
@@ -161,10 +157,10 @@ export function ProductCard({ product, highlighted = false, onOpenRecipe }: Prod
                 type="button"
                 disabled={isOutOfStock}
                 onClick={() => setSelectedOption('Custom')}
-                className={`px-2 py-1 text-[11px] font-medium rounded-md border transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:cursor-not-allowed ${
+                className={`text-[11.5px] pb-0.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:cursor-not-allowed border-b ${
                   isCustomSelected
-                    ? 'bg-[#111827] dark:bg-[#22C55E] text-white dark:text-[#07160C] border-[#111827] dark:border-[#22C55E]'
-                    : 'bg-white dark:bg-[#1A251F] text-[#374151] dark:text-[#D1D5DB] border-[#E5E7EB] dark:border-[#2C3E33] hover:border-[#0C831F] dark:hover:border-[#4ADE80]'
+                    ? 'font-semibold text-[#1C241E] dark:text-[#F3EFE6] border-[#1E4631] dark:border-[#E8C97E]'
+                    : 'font-normal text-[#5D655B] dark:text-[#9BA49A] border-transparent hover:text-[#1C241E] dark:hover:text-[#F3EFE6]'
                 }`}
               >
                 Custom
@@ -173,9 +169,9 @@ export function ProductCard({ product, highlighted = false, onOpenRecipe }: Prod
           </div>
 
           {isCustomSelected && product.allowCustomQuantity && (
-            <div className="flex items-center gap-1.5">
-              <label htmlFor={`custom-${product.id}`} className="text-[11px] text-[#6B7280] dark:text-[#9CA3AF] shrink-0">
-                g:
+            <div className="flex items-center gap-2">
+              <label htmlFor={`custom-${product.id}`} className="text-[11px] text-[#5D655B] dark:text-[#9BA49A] shrink-0">
+                Grams:
               </label>
               <input
                 id={`custom-${product.id}`}
@@ -201,18 +197,18 @@ export function ProductCard({ product, highlighted = false, onOpenRecipe }: Prod
                   setCustomGrams(clamped);
                   setCustomGramsInput(String(clamped));
                 }}
-                className="w-20 px-2 h-8 text-xs tabular-nums border border-[#E5E7EB] dark:border-[#2C3E33] rounded-md bg-white dark:bg-[#1A251F] text-[#111827] dark:text-white focus:border-[#0C831F]"
+                className="w-20 px-2 h-8 text-xs font-mono tabular-nums border border-[#DDD5C4] dark:border-[#2B362C] rounded bg-[#FFFEFA] dark:bg-[#171E18] text-[#1C241E] dark:text-[#F3EFE6]"
               />
             </div>
           )}
 
-          {/* Price + ADD / Stepper */}
-          <div className="flex items-center justify-between gap-2 pt-0.5">
+          {/* Price + Action */}
+          <div className="flex items-center justify-between gap-2">
             <div className="min-w-0">
-              <div className="text-[15px] sm:text-[16px] font-bold text-[#111827] dark:text-white tabular-nums leading-tight">
+              <div className="font-mono text-[15px] font-semibold text-[#1C241E] dark:text-[#F3EFE6] tabular-nums leading-tight">
                 {formatINR(packPrice)}
               </div>
-              <div className="text-[10.5px] text-[#6B7280] dark:text-[#9CA3AF] leading-tight truncate">
+              <div className="text-[10.5px] text-[#5D655B] dark:text-[#9BA49A] truncate">
                 {effectiveLabel}
               </div>
             </div>
@@ -221,28 +217,28 @@ export function ProductCard({ product, highlighted = false, onOpenRecipe }: Prod
               <button
                 type="button"
                 disabled
-                className="px-2.5 h-9 bg-[#F3F4F6] dark:bg-[#1A251F] text-[#9CA3AF] dark:text-[#6B7280] text-xs font-semibold rounded-lg cursor-not-allowed whitespace-nowrap shrink-0"
+                className="px-3 h-9 text-xs font-medium text-[#8C948A] dark:text-[#667367] cursor-not-allowed whitespace-nowrap shrink-0"
               >
-                Sold out
+                Unavailable
               </button>
             ) : cartEntry ? (
-              <div className="animate-stepper-pop inline-flex items-center rounded-lg overflow-hidden bg-[#0C831F] text-white shrink-0">
+              <div className="animate-stepper-pop inline-flex items-center rounded-full overflow-hidden bg-[#1E4631] dark:bg-[#2B5C3F] text-[#F6F2E9] shrink-0">
                 <button
                   type="button"
                   aria-label={`Decrease quantity of ${product.name}`}
                   onClick={() => updateCartUnits(cartKey, -1)}
-                  className="w-8 h-9 flex items-center justify-center hover:bg-[#0A6E1A] active:scale-95 transition-all cursor-pointer"
+                  className="w-8 h-9 flex items-center justify-center hover:bg-[#153323] dark:hover:bg-[#214931] transition-colors cursor-pointer"
                 >
                   <Minus className="w-3.5 h-3.5" />
                 </button>
-                <span className="px-1.5 text-xs font-bold tabular-nums">
+                <span className="px-1.5 font-mono text-xs font-semibold tabular-nums">
                   {cartEntry.units}
                 </span>
                 <button
                   type="button"
                   aria-label={`Increase quantity of ${product.name}`}
                   onClick={() => updateCartUnits(cartKey, 1)}
-                  className="w-8 h-9 flex items-center justify-center hover:bg-[#0A6E1A] active:scale-95 transition-all cursor-pointer"
+                  className="w-8 h-9 flex items-center justify-center hover:bg-[#153323] dark:hover:bg-[#214931] transition-colors cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" />
                 </button>
@@ -251,9 +247,9 @@ export function ProductCard({ product, highlighted = false, onOpenRecipe }: Prod
               <button
                 type="button"
                 onClick={() => addToCart(product, effectiveLabel, effectiveWeightGrams)}
-                className="px-4 h-9 bg-white dark:bg-[#16261C] border border-[#0C831F] dark:border-[#22C55E] text-[#0C831F] dark:text-[#4ADE80] hover:bg-[#0C831F] dark:hover:bg-[#22C55E] hover:text-white dark:hover:text-[#07160C] active:scale-[0.96] text-xs font-bold rounded-lg transition-all duration-150 whitespace-nowrap shrink-0 cursor-pointer"
+                className="px-4 h-9 rounded-full border border-[#1E4631] dark:border-[#74B88B] text-[#1E4631] dark:text-[#74B88B] hover:bg-[#1E4631] dark:hover:bg-[#2B5C3F] hover:text-[#F6F2E9] dark:hover:text-[#F6F2E9] text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
-                ADD
+                Add
               </button>
             )}
           </div>

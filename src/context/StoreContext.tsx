@@ -31,7 +31,11 @@ import {
   loadStorefrontCatalog,
   seedFirestoreCatalogIfEmpty,
 } from '../lib/firestoreStore.ts';
-import { computeDeliveryCharge, computeUnitPrice } from '../lib/pricing.ts';
+import {
+  computeDeliveryCharge,
+  computeUnitPrice,
+  normalizeDeliverySlot,
+} from '../lib/pricing.ts';
 import type {
   CartItem,
   Category,
@@ -43,6 +47,7 @@ import type {
 } from '../types/ahar.ts';
 
 const CART_STORAGE_KEY = 'ahaar_cart_v1';
+const SLOT_STORAGE_KEY = 'ahaar_delivery_slot_v1';
 
 interface StoreContextValue {
   user: User | null;
@@ -70,6 +75,8 @@ interface StoreContextValue {
   cartSubtotal: number;
   cartDeliveryCharge: number;
   cartFinalTotal: number;
+  preferredDeliverySlot: string;
+  setPreferredDeliverySlot: (slot: string) => void;
   isCartOpen: boolean;
   setIsCartOpen: (open: boolean) => void;
   lastAddedItem: {
@@ -113,6 +120,15 @@ function loadPersistedCart(): CartItem[] {
   }
 }
 
+function loadPersistedSlot(): string {
+  try {
+    const raw = window.localStorage.getItem(SLOT_STORAGE_KEY);
+    return raw ? String(raw).trim() : '7:00 PM – 9:00 PM';
+  } catch {
+    return '7:00 PM – 9:00 PM';
+  }
+}
+
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
@@ -143,6 +159,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   });
 
   const [cart, setCart] = useState<CartItem[]>(loadPersistedCart);
+  const [preferredDeliverySlot, setPreferredDeliverySlotState] = useState<string>(loadPersistedSlot);
   const [isCartOpen, setIsCartOpen] = useState(false);
   const [confirmedOrder, setConfirmedOrder] = useState<Order | null>(null);
   const [lastAddedItem, setLastAddedItem] = useState<StoreContextValue['lastAddedItem']>(null);
@@ -276,6 +293,23 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       // Ignore storage quota errors
     }
   }, [cart]);
+
+  useEffect(() => {
+    setPreferredDeliverySlotState((prev) => normalizeDeliverySlot(prev, settings));
+  }, [settings]);
+
+  const setPreferredDeliverySlot = useCallback(
+    (slot: string) => {
+      const normalized = normalizeDeliverySlot(slot, settings);
+      setPreferredDeliverySlotState(normalized);
+      try {
+        window.localStorage.setItem(SLOT_STORAGE_KEY, normalized);
+      } catch {
+        // Ignore storage quota errors
+      }
+    },
+    [settings],
+  );
 
   const addToCart = useCallback(
     (product: Product, quantityLabel: string, weightGrams: number) => {
@@ -524,6 +558,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     integrations,
     cart,
     ...totals,
+    preferredDeliverySlot,
+    setPreferredDeliverySlot,
     isCartOpen,
     setIsCartOpen,
     lastAddedItem,

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   AlertTriangle,
@@ -16,7 +16,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext.tsx';
-import { authFetch, safeParseJson } from '../lib/firebase.ts';
+import { authFetch, formatFriendlyFirestoreError, safeParseJson } from '../lib/firebase.ts';
 import {
   deleteUserAddress,
   fetchUserAddresses,
@@ -34,7 +34,11 @@ import {
   isValidCoordinates,
   UNAVAILABLE_LOCATION_MESSAGE,
 } from '../lib/location.ts';
-import { formatINR } from '../lib/pricing.ts';
+import {
+  DELIVERY_SLOT_META,
+  formatINR,
+  resolveDeliverySlots,
+} from '../lib/pricing.ts';
 import type {
   AddressType,
   CheckoutFormInput,
@@ -83,6 +87,8 @@ export function CheckoutView({
     cartFinalTotal,
     deliveryAreas,
     settings,
+    preferredDeliverySlot,
+    setPreferredDeliverySlot,
     clearCart,
     setConfirmedOrder,
   } = useStore();
@@ -129,6 +135,17 @@ export function CheckoutView({
   const [areaTouched, setAreaTouched] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const clientRequestIdRef = useRef<string>('');
+  const deliverySlots = useMemo(() => resolveDeliverySlots(settings), [settings]);
+
+  const cartSignature = useMemo(
+    () => cart.map((i) => `${i.key}:${i.units}`).join('|'),
+    [cart],
+  );
+
+  useEffect(() => {
+    clientRequestIdRef.current = '';
+  }, [cartSignature]);
 
   const flashAddressNotice = (msg: string) => {
     setAddressNotice(msg);
@@ -470,7 +487,7 @@ export function CheckoutView({
             googleMapsUrl: mapsUrl,
             addressType: (form.addressType || 'home') as AddressType,
             isDefault: isNew ? savedAddresses.length === 0 : Boolean(savedAddresses.find((a) => a.id === editingAddressId)?.isDefault),
-            locationConfirmed: true,
+            locationConfirmed: hasValidCoords,
           },
           isNew,
           savedAddresses,
@@ -485,8 +502,8 @@ export function CheckoutView({
           selectedAddressId: saved.id,
           deliveryArea: approvedArea.name,
           formattedAddress: finalFormatted,
-          locationConfirmed: true,
-          locationSource: 'saved_address',
+          locationConfirmed: hasValidCoords,
+          locationSource: hasValidCoords ? 'saved_address' : 'manual',
         }));
         flashAddressNotice(
           isNew
@@ -494,9 +511,7 @@ export function CheckoutView({
             : 'Saved address updated! Existing orders remain unchanged.',
         );
       } catch (saveErr) {
-        setErrorMsg(
-          saveErr instanceof Error ? saveErr.message : 'Could not save delivery address.',
-        );
+        setErrorMsg(formatFriendlyFirestoreError(saveErr));
       } finally {
         setSavingAddress(false);
       }
@@ -506,7 +521,7 @@ export function CheckoutView({
         ...prev,
         deliveryArea: approvedArea.name,
         formattedAddress: finalFormatted,
-        locationConfirmed: true,
+        locationConfirmed: hasValidCoords,
       }));
       flashAddressNotice('Delivery location confirmed! Sign in with Google to place your order.');
     }
@@ -544,6 +559,10 @@ export function CheckoutView({
       setErrorMsg('Please sign in with Google above so we can save your order.');
       return;
     }
+    if (!user.emailVerified) {
+      setErrorMsg('Your Google account email is not verified yet. Please verify your email or sign in with a verified Google account to place your order.');
+      return;
+    }
 
     const approvedArea = locationEval.matchedArea!;
     const checkoutPayload: CheckoutFormInput = {
@@ -564,23 +583,27 @@ export function CheckoutView({
       fullAddress: form.fullAddress.trim(),
       landmark: form.landmark.trim(),
       deliveryInstructions: (form.deliveryInstructions || '').trim(),
+      preferredDeliverySlot,
       formattedAddress: displayFormattedAddress,
       latitude: hasValidCoords ? deliveryCoords!.lat : null,
       longitude: hasValidCoords ? deliveryCoords!.lng : null,
       googleMapsUrl: hasValidCoords ? mapsUrl : '',
       locationSource:
         form.locationSource || (selectedAddressId ? 'saved_address' : 'manual'),
-      locationConfirmed: true,
+      locationConfirmed: hasValidCoords && Boolean(form.locationConfirmed || locationConfirmedStep),
       locationMismatchWarning: consistency.mismatch,
     };
 
-    setSubmitting(true);
-    try {
-      const clientRequestId =
+    if (!clientRequestIdRef.current) {
+      clientRequestIdRef.current =
         typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
           ? crypto.randomUUID()
           : `req_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+    }
+    const clientRequestId = clientRequestIdRef.current;
 
+    setSubmitting(true);
+    try {
       let confirmed: Order | null = null;
       let shouldFallbackToFirestore = false;
 
@@ -660,15 +683,12 @@ export function CheckoutView({
         ).catch(() => {});
       }
 
+      clientRequestIdRef.current = '';
       setConfirmedOrder(confirmed);
       clearCart();
       onOrderConfirmed(confirmed);
     } catch (err) {
-      setErrorMsg(
-        err instanceof Error
-          ? err.message
-          : 'Order submission failed. Please try again.',
-      );
+      setErrorMsg(formatFriendlyFirestoreError(err));
     } finally {
       setSubmitting(false);
     }
@@ -686,7 +706,7 @@ export function CheckoutView({
         <button
           type="button"
           onClick={onBackToShop}
-          className="px-6 h-11 bg-[#0C831F] text-white text-sm font-semibold rounded-xl hover:bg-[#0A6E1A] cursor-pointer transition-colors"
+          className="px-6 h-11 bg-[#1E4631] text-white text-sm font-semibold rounded-xl hover:bg-[#153323] cursor-pointer transition-colors"
         >
           Back to Catalog
         </button>
@@ -709,46 +729,126 @@ export function CheckoutView({
         {/* Left: Delivery Location & Checkout Form */}
         <form
           onSubmit={handleCheckoutSubmit}
-          className="lg:col-span-7 bg-white dark:bg-[#131C17] border border-[#E5E7EB] dark:border-[#26352C] rounded-2xl p-5 sm:p-7 space-y-6 retail-card-shadow"
+          className="lg:col-span-7 bg-white dark:bg-[#171E18] border border-[#DDD5C4] dark:border-[#2B362C] rounded-2xl p-5 sm:p-7 space-y-6 retail-card-shadow"
         >
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.06em] text-[#0C831F] dark:text-[#4ADE80] mb-1">
-                Smart Delivery Location
+              <p className="text-xs font-semibold uppercase tracking-[0.08em] text-[#2B5C3F] dark:text-[#E8C97E] mb-1">
+                Express Checkout
               </p>
-              <h1 className="text-2xl sm:text-3xl font-bold text-[#111827] dark:text-white tracking-tight">
-                Select &amp; confirm delivery location
+              <h1 className="font-display text-3xl sm:text-4xl font-medium text-[#1C241E] dark:text-[#F3EFE6] tracking-[-0.02em]">
+                Select &amp; confirm delivery
               </h1>
             </div>
             {user && onOpenAddresses && (
               <button
                 type="button"
                 onClick={onOpenAddresses}
-                className="px-3 h-9 rounded-lg border border-[#E5E7EB] dark:border-[#2C3E33] hover:border-[#0C831F] text-xs font-semibold text-[#0C831F] dark:text-[#4ADE80] cursor-pointer whitespace-nowrap"
+                className="px-3.5 h-10 rounded-lg border border-[#D8D2C5] dark:border-[#2C3D34] hover:border-[#2B5C3F] text-xs font-semibold text-[#1E4631] dark:text-[#74B88B] cursor-pointer whitespace-nowrap"
               >
                 Manage All Addresses
               </button>
             )}
           </div>
 
-          {/* Delivery Timing Banner */}
-          <div className="p-4 bg-[#111827] dark:bg-[#0C1410] border border-transparent dark:border-[#26352C] text-white rounded-xl flex items-center gap-3.5">
-            <Clock className="w-5 h-5 text-[#4ADE80] shrink-0" aria-hidden="true" />
-            <div className="text-sm">
-              <span className="font-semibold block">
-                {settings.deliveryTimingLabel} ·{' '}
-                <span className="font-mono tabular-nums text-[#86EFAC]">
-                  {settings.deliveryWindow}
-                </span>
-              </span>
-              <span className="text-white/80 block text-xs mt-0.5">
-                Delivery charge: {formatINR(settings.baseCharge)} up to {settings.baseWeightLimitKg} kg (+{formatINR(settings.extraChargePerKg)}/kg extra)
-              </span>
+          {/* 6-Step Checkout Progress Strip */}
+          {(() => {
+            const customerOk =
+              form.customerName.trim().length >= 2 &&
+              form.mobileNumber.replace(/\D/g, '').length >= 10;
+            const slotAndAreaOk = Boolean(preferredDeliverySlot) && locationEval.status === 'exact';
+            const addressOk =
+              form.flatNumber.trim().length >= 1 && form.fullAddress.trim().length >= 5;
+            const steps = [
+              { num: 1, label: 'Customer', done: customerOk },
+              { num: 2, label: 'Slot & Area', done: slotAndAreaOk },
+              { num: 3, label: 'Address', done: addressOk },
+              { num: 4, label: 'Summary', done: cart.length > 0 },
+              { num: 5, label: 'Payment', done: true },
+              { num: 6, label: 'Confirm', done: finalConfirmed },
+            ];
+            return (
+              <div
+                aria-label="Checkout progress"
+                className="grid grid-cols-3 sm:grid-cols-6 gap-2 py-2.5 border-y border-[#DDD5C4] dark:border-[#2B362C]"
+              >
+                {steps.map((step) => (
+                  <div key={step.num} className="flex items-center gap-1.5 min-w-0">
+                    <span
+                      className={`w-5 h-5 rounded-full text-[10px] font-mono font-bold flex items-center justify-center shrink-0 transition-colors ${
+                        step.done
+                          ? 'bg-[#1E4631] dark:bg-[#2B5C3F] text-white'
+                          : 'bg-[#EFEBE2] dark:bg-[#2B362C] text-[#5C6961] dark:text-[#98A89E]'
+                      }`}
+                    >
+                      {step.num}
+                    </span>
+                    <span
+                      className={`text-[11px] font-medium truncate ${
+                        step.done
+                          ? 'text-[#1C241E] dark:text-white'
+                          : 'text-[#5C6961] dark:text-[#98A89E]'
+                      }`}
+                    >
+                      {step.label}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            );
+          })()}
+
+          {/* Preferred Evening Delivery Time Slot Selector */}
+          <div className="p-4 bg-[#1E4631] dark:bg-[#111C16] border border-[#2B5C3F]/40 dark:border-[#284032] text-white rounded-xl space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <Clock className="w-4 h-4 text-[#E8C97E] shrink-0" aria-hidden="true" />
+                <div>
+                  <p className="text-sm font-semibold leading-tight">
+                    Choose Preferred Evening Slot ({settings.deliveryTimingLabel})
+                  </p>
+                  <p className="text-[11px] text-[#DCEAD7] mt-0.5">
+                    Delivery charge: {formatINR(settings.baseCharge)} up to {settings.baseWeightLimitKg} kg (+{formatINR(settings.extraChargePerKg)}/kg extra)
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div
+              className="grid grid-cols-1 sm:grid-cols-3 gap-2"
+              role="radiogroup"
+              aria-label="Preferred evening delivery time slot"
+            >
+              {deliverySlots.map((slot) => {
+                const active = preferredDeliverySlot === slot;
+                const meta = DELIVERY_SLOT_META[slot];
+                return (
+                  <button
+                    key={slot}
+                    type="button"
+                    role="radio"
+                    aria-checked={active}
+                    onClick={() => setPreferredDeliverySlot(slot)}
+                    className={`min-h-[48px] px-3 py-2 rounded-lg border text-left transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-[#2B5C3F] border-[#E8C97E] text-white shadow-sm'
+                        : 'bg-white/8 border-white/15 text-white/85 hover:bg-white/14'
+                    }`}
+                  >
+                    <span className="block text-xs font-mono font-semibold tabular-nums">
+                      {slot}
+                    </span>
+                    <span className="block text-[10px] text-[#DCEAD7] mt-0.5">
+                      {meta ? meta.label : 'Evening Delivery'}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
           {!user && (
-            <div className="p-4 bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#26352C] rounded-xl space-y-3">
+            <div className="p-4 bg-[#F9FAFB] dark:bg-[#1C241E] border border-[#E5E7EB] dark:border-[#2B362C] rounded-xl space-y-3">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="text-xs text-[#4B5563] dark:text-[#9CA3AF]">
                   <strong className="text-[#111827] dark:text-white block text-sm mb-0.5">
@@ -760,7 +860,7 @@ export function CheckoutView({
                   type="button"
                   disabled={signingIn}
                   onClick={signIn}
-                  className="inline-flex items-center justify-center gap-2.5 px-4 h-10 bg-[#111827] dark:bg-[#0C831F] text-white text-xs font-semibold rounded-lg hover:bg-[#0C831F] dark:hover:bg-[#0A6E1A] transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
+                  className="inline-flex items-center justify-center gap-2.5 px-4 h-10 bg-[#111827] dark:bg-[#1E4631] text-white text-xs font-semibold rounded-lg hover:bg-[#1E4631] dark:hover:bg-[#153323] transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
                 >
                   <span className="w-4 h-4 rounded-full bg-white flex items-center justify-center shrink-0">
                     <GoogleMark />
@@ -775,9 +875,9 @@ export function CheckoutView({
           {addressNotice && (
             <div
               role="status"
-              className="p-3.5 bg-[#F0FDF4] dark:bg-[#14301E] border border-[#BBF7D0] dark:border-[#1E5631] rounded-xl text-xs sm:text-sm text-[#166534] dark:text-[#86EFAC] flex items-center gap-2"
+              className="p-3.5 bg-[#ECE6D8] dark:bg-[#19261D] border border-[#BBF7D0] dark:border-[#1E5631] rounded-xl text-xs sm:text-sm text-[#166534] dark:text-[#86EFAC] flex items-center gap-2"
             >
-              <CheckCircle2 className="w-4 h-4 text-[#0C831F] dark:text-[#4ADE80] shrink-0" />
+              <CheckCircle2 className="w-4 h-4 text-[#1E4631] dark:text-[#74B88B] shrink-0" />
               <span>{addressNotice}</span>
             </div>
           )}
@@ -808,7 +908,7 @@ export function CheckoutView({
                 value={form.customerName}
                 onChange={(e) => setForm({ ...form, customerName: e.target.value })}
                 placeholder="e.g., Srinivas Rao"
-                className="w-full px-3.5 py-2.5 text-sm bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#26352C] rounded-lg text-[#111827] dark:text-white focus:outline-none focus:border-[#0C831F]"
+                className="w-full px-3.5 py-2.5 text-sm bg-[#F9FAFB] dark:bg-[#1C241E] border border-[#E5E7EB] dark:border-[#2B362C] rounded-lg text-[#111827] dark:text-white focus:outline-none focus:border-[#1E4631]"
               />
             </div>
 
@@ -826,7 +926,7 @@ export function CheckoutView({
                 value={form.mobileNumber}
                 onChange={(e) => setForm({ ...form, mobileNumber: e.target.value })}
                 placeholder="e.g., 9848012345"
-                className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#26352C] rounded-lg text-[#111827] dark:text-white focus:outline-none focus:border-[#0C831F]"
+                className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums bg-[#F9FAFB] dark:bg-[#1C241E] border border-[#E5E7EB] dark:border-[#2B362C] rounded-lg text-[#111827] dark:text-white focus:outline-none focus:border-[#1E4631]"
               />
             </div>
           </div>
@@ -846,7 +946,7 @@ export function CheckoutView({
                 <button
                   type="button"
                   onClick={handleStartAddNewAddress}
-                  className="inline-flex items-center gap-1 px-3 h-8 rounded-lg bg-[#F0FDF4] dark:bg-[#14301E] border border-[#BBF7D0] dark:border-[#1E5631] text-xs font-semibold text-[#0C831F] dark:text-[#4ADE80] hover:bg-[#DCFCE7] cursor-pointer"
+                  className="inline-flex items-center gap-1 px-3 h-8 rounded-lg bg-[#ECE6D8] dark:bg-[#19261D] border border-[#BBF7D0] dark:border-[#1E5631] text-xs font-semibold text-[#1E4631] dark:text-[#74B88B] hover:bg-[#DCFCE7] cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>Add New Address</span>
@@ -871,8 +971,8 @@ export function CheckoutView({
                       key={addr.id}
                       className={`rounded-xl border p-3 flex flex-col justify-between gap-2.5 transition-all ${
                         selected
-                          ? 'bg-[#F0FDF4]/70 dark:bg-[#14301E]/70 border-[#0C831F] dark:border-[#22C55E] ring-1 ring-[#0C831F]/25'
-                          : 'bg-[#F9FAFB] dark:bg-[#18231D] border-[#E5E7EB] dark:border-[#26352C]'
+                          ? 'bg-[#ECE6D8]/70 dark:bg-[#19261D]/70 border-[#1E4631] dark:border-[#74B88B] ring-1 ring-[#1E4631]/25'
+                          : 'bg-[#F9FAFB] dark:bg-[#18231D] border-[#E5E7EB] dark:border-[#2B362C]'
                       }`}
                     >
                       <div className="space-y-2">
@@ -889,13 +989,13 @@ export function CheckoutView({
                             <AddressTypeIcon type={addr.addressType} />
                             <span>{addressLabelText(addr.addressType)}</span>
                             {addr.isDefault && (
-                              <Star className="w-3 h-3 text-[#0C831F] dark:text-[#4ADE80] fill-current ml-0.5" />
+                              <Star className="w-3 h-3 text-[#1E4631] dark:text-[#74B88B] fill-current ml-0.5" />
                             )}
                           </span>
                           <span
                             className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${
                               ev.status === 'exact'
-                                ? 'bg-[#DCFCE7] dark:bg-[#13261B] text-[#166534] dark:text-[#4ADE80]'
+                                ? 'bg-[#DCFCE7] dark:bg-[#19261D] text-[#166534] dark:text-[#74B88B]'
                                 : 'bg-[#FEF2F2] dark:bg-[#2C1616] text-[#991B1B] dark:text-[#FCA5A5]'
                             }`}
                           >
@@ -927,14 +1027,14 @@ export function CheckoutView({
                         </div>
                       </div>
 
-                      <div className="pt-2 border-t border-[#E5E7EB] dark:border-[#26352C] space-y-1.5">
+                      <div className="pt-2 border-t border-[#E5E7EB] dark:border-[#2B362C] space-y-1.5">
                         <button
                           type="button"
                           onClick={() => applySavedAddress(addr, false)}
                           className={`w-full h-8 rounded-lg text-xs font-semibold cursor-pointer transition-colors ${
                             selected
-                              ? 'bg-[#0C831F] text-white'
-                              : 'bg-white dark:bg-[#131C17] border border-[#0C831F] text-[#0C831F] dark:text-[#4ADE80] hover:bg-[#0C831F] hover:text-white'
+                              ? 'bg-[#1E4631] text-white'
+                              : 'bg-white dark:bg-[#171E18] border border-[#1E4631] text-[#1E4631] dark:text-[#74B88B] hover:bg-[#1E4631] hover:text-white'
                           }`}
                         >
                           {selected ? 'Selected for Delivery' : 'Select This Address'}
@@ -946,7 +1046,7 @@ export function CheckoutView({
                               type="button"
                               disabled={isBusy}
                               onClick={() => applySavedAddress(addr, true)}
-                              className="inline-flex items-center gap-1 text-[#374151] dark:text-[#D1D5DB] hover:text-[#0C831F] font-semibold cursor-pointer"
+                              className="inline-flex items-center gap-1 text-[#374151] dark:text-[#D1D5DB] hover:text-[#1E4631] font-semibold cursor-pointer"
                             >
                               <Edit3 className="w-3 h-3" aria-hidden="true" />
                               <span>Edit</span>
@@ -956,7 +1056,7 @@ export function CheckoutView({
                                 type="button"
                                 disabled={isBusy}
                                 onClick={() => void handleSetDefault(addr.id)}
-                                className="text-[#4B5563] dark:text-[#9CA3AF] hover:text-[#0C831F] font-semibold cursor-pointer"
+                                className="text-[#4B5563] dark:text-[#9CA3AF] hover:text-[#1E4631] font-semibold cursor-pointer"
                               >
                                 · Set Default
                               </button>
@@ -976,7 +1076,7 @@ export function CheckoutView({
                               <button
                                 type="button"
                                 onClick={() => setConfirmDeleteId(null)}
-                                className="px-1.5 py-0.5 rounded border border-[#E5E7EB] dark:border-[#2C3E33] text-[#4B5563] dark:text-[#D1D5DB] cursor-pointer"
+                                className="px-1.5 py-0.5 rounded border border-[#E5E7EB] dark:border-[#2B362C] text-[#4B5563] dark:text-[#D1D5DB] cursor-pointer"
                               >
                                 Cancel
                               </button>
@@ -1002,9 +1102,9 @@ export function CheckoutView({
 
           {/* Selected Location Summary Card (when a saved/confirmed address is chosen and editor is collapsed) */}
           {!showLocationForm && selectedAddressId && (
-            <div className="p-4 rounded-2xl bg-[#F0FDF4]/60 dark:bg-[#14301E]/40 border border-[#BBF7D0] dark:border-[#1E5631] space-y-3">
+            <div className="p-4 rounded-2xl bg-[#ECE6D8]/60 dark:bg-[#19261D]/40 border border-[#BBF7D0] dark:border-[#1E5631] space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#0C831F] dark:text-[#4ADE80]">
+                <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#1E4631] dark:text-[#74B88B]">
                   <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
                   <span>
                     Delivering to {addressLabelText(form.addressType || 'home')} · {form.deliveryArea}
@@ -1016,7 +1116,7 @@ export function CheckoutView({
                     setEditingAddressId(selectedAddressId);
                     setShowLocationForm(true);
                   }}
-                  className="text-xs font-semibold text-[#0C831F] dark:text-[#4ADE80] hover:underline cursor-pointer"
+                  className="text-xs font-semibold text-[#1E4631] dark:text-[#74B88B] hover:underline cursor-pointer"
                 >
                   Change / Adjust Pin
                 </button>
@@ -1094,7 +1194,7 @@ export function CheckoutView({
                       setFinalConfirmed(false);
                     }}
                     placeholder="Same as your name if blank"
-                    className="w-full px-3.5 py-2.5 text-sm bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#26352C] rounded-lg text-[#111827] dark:text-white focus:outline-none focus:border-[#0C831F]"
+                    className="w-full px-3.5 py-2.5 text-sm bg-[#F9FAFB] dark:bg-[#1C241E] border border-[#E5E7EB] dark:border-[#2B362C] rounded-lg text-[#111827] dark:text-white focus:outline-none focus:border-[#1E4631]"
                   />
                 </div>
 
@@ -1115,7 +1215,7 @@ export function CheckoutView({
                       setFinalConfirmed(false);
                     }}
                     placeholder="Same as your mobile if blank"
-                    className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#26352C] rounded-lg text-[#111827] dark:text-white focus:outline-none focus:border-[#0C831F]"
+                    className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums bg-[#F9FAFB] dark:bg-[#1C241E] border border-[#E5E7EB] dark:border-[#2B362C] rounded-lg text-[#111827] dark:text-white focus:outline-none focus:border-[#1E4631]"
                   />
                 </div>
 
@@ -1138,7 +1238,7 @@ export function CheckoutView({
                       setFinalConfirmed(false);
                     }}
                     placeholder="e.g., 9123456789 (backup number for delivery calls)"
-                    className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#26352C] rounded-lg text-[#111827] dark:text-white focus:outline-none focus:border-[#0C831F]"
+                    className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums bg-[#F9FAFB] dark:bg-[#1C241E] border border-[#E5E7EB] dark:border-[#2B362C] rounded-lg text-[#111827] dark:text-white focus:outline-none focus:border-[#1E4631]"
                   />
                 </div>
               </div>
@@ -1161,8 +1261,8 @@ export function CheckoutView({
                         }}
                         className={`inline-flex items-center gap-1.5 px-4 h-9 rounded-lg text-xs font-semibold border cursor-pointer transition-colors ${
                           active
-                            ? 'bg-[#0C831F] text-white border-[#0C831F]'
-                            : 'bg-[#F9FAFB] dark:bg-[#1A251F] text-[#374151] dark:text-[#D1D5DB] border-[#E5E7EB] dark:border-[#26352C] hover:border-[#0C831F]'
+                            ? 'bg-[#1E4631] text-white border-[#1E4631]'
+                            : 'bg-[#F9FAFB] dark:bg-[#1C241E] text-[#374151] dark:text-[#D1D5DB] border-[#E5E7EB] dark:border-[#2B362C] hover:border-[#1E4631]'
                         }`}
                       >
                         <AddressTypeIcon type={type} />
@@ -1193,7 +1293,7 @@ export function CheckoutView({
                       setFinalConfirmed(false);
                     }}
                     placeholder="e.g., Flat 302, D.No 12-4"
-                    className="w-full px-3.5 py-2.5 text-sm bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#26352C] rounded-lg text-[#111827] dark:text-white focus:outline-none focus:border-[#0C831F]"
+                    className="w-full px-3.5 py-2.5 text-sm bg-[#F9FAFB] dark:bg-[#1C241E] border border-[#E5E7EB] dark:border-[#2B362C] rounded-lg text-[#111827] dark:text-white focus:outline-none focus:border-[#1E4631]"
                   />
                 </div>
 
@@ -1215,7 +1315,7 @@ export function CheckoutView({
                       setFinalConfirmed(false);
                     }}
                     placeholder="e.g., Green Park Apartments"
-                    className="w-full px-3.5 py-2.5 text-sm bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#26352C] rounded-lg text-[#111827] dark:text-white focus:outline-none focus:border-[#0C831F]"
+                    className="w-full px-3.5 py-2.5 text-sm bg-[#F9FAFB] dark:bg-[#1C241E] border border-[#E5E7EB] dark:border-[#2B362C] rounded-lg text-[#111827] dark:text-white focus:outline-none focus:border-[#1E4631]"
                   />
                 </div>
               </div>
@@ -1239,7 +1339,7 @@ export function CheckoutView({
                     setFinalConfirmed(false);
                   }}
                   placeholder="Street name, sector, colony details"
-                  className="w-full px-3.5 py-2.5 text-sm bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#26352C] rounded-lg text-[#111827] dark:text-white focus:outline-none focus:border-[#0C831F]"
+                  className="w-full px-3.5 py-2.5 text-sm bg-[#F9FAFB] dark:bg-[#1C241E] border border-[#E5E7EB] dark:border-[#2B362C] rounded-lg text-[#111827] dark:text-white focus:outline-none focus:border-[#1E4631]"
                 />
               </div>
 
@@ -1264,14 +1364,14 @@ export function CheckoutView({
                   }}
                   onBlur={() => setAreaTouched(true)}
                   placeholder="Auto-filled from map or select an active area below"
-                  className="w-full px-3.5 py-2.5 text-sm bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#26352C] rounded-lg text-[#111827] dark:text-white focus:outline-none focus:border-[#0C831F]"
+                  className="w-full px-3.5 py-2.5 text-sm bg-[#F9FAFB] dark:bg-[#1C241E] border border-[#E5E7EB] dark:border-[#2B362C] rounded-lg text-[#111827] dark:text-white focus:outline-none focus:border-[#1E4631]"
                 />
 
                 {(areaTouched && form.deliveryArea.trim() !== '') || hasValidCoords ? (
                   <div
                     className={`p-3 rounded-lg text-xs flex flex-wrap items-center justify-between gap-2 border ${
                       locationEval.status === 'exact'
-                        ? 'bg-[#F0FDF4] dark:bg-[#14301E] border-[#BBF7D0] dark:border-[#1E5631] text-[#166534] dark:text-[#4ADE80]'
+                        ? 'bg-[#ECE6D8] dark:bg-[#19261D] border-[#BBF7D0] dark:border-[#1E5631] text-[#166534] dark:text-[#74B88B]'
                         : locationEval.status === 'fuzzy_suggestion'
                           ? 'bg-[#FFFBEB] dark:bg-[#451A03]/40 border-[#FDE68A] dark:border-[#92400E] text-[#92400E] dark:text-[#FCD34D]'
                           : 'bg-[#FEF2F2] dark:bg-[#2C1616] border-[#FECACA] dark:border-[#7F1D1D] text-[#991B1B] dark:text-[#FCA5A5]'
@@ -1304,7 +1404,7 @@ export function CheckoutView({
                           setLocationConfirmedStep(false);
                           setFinalConfirmed(false);
                         }}
-                        className="px-2.5 py-1 rounded-md bg-[#0C831F] text-white text-[11px] font-semibold cursor-pointer shrink-0"
+                        className="px-2.5 py-1 rounded-md bg-[#1E4631] text-white text-[11px] font-semibold cursor-pointer shrink-0"
                       >
                         Use {locationEval.suggestedArea.name}
                       </button>
@@ -1333,8 +1433,8 @@ export function CheckoutView({
                         }}
                         className={`px-3 py-1.5 text-xs font-medium rounded-md border transition-colors cursor-pointer ${
                           selected
-                            ? 'bg-[#0C831F] text-white border-[#0C831F]'
-                            : 'bg-[#F9FAFB] dark:bg-[#1A251F] text-[#4B5563] dark:text-[#D1D5DB] border-[#E5E7EB] dark:border-[#26352C] hover:border-[#0C831F]'
+                            ? 'bg-[#1E4631] text-white border-[#1E4631]'
+                            : 'bg-[#F9FAFB] dark:bg-[#1C241E] text-[#4B5563] dark:text-[#D1D5DB] border-[#E5E7EB] dark:border-[#2B362C] hover:border-[#1E4631]'
                         }`}
                       >
                         {area.name}
@@ -1358,7 +1458,7 @@ export function CheckoutView({
                     type="text"
                     value={form.city || ''}
                     onChange={(e) => setForm({ ...form, city: e.target.value })}
-                    className="w-full px-3 py-2 text-sm bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#26352C] rounded-lg text-[#111827] dark:text-white focus:outline-none focus:border-[#0C831F]"
+                    className="w-full px-3 py-2 text-sm bg-[#F9FAFB] dark:bg-[#1C241E] border border-[#E5E7EB] dark:border-[#2B362C] rounded-lg text-[#111827] dark:text-white focus:outline-none focus:border-[#1E4631]"
                   />
                 </div>
                 <div>
@@ -1373,7 +1473,7 @@ export function CheckoutView({
                     type="text"
                     value={form.state || ''}
                     onChange={(e) => setForm({ ...form, state: e.target.value })}
-                    className="w-full px-3 py-2 text-sm bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#26352C] rounded-lg text-[#111827] dark:text-white focus:outline-none focus:border-[#0C831F]"
+                    className="w-full px-3 py-2 text-sm bg-[#F9FAFB] dark:bg-[#1C241E] border border-[#E5E7EB] dark:border-[#2B362C] rounded-lg text-[#111827] dark:text-white focus:outline-none focus:border-[#1E4631]"
                   />
                 </div>
                 <div>
@@ -1396,7 +1496,7 @@ export function CheckoutView({
                       })
                     }
                     placeholder="530017"
-                    className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#26352C] rounded-lg text-[#111827] dark:text-white focus:outline-none focus:border-[#0C831F]"
+                    className="w-full px-3 py-2 text-sm font-mono tabular-nums bg-[#F9FAFB] dark:bg-[#1C241E] border border-[#E5E7EB] dark:border-[#2B362C] rounded-lg text-[#111827] dark:text-white focus:outline-none focus:border-[#1E4631]"
                   />
                 </div>
               </div>
@@ -1421,7 +1521,7 @@ export function CheckoutView({
                       setFinalConfirmed(false);
                     }}
                     placeholder="e.g., Near Rythu Bazaar"
-                    className="w-full px-3.5 py-2.5 text-sm bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#26352C] rounded-lg text-[#111827] dark:text-white focus:outline-none focus:border-[#0C831F]"
+                    className="w-full px-3.5 py-2.5 text-sm bg-[#F9FAFB] dark:bg-[#1C241E] border border-[#E5E7EB] dark:border-[#2B362C] rounded-lg text-[#111827] dark:text-white focus:outline-none focus:border-[#1E4631]"
                   />
                 </div>
 
@@ -1441,7 +1541,7 @@ export function CheckoutView({
                       setForm({ ...form, deliveryInstructions: e.target.value })
                     }
                     placeholder="e.g., Ring doorbell once or leave at gate"
-                    className="w-full px-3.5 py-2.5 text-sm bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#26352C] rounded-lg text-[#111827] dark:text-white focus:outline-none focus:border-[#0C831F]"
+                    className="w-full px-3.5 py-2.5 text-sm bg-[#F9FAFB] dark:bg-[#1C241E] border border-[#E5E7EB] dark:border-[#2B362C] rounded-lg text-[#111827] dark:text-white focus:outline-none focus:border-[#1E4631]"
                   />
                 </div>
               </div>
@@ -1460,7 +1560,7 @@ export function CheckoutView({
               )}
 
               {/* Selected Address Preview & Prominent Confirm Delivery Location CTA */}
-              <div className="p-4 rounded-xl bg-[#F9FAFB] dark:bg-[#18231D] border border-[#E5E7EB] dark:border-[#26352C] space-y-3">
+              <div className="p-4 rounded-xl bg-[#F9FAFB] dark:bg-[#18231D] border border-[#E5E7EB] dark:border-[#2B362C] space-y-3">
                 <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
                   <div className="sm:col-span-5">
                     <AddressMapPreview
@@ -1471,14 +1571,31 @@ export function CheckoutView({
                       heightClass="h-24"
                     />
                   </div>
-                  <div className="sm:col-span-7 space-y-1 text-xs">
-                    <p className="font-bold uppercase tracking-wider text-[10.5px] text-[#6B7280] dark:text-[#9CA3AF]">
-                      Selected Delivery Preview
-                    </p>
-                    <p className="font-semibold text-[#111827] dark:text-white leading-snug">
+                  <div className="sm:col-span-7 space-y-1.5 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="font-bold uppercase tracking-wider text-[10.5px] text-[#5C6961] dark:text-[#98A89E]">
+                        Selected Delivery Preview
+                      </p>
+                      <span
+                        className={`px-2 py-0.5 rounded-md text-[10px] font-semibold border ${
+                          hasValidCoords
+                            ? 'bg-[#ECE6D8] dark:bg-[#19261D] border-[#B6DEC0] dark:border-[#245335] text-[#1E4631] dark:text-[#74B88B]'
+                            : locationEval.status === 'exact'
+                              ? 'bg-[#FEF9EC] dark:bg-[#3A2B0E]/60 border-[#F2DC9B] dark:border-[#85621E] text-[#8A6112] dark:text-[#FCD34D]'
+                              : 'bg-[#F3EFE6] dark:bg-[#2B362C] border-[#DDD5C4] dark:border-[#34463C] text-[#5C6961] dark:text-[#98A89E]'
+                        }`}
+                      >
+                        {hasValidCoords
+                          ? 'Exact Delivery Pin Confirmed'
+                          : locationEval.status === 'exact'
+                            ? 'Area Eligible (No Map Pin)'
+                            : 'Select Active Area'}
+                      </span>
+                    </div>
+                    <p className="font-semibold text-[#1C241E] dark:text-white leading-snug">
                       {displayFormattedAddress || 'Fill address details or select a location on the map'}
                     </p>
-                    <div className="flex flex-wrap gap-x-4 gap-y-0.5 font-mono tabular-nums text-[11px] text-[#4B5563] dark:text-[#9CA3AF]">
+                    <div className="flex flex-wrap gap-x-4 gap-y-0.5 font-mono tabular-nums text-[11px] text-[#5C6961] dark:text-[#98A89E]">
                       <span>
                         Lat: {hasValidCoords ? deliveryCoords!.lat.toFixed(6) : '—'}
                       </span>
@@ -1493,7 +1610,7 @@ export function CheckoutView({
                   type="button"
                   disabled={savingAddress}
                   onClick={() => void handleConfirmAndSaveLocation()}
-                  className="w-full h-11 rounded-xl bg-[#111827] dark:bg-[#0C831F] hover:bg-[#0C831F] dark:hover:bg-[#0A6E1A] text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
+                  className="w-full h-11 rounded-xl bg-[#111827] dark:bg-[#1E4631] hover:bg-[#1E4631] dark:hover:bg-[#153323] text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
                 >
                   <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
                   <span>
@@ -1511,12 +1628,12 @@ export function CheckoutView({
           )}
 
           {/* Mandatory Final Order Address Snapshot Confirmation */}
-          <label className="p-3.5 rounded-xl bg-[#F0FDF4] dark:bg-[#14301E] border border-[#BBF7D0] dark:border-[#1E5631] flex items-start gap-2.5 cursor-pointer">
+          <label className="p-3.5 rounded-xl bg-[#ECE6D8] dark:bg-[#19261D] border border-[#BBF7D0] dark:border-[#1E5631] flex items-start gap-2.5 cursor-pointer">
             <input
               type="checkbox"
               checked={finalConfirmed}
               onChange={(e) => setFinalConfirmed(e.target.checked)}
-              className="mt-0.5 accent-[#0C831F]"
+              className="mt-0.5 accent-[#1E4631]"
             />
             <span className="text-xs text-[#111827] dark:text-[#F3F4F6] leading-relaxed">
               <strong>I confirm this delivery address is accurate.</strong> A permanent snapshot of this address{hasValidCoords ? ' and coordinates' : ''} will be saved with this order so future address edits never change it.
@@ -1526,7 +1643,7 @@ export function CheckoutView({
           <button
             type="submit"
             disabled={submitting}
-            className="w-full py-3.5 px-6 bg-[#0C831F] text-white text-sm font-semibold rounded-xl hover:bg-[#0A6E1A] transition-colors inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 min-h-[46px]"
+            className="w-full py-3.5 px-6 bg-[#1E4631] dark:bg-[#2B5C3F] text-white text-sm font-semibold rounded-xl hover:bg-[#153323] dark:hover:bg-[#214931] transition-colors inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 min-h-[48px]"
           >
             <ShoppingBag className="w-4 h-4" aria-hidden="true" />
             <span>
@@ -1538,9 +1655,9 @@ export function CheckoutView({
         </form>
 
         {/* Right: Sticky Order Summary */}
-        <aside className="lg:col-span-5 lg:sticky lg:top-24 bg-white dark:bg-[#131C17] border border-[#E5E7EB] dark:border-[#26352C] rounded-2xl p-6 sm:p-8 space-y-5 retail-card-shadow">
-          <div className="flex items-center justify-between border-b border-[#E5E7EB] dark:border-[#26352C] pb-4">
-            <h2 className="text-lg font-bold text-[#111827] dark:text-white">
+        <aside className="lg:col-span-5 lg:sticky lg:top-24 bg-white dark:bg-[#171E18] border border-[#DDD5C4] dark:border-[#2B362C] rounded-2xl p-6 sm:p-8 space-y-5 retail-card-shadow">
+          <div className="flex items-center justify-between border-b border-[#DDD5C4] dark:border-[#2B362C] pb-4">
+            <h2 className="text-lg font-bold text-[#1C241E] dark:text-white">
               Order Summary
             </h2>
             <span className="text-xs font-medium text-[#6B7280] dark:text-[#9CA3AF] tabular-nums">
@@ -1548,7 +1665,7 @@ export function CheckoutView({
             </span>
           </div>
 
-          <ul className="divide-y divide-[#E5E7EB] dark:divide-[#26352C] max-h-80 overflow-y-auto pr-1">
+          <ul className="divide-y divide-[#E5E7EB] dark:divide-[#2B362C] max-h-80 overflow-y-auto pr-1">
             {cart.map((item) => (
               <li
                 key={item.key}
@@ -1576,7 +1693,7 @@ export function CheckoutView({
             const remainingKg = Math.max(0, Number((limitKg - cartTotalWeightKg).toFixed(2)));
             const isOverLimit = cartTotalWeightKg > limitKg;
             return (
-              <div className="p-3 bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#26352C] rounded-xl space-y-1.5">
+              <div className="p-3 bg-[#F9FAFB] dark:bg-[#1C241E] border border-[#E5E7EB] dark:border-[#2B362C] rounded-xl space-y-1.5">
                 <div className="flex items-center justify-between text-[11px] font-medium">
                   <span className="text-[#4B5563] dark:text-[#D1D5DB]">
                     {isOverLimit
@@ -1585,14 +1702,14 @@ export function CheckoutView({
                         ? `Add ${remainingKg} kg more at same ${formatINR(settings.baseCharge)} flat fee`
                         : `Right at the ${limitKg} kg flat delivery sweet spot`}
                   </span>
-                  <span className="tabular-nums font-semibold text-[#0C831F] dark:text-[#4ADE80]">
+                  <span className="tabular-nums font-semibold text-[#1E4631] dark:text-[#74B88B]">
                     {cartTotalWeightKg}/{limitKg} kg
                   </span>
                 </div>
-                <div className="h-1.5 w-full rounded-full bg-[#E5E7EB] dark:bg-[#26352C] overflow-hidden">
+                <div className="h-1.5 w-full rounded-full bg-[#E5E7EB] dark:bg-[#2B362C] overflow-hidden">
                   <div
                     className={`h-full rounded-full transition-all duration-300 ${
-                      isOverLimit ? 'bg-[#F59E0B]' : 'bg-[#0C831F] dark:bg-[#22C55E]'
+                      isOverLimit ? 'bg-[#F59E0B]' : 'bg-[#1E4631] dark:bg-[#74B88B]'
                     }`}
                     style={{ width: `${ratio}%` }}
                   />
@@ -1601,7 +1718,7 @@ export function CheckoutView({
             );
           })()}
 
-          <div className="pt-4 border-t border-[#E5E7EB] dark:border-[#26352C] space-y-2.5 text-sm">
+          <div className="pt-4 border-t border-[#E5E7EB] dark:border-[#2B362C] space-y-2.5 text-sm">
             <div className="flex justify-between text-[#4B5563] dark:text-[#9CA3AF]">
               <span>Items Subtotal</span>
               <span className="font-medium tabular-nums text-[#111827] dark:text-[#F3F4F6]">
@@ -1614,24 +1731,30 @@ export function CheckoutView({
                 {formatINR(cartDeliveryCharge)}
               </span>
             </div>
-            <div className="flex justify-between gap-3 text-[#4B5563] dark:text-[#9CA3AF]">
+            <div className="flex justify-between gap-3 text-[#4F5D55] dark:text-[#98A89E]">
               <span>Delivery Slot</span>
-              <span className="font-medium text-[#0C831F] dark:text-[#4ADE80] text-right">
-                {settings.deliveryTimingLabel} ({settings.deliveryWindow})
+              <span className="font-mono font-semibold text-[#2B5C3F] dark:text-[#E8C97E] text-right text-xs">
+                {settings.deliveryTimingLabel} · {preferredDeliverySlot}
               </span>
             </div>
-            <div className="pt-3 border-t border-[#E5E7EB] dark:border-[#26352C] flex justify-between items-baseline font-bold text-[#111827] dark:text-white">
+            <div className="flex justify-between gap-3 text-[#4F5D55] dark:text-[#98A89E]">
+              <span>Payment Method</span>
+              <span className="font-semibold text-[#1C241E] dark:text-white text-right text-xs">
+                Pay on Delivery (Cash / UPI)
+              </span>
+            </div>
+            <div className="pt-3 border-t border-[#DDD5C4] dark:border-[#2B362C] flex justify-between items-baseline font-bold text-[#1C241E] dark:text-white">
               <span>Total Amount</span>
-              <span className="text-xl tabular-nums">
+              <span className="text-xl font-mono tabular-nums">
                 {formatINR(cartFinalTotal)}
               </span>
             </div>
           </div>
 
-          <div className="p-3.5 bg-[#F0FDF4] dark:bg-[#14301E] border border-[#DCFCE7] dark:border-[#1E5631] rounded-xl text-xs text-[#4B5563] dark:text-[#D1D5DB] flex items-start gap-2.5">
-            <ShieldCheck className="w-4 h-4 text-[#0C831F] dark:text-[#4ADE80] shrink-0 mt-0.5" />
+          <div className="p-3.5 bg-[#F2F5F0] dark:bg-[#13221A] border border-[#D4E1D6] dark:border-[#233E2F] rounded-xl text-xs text-[#4F5D55] dark:text-[#C5D4CA] flex items-start gap-2.5">
+            <ShieldCheck className="w-4 h-4 text-[#2B5C3F] dark:text-[#74B88B] shrink-0 mt-0.5" />
             <span>
-              Your order total, service-area coordinates, and permanent address snapshot are verified before saving. Payment is collected on delivery.
+              Your order total, service-area coordinates, evening slot, and permanent address snapshot are verified before saving. Payment is collected on delivery.
             </span>
           </div>
         </aside>

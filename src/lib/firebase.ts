@@ -171,6 +171,41 @@ export function handleFirestoreError(
   throw new Error(JSON.stringify(errInfo));
 }
 
+export function formatFriendlyFirestoreError(err: unknown): string {
+  const raw = err instanceof Error ? err.message : String(err || '');
+  if (!raw) return 'Could not save right now. Please try again.';
+  let detail = raw;
+  let op = '';
+  let path = '';
+  try {
+    const parsed = JSON.parse(raw) as Partial<FirestoreErrorInfo>;
+    if (parsed && typeof parsed.error === 'string') {
+      detail = parsed.error;
+      op = parsed.operationType || '';
+      path = parsed.path || '';
+    }
+  } catch {
+    // plain error string
+  }
+  const lower = detail.toLowerCase();
+  if (lower.includes('missing or insufficient permissions') || lower.includes('permission-denied') || lower.includes('permission_denied')) {
+    if (path.startsWith('orders/')) {
+      return 'Order could not be saved because Firestore rejected the request permissions. Please sign out and sign in again with a verified Google account, check that your address and mobile numbers are valid, and retry.';
+    }
+    if (path.includes('/addresses/')) {
+      return 'Could not save this address due to a permission check. Please confirm your receiver name, 10-digit mobile number, flat number, and street address, and ensure you are signed in.';
+    }
+    return 'Permission denied by the store database. Please refresh your sign-in session and try again.';
+  }
+  if (lower.includes('offline') || lower.includes('unavailable') || lower.includes('network')) {
+    return 'Store database appears temporarily unreachable. Please check your internet connection and retry.';
+  }
+  if (op === OperationType.CREATE && detail.includes('400')) {
+    return 'Some order details could not be validated. Please review your address, mobile numbers, and selected items.';
+  }
+  return detail.length > 260 ? 'Unable to complete this request right now. Please try again.' : detail;
+}
+
 export async function testFirestoreConnection(): Promise<void> {
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));

@@ -82,20 +82,20 @@ const PRESET_QUANTITIES = ['250 g', '500 g', '750 g', '1 kg', '2 kg', '5 kg'];
 
 // Shared high-contrast light + dark mode design tokens for the Admin Panel
 const ADMIN_CARD =
-  'bg-white dark:bg-[#131C17] border border-[#E5E7EB] dark:border-[#26352C] rounded-2xl retail-card-shadow';
+  'bg-white dark:bg-[#171E18] border border-[#E5E7EB] dark:border-[#2B362C] rounded-2xl retail-card-shadow';
 const ADMIN_INPUT =
-  'w-full px-3 py-2 text-sm border border-[#E5E7EB] dark:border-[#2C3E33] rounded-lg bg-[#F9FAFB] dark:bg-[#1A251F] text-[#111827] dark:text-white placeholder:text-[#9CA3AF] dark:placeholder:text-[#6B7280] focus:outline-none focus:border-[#0C831F] dark:focus:border-[#22C55E] transition-colors';
+  'w-full px-3 py-2 text-sm border border-[#E5E7EB] dark:border-[#2B362C] rounded-lg bg-[#F9FAFB] dark:bg-[#1C241E] text-[#111827] dark:text-white placeholder:text-[#9CA3AF] dark:placeholder:text-[#6B7280] focus:outline-none focus:border-[#1E4631] dark:focus:border-[#74B88B] transition-colors';
 const ADMIN_SELECT =
-  'px-3 py-2 text-xs font-semibold border border-[#E5E7EB] dark:border-[#2C3E33] rounded-lg bg-[#F9FAFB] dark:bg-[#1A251F] text-[#111827] dark:text-white focus:outline-none focus:border-[#0C831F] dark:focus:border-[#22C55E] cursor-pointer';
+  'px-3 py-2 text-xs font-semibold border border-[#E5E7EB] dark:border-[#2B362C] rounded-lg bg-[#F9FAFB] dark:bg-[#1C241E] text-[#111827] dark:text-white focus:outline-none focus:border-[#1E4631] dark:focus:border-[#74B88B] cursor-pointer';
 const ADMIN_LABEL =
   'block text-xs font-semibold text-[#111827] dark:text-[#E5E7EB] mb-1';
 const ADMIN_HEADING =
   'text-[#111827] dark:text-white font-bold tracking-tight';
 const ADMIN_MUTED = 'text-[#4B5563] dark:text-[#9CA3AF]';
 const ADMIN_BTN_PRIMARY =
-  'inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#0C831F] hover:bg-[#0A6E1A] text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer disabled:opacity-60';
+  'inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#1E4631] hover:bg-[#153323] text-white text-xs font-semibold rounded-lg transition-colors cursor-pointer disabled:opacity-60';
 const ADMIN_BTN_SECONDARY =
-  'inline-flex items-center justify-center gap-2 px-4 py-2 border border-[#E5E7EB] dark:border-[#2C3E33] bg-white dark:bg-[#1A251F] text-xs font-semibold text-[#111827] dark:text-[#F3F4F6] rounded-lg hover:border-[#0C831F] dark:hover:border-[#22C55E] hover:bg-[#F9FAFB] dark:hover:bg-[#223027] transition-colors cursor-pointer disabled:opacity-60';
+  'inline-flex items-center justify-center gap-2 px-4 py-2 border border-[#E5E7EB] dark:border-[#2B362C] bg-white dark:bg-[#1C241E] text-xs font-semibold text-[#111827] dark:text-[#F3F4F6] rounded-lg hover:border-[#1E4631] dark:hover:border-[#74B88B] hover:bg-[#F9FAFB] dark:hover:bg-[#223027] transition-colors cursor-pointer disabled:opacity-60';
 
 function slugifyId(val: string): string {
   const clean = val
@@ -319,9 +319,9 @@ export function AdminDashboard() {
     return (
       <div className="max-w-lg mx-auto px-4 sm:px-6 py-16">
         <div className={`${ADMIN_CARD} p-8 text-center space-y-5`}>
-          <Lock className="w-9 h-9 text-[#0C831F] dark:text-[#4ADE80] mx-auto" />
+          <Lock className="w-9 h-9 text-[#1E4631] dark:text-[#74B88B] mx-auto" />
           <div>
-            <p className="text-xs font-semibold uppercase tracking-[0.06em] text-[#0C831F] dark:text-[#4ADE80] mb-1">
+            <p className="text-xs font-semibold uppercase tracking-[0.06em] text-[#1E4631] dark:text-[#74B88B] mb-1">
               Private Access
             </p>
             <h1 className={`text-2xl ${ADMIN_HEADING}`}>Authorized Personnel Only</h1>
@@ -337,7 +337,7 @@ export function AdminDashboard() {
               <button
                 type="button"
                 onClick={signIn}
-                className="inline-flex items-center justify-center gap-2.5 px-6 h-11 bg-[#111827] dark:bg-[#0C831F] text-white text-sm font-semibold rounded-xl hover:bg-[#0C831F] dark:hover:bg-[#0A6E1A] cursor-pointer transition-colors"
+                className="inline-flex items-center justify-center gap-2.5 px-6 h-11 bg-[#111827] dark:bg-[#1E4631] text-white text-sm font-semibold rounded-xl hover:bg-[#1E4631] dark:hover:bg-[#153323] cursor-pointer transition-colors"
               >
                 <span className="w-5 h-5 rounded-full bg-white flex items-center justify-center shrink-0">
                   <GoogleMark />
@@ -349,7 +349,7 @@ export function AdminDashboard() {
                 <button
                   type="button"
                   onClick={retryAccess}
-                  className="px-5 h-11 bg-[#0C831F] text-white text-sm font-semibold rounded-lg hover:bg-[#0A6E1A] cursor-pointer transition-colors"
+                  className="px-5 h-11 bg-[#1E4631] text-white text-sm font-semibold rounded-lg hover:bg-[#153323] cursor-pointer transition-colors"
                 >
                   Retry Access
                 </button>
@@ -411,8 +411,8 @@ export function AdminDashboard() {
       <div className="max-w-md mx-auto px-4 sm:px-6 py-16">
         <div className={`${ADMIN_CARD} p-8 space-y-6`}>
           <div className="text-center space-y-2">
-            <KeyRound className="w-9 h-9 text-[#0C831F] dark:text-[#4ADE80] mx-auto" />
-            <p className="text-xs font-semibold uppercase tracking-[0.06em] text-[#0C831F] dark:text-[#4ADE80]">
+            <KeyRound className="w-9 h-9 text-[#1E4631] dark:text-[#74B88B] mx-auto" />
+            <p className="text-xs font-semibold uppercase tracking-[0.06em] text-[#1E4631] dark:text-[#74B88B]">
               Two-Step Admin Verification
             </p>
             <h1 className={`text-2xl ${ADMIN_HEADING}`}>Verify Email OTP</h1>
@@ -425,8 +425,8 @@ export function AdminDashboard() {
           <InlineErrorAlert message={otpError} />
 
           {otpMessage && (
-            <div className="p-4 bg-[#F0FDF4] dark:bg-[#14301E] border border-[#BBF7D0] dark:border-[#1E5631] rounded-xl text-xs text-[#111827] dark:text-[#F3F4F6] space-y-1.5">
-              <p className="font-semibold text-[#0C831F] dark:text-[#4ADE80]">
+            <div className="p-4 bg-[#ECE6D8] dark:bg-[#19261D] border border-[#BBF7D0] dark:border-[#1E5631] rounded-xl text-xs text-[#111827] dark:text-[#F3F4F6] space-y-1.5">
+              <p className="font-semibold text-[#1E4631] dark:text-[#74B88B]">
                 Real Verification Code Sent
               </p>
               <p className={`leading-relaxed ${ADMIN_MUTED}`}>{otpMessage}</p>
@@ -439,7 +439,7 @@ export function AdminDashboard() {
             onClick={handleSendOtp}
             className={`${ADMIN_BTN_SECONDARY} w-full py-2.5`}
           >
-            <Mail className="w-4 h-4 text-[#0C831F] dark:text-[#4ADE80]" />
+            <Mail className="w-4 h-4 text-[#1E4631] dark:text-[#74B88B]" />
             <span>
               {otpBusy && !otpInput
                 ? 'Sending Real OTP...'
@@ -476,7 +476,7 @@ export function AdminDashboard() {
             </button>
           </form>
 
-          <div className="pt-2 border-t border-[#E5E7EB] dark:border-[#26352C] text-center">
+          <div className="pt-2 border-t border-[#E5E7EB] dark:border-[#2B362C] text-center">
             <button
               type="button"
               onClick={signOutUser}
@@ -1116,12 +1116,12 @@ export function AdminDashboard() {
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="space-y-1 min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <FileSpreadsheet className="w-4 h-4 text-[#0C831F] dark:text-[#4ADE80] shrink-0" aria-hidden="true" />
+            <FileSpreadsheet className="w-4 h-4 text-[#1E4631] dark:text-[#74B88B] shrink-0" aria-hidden="true" />
             <h3 className="text-sm font-bold text-[#111827] dark:text-white">
               AHAAR Orders Google Spreadsheet
             </h3>
             {sheetsConfig ? (
-              <span className="px-2 py-0.5 rounded bg-[#ECFDF3] dark:bg-[#14301E] text-[#0C831F] dark:text-[#4ADE80] text-[10.5px] font-semibold">
+              <span className="px-2 py-0.5 rounded bg-[#ECE6D8] dark:bg-[#19261D] text-[#1E4631] dark:text-[#74B88B] text-[10.5px] font-semibold">
                 {workspaceConnected ? 'Live Connected' : 'Linked (Reconnect to Sync)'}
               </span>
             ) : (
@@ -1143,7 +1143,7 @@ export function AdminDashboard() {
                 href={sheetsConfig.spreadsheetUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 text-xs font-mono text-[#0C831F] dark:text-[#4ADE80] hover:underline break-all"
+                className="inline-flex items-center gap-1.5 text-xs font-mono text-[#1E4631] dark:text-[#74B88B] hover:underline break-all"
               >
                 <span>{sheetsConfig.spreadsheetUrl}</span>
                 <ExternalLink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
@@ -1162,7 +1162,7 @@ export function AdminDashboard() {
               type="button"
               disabled={creatingSheet}
               onClick={handleConnectAndCreateSheet}
-              className="inline-flex items-center justify-center gap-2.5 px-4 py-2.5 bg-white dark:bg-[#1A251F] border border-[#D1D5DB] dark:border-[#2C3E33] rounded-lg text-xs font-semibold text-[#111827] dark:text-white hover:border-[#0C831F] dark:hover:border-[#22C55E] transition-colors cursor-pointer disabled:opacity-60"
+              className="inline-flex items-center justify-center gap-2.5 px-4 py-2.5 bg-white dark:bg-[#1C241E] border border-[#D1D5DB] dark:border-[#2B362C] rounded-lg text-xs font-semibold text-[#111827] dark:text-white hover:border-[#1E4631] dark:hover:border-[#74B88B] transition-colors cursor-pointer disabled:opacity-60"
             >
               <GoogleMark className="w-4 h-4 shrink-0" />
               <span>
@@ -1186,7 +1186,7 @@ export function AdminDashboard() {
                 className={ADMIN_BTN_SECONDARY}
               >
                 {copiedSheetLink ? (
-                  <Check className="w-3.5 h-3.5 text-[#0C831F] dark:text-[#4ADE80]" aria-hidden="true" />
+                  <Check className="w-3.5 h-3.5 text-[#1E4631] dark:text-[#74B88B]" aria-hidden="true" />
                 ) : (
                   <Copy className="w-3.5 h-3.5" aria-hidden="true" />
                 )}
@@ -1232,7 +1232,7 @@ export function AdminDashboard() {
     const status: SheetsSyncStatus = ord.sheetsSyncStatus || 'PENDING';
     if (status === 'SYNCED') {
       return (
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#ECFDF3] dark:bg-[#14301E] text-[#0C831F] dark:text-[#4ADE80] text-[10.5px] font-semibold">
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#ECE6D8] dark:bg-[#19261D] text-[#1E4631] dark:text-[#74B88B] text-[10.5px] font-semibold">
           <FileSpreadsheet className="w-3 h-3" aria-hidden="true" />
           <span>
             Sheet: Synced{ord.sheetsRowNumber ? ` (Row ${ord.sheetsRowNumber})` : ''}
@@ -1278,9 +1278,9 @@ export function AdminDashboard() {
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 pb-24 space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6 border-b border-[#E5E7EB] dark:border-[#26352C]">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6 border-b border-[#E5E7EB] dark:border-[#2B362C]">
         <div>
-          <p className="text-xs font-semibold text-[#0C831F] dark:text-[#4ADE80] mb-1">
+          <p className="text-xs font-semibold text-[#1E4631] dark:text-[#74B88B] mb-1">
             AHAAR Store Operations · {user.email}
           </p>
           <h1 className={`text-2xl sm:text-3xl ${ADMIN_HEADING}`}>
@@ -1323,8 +1323,8 @@ export function AdminDashboard() {
 
       {/* Notices */}
       {statusNotice && (
-        <div className="p-3.5 bg-[#F0FDF4] dark:bg-[#14301E] border border-[#BBF7D0] dark:border-[#1E5631] rounded-xl text-sm text-[#166534] dark:text-[#86EFAC] flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4 text-[#0C831F] dark:text-[#4ADE80] shrink-0" />
+        <div className="p-3.5 bg-[#ECE6D8] dark:bg-[#19261D] border border-[#BBF7D0] dark:border-[#1E5631] rounded-xl text-sm text-[#166534] dark:text-[#86EFAC] flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 text-[#1E4631] dark:text-[#74B88B] shrink-0" />
           <span>{statusNotice}</span>
         </div>
       )}
@@ -1351,8 +1351,8 @@ export function AdminDashboard() {
             }}
             className={`px-4 py-2.5 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
               activeTab === tabKey
-                ? 'bg-[#0C831F] text-white border-[#0C831F]'
-                : 'bg-white dark:bg-[#131C17] text-[#4B5563] dark:text-[#D1D5DB] border-[#E5E7EB] dark:border-[#26352C] hover:border-[#0C831F] dark:hover:border-[#22C55E] hover:text-[#111827] dark:hover:text-white'
+                ? 'bg-[#1E4631] text-white border-[#1E4631]'
+                : 'bg-white dark:bg-[#171E18] text-[#4B5563] dark:text-[#D1D5DB] border-[#E5E7EB] dark:border-[#2B362C] hover:border-[#1E4631] dark:hover:border-[#74B88B] hover:text-[#111827] dark:hover:text-white'
             }`}
           >
             {label}
@@ -1373,7 +1373,7 @@ export function AdminDashboard() {
 
           {editingProduct && (
             <form onSubmit={handleSaveProduct} className={`${ADMIN_CARD} p-5 sm:p-6 space-y-5`}>
-              <div className="flex items-center justify-between border-b border-[#E5E7EB] dark:border-[#26352C] pb-3">
+              <div className="flex items-center justify-between border-b border-[#E5E7EB] dark:border-[#2B362C] pb-3">
                 <h3 className={`text-lg ${ADMIN_HEADING}`}>
                   {isNewProduct ? 'Add New Vegetable' : `Edit ${editingProduct.name}`}
                 </h3>
@@ -1491,7 +1491,7 @@ export function AdminDashboard() {
                           isAvailable: e.target.checked,
                         })
                       }
-                      className="accent-[#0C831F]"
+                      className="accent-[#1E4631]"
                     />
                     <span>Available</span>
                   </label>
@@ -1505,7 +1505,7 @@ export function AdminDashboard() {
                           isPopular: e.target.checked,
                         })
                       }
-                      className="accent-[#0C831F]"
+                      className="accent-[#1E4631]"
                     />
                     <span>Popular</span>
                   </label>
@@ -1519,7 +1519,7 @@ export function AdminDashboard() {
                           allowCustomQuantity: e.target.checked,
                         })
                       }
-                      className="accent-[#0C831F]"
+                      className="accent-[#1E4631]"
                     />
                     <span>Custom g</span>
                   </label>
@@ -1547,8 +1547,8 @@ export function AdminDashboard() {
                         }}
                         className={`px-3 py-1.5 text-xs font-medium rounded-md border cursor-pointer transition-colors ${
                           active
-                            ? 'bg-[#0C831F] text-white border-[#0C831F]'
-                            : 'bg-[#F9FAFB] dark:bg-[#1A251F] text-[#4B5563] dark:text-[#D1D5DB] border-[#E5E7EB] dark:border-[#2C3E33] hover:border-[#0C831F]'
+                            ? 'bg-[#1E4631] text-white border-[#1E4631]'
+                            : 'bg-[#F9FAFB] dark:bg-[#1C241E] text-[#4B5563] dark:text-[#D1D5DB] border-[#E5E7EB] dark:border-[#2B362C] hover:border-[#1E4631]'
                         }`}
                       >
                         {opt}
@@ -1569,7 +1569,7 @@ export function AdminDashboard() {
                             ),
                           })
                         }
-                        className="px-3 py-1.5 text-xs font-medium rounded-md border bg-[#0C831F] text-white border-[#0C831F] cursor-pointer"
+                        className="px-3 py-1.5 text-xs font-medium rounded-md border bg-[#1E4631] text-white border-[#1E4631] cursor-pointer"
                       >
                         {customOpt} ×
                       </button>
@@ -1608,7 +1608,7 @@ export function AdminDashboard() {
 
               {/* Photo Upload or Studio Preset */}
               <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
-                <div className="md:col-span-3 aspect-[4/3] rounded-xl overflow-hidden border border-[#E5E7EB] dark:border-[#26352C] bg-[#F3F4F6] dark:bg-[#1A251F]">
+                <div className="md:col-span-3 aspect-[4/3] rounded-xl overflow-hidden border border-[#E5E7EB] dark:border-[#2B362C] bg-[#F3F4F6] dark:bg-[#1C241E]">
                   <ProductImage
                     src={editingProduct.imageUrl}
                     alt={editingProduct.name || 'Preview'}
@@ -1699,7 +1699,7 @@ export function AdminDashboard() {
           <div className={`${ADMIN_CARD} overflow-x-auto`}>
             <table className="w-full text-left border-collapse text-sm">
               <thead>
-                <tr className="border-b border-[#E5E7EB] dark:border-[#26352C] bg-[#F9FAFB] dark:bg-[#1A251F] text-xs text-[#4B5563] dark:text-[#9CA3AF]">
+                <tr className="border-b border-[#E5E7EB] dark:border-[#2B362C] bg-[#F9FAFB] dark:bg-[#1C241E] text-xs text-[#4B5563] dark:text-[#9CA3AF]">
                   <th className="py-3 px-4 font-semibold">Vegetable</th>
                   <th className="py-3 px-4 font-semibold">Category</th>
                   <th className="py-3 px-4 font-semibold">Price/kg</th>
@@ -1709,15 +1709,15 @@ export function AdminDashboard() {
                   <th className="py-3 px-4 font-semibold text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E5E7EB] dark:divide-[#26352C]">
+              <tbody className="divide-y divide-[#E5E7EB] dark:divide-[#2B362C]">
                 {products.map((prod) => (
                   <tr
                     key={prod.id}
-                    className="hover:bg-[#F9FAFB] dark:hover:bg-[#1A251F]/60 transition-colors"
+                    className="hover:bg-[#F9FAFB] dark:hover:bg-[#1C241E]/60 transition-colors"
                   >
                     <td className="py-3 px-4">
                       <div className="flex items-center gap-3">
-                        <div className="w-12 h-9 rounded-md overflow-hidden bg-[#F3F4F6] dark:bg-[#1A251F] shrink-0">
+                        <div className="w-12 h-9 rounded-md overflow-hidden bg-[#F3F4F6] dark:bg-[#1C241E] shrink-0">
                           <ProductImage
                             src={prod.imageUrl}
                             alt={prod.name}
@@ -1751,7 +1751,7 @@ export function AdminDashboard() {
                         onClick={() => handleToggleAvailability(prod)}
                         className={`text-xs font-semibold cursor-pointer ${
                           prod.isAvailable
-                            ? 'text-[#0C831F] dark:text-[#4ADE80]'
+                            ? 'text-[#1E4631] dark:text-[#74B88B]'
                             : 'text-[#DC2626] dark:text-[#F87171]'
                         }`}
                       >
@@ -1824,7 +1824,7 @@ export function AdminDashboard() {
                 type="checkbox"
                 checked={catForm.isActive}
                 onChange={(e) => setCatForm({ ...catForm, isActive: e.target.checked })}
-                className="accent-[#0C831F]"
+                className="accent-[#1E4631]"
               />
               <span>Active on Storefront</span>
             </label>
@@ -1857,16 +1857,16 @@ export function AdminDashboard() {
           <div className={`lg:col-span-8 ${ADMIN_CARD} overflow-x-auto`}>
             <table className="w-full text-left border-collapse text-sm">
               <thead>
-                <tr className="border-b border-[#E5E7EB] dark:border-[#26352C] bg-[#F9FAFB] dark:bg-[#1A251F] text-xs text-[#4B5563] dark:text-[#9CA3AF]">
+                <tr className="border-b border-[#E5E7EB] dark:border-[#2B362C] bg-[#F9FAFB] dark:bg-[#1C241E] text-xs text-[#4B5563] dark:text-[#9CA3AF]">
                   <th className="py-3 px-4 font-semibold">Order</th>
                   <th className="py-3 px-4 font-semibold">Name</th>
                   <th className="py-3 px-4 font-semibold">Status</th>
                   <th className="py-3 px-4 font-semibold text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E5E7EB] dark:divide-[#26352C]">
+              <tbody className="divide-y divide-[#E5E7EB] dark:divide-[#2B362C]">
                 {categories.map((cat) => (
-                  <tr key={cat.id} className="hover:bg-[#F9FAFB] dark:hover:bg-[#1A251F]/60">
+                  <tr key={cat.id} className="hover:bg-[#F9FAFB] dark:hover:bg-[#1C241E]/60">
                     <td className={`py-3 px-4 font-mono tabular-nums text-xs ${ADMIN_MUTED}`}>
                       {cat.sortOrder}
                     </td>
@@ -1877,7 +1877,7 @@ export function AdminDashboard() {
                       <span
                         className={
                           cat.isActive
-                            ? 'text-[#0C831F] dark:text-[#4ADE80] font-medium'
+                            ? 'text-[#1E4631] dark:text-[#74B88B] font-medium'
                             : 'text-[#DC2626] dark:text-[#F87171]'
                         }
                       >
@@ -1969,7 +1969,7 @@ export function AdminDashboard() {
           {renderGoogleSheetConnectionCard()}
 
           {loadingOrders ? (
-            <div className="h-40 bg-white dark:bg-[#131C17] border border-[#E5E7EB] dark:border-[#26352C] rounded-2xl animate-pulse" />
+            <div className="h-40 bg-white dark:bg-[#171E18] border border-[#E5E7EB] dark:border-[#2B362C] rounded-2xl animate-pulse" />
           ) : orders.length === 0 ? (
             <div className={`${ADMIN_CARD} p-10 text-center text-sm ${ADMIN_MUTED}`}>
               No customer orders have been placed yet.
@@ -1991,7 +1991,7 @@ export function AdminDashboard() {
                         <span aria-hidden="true">·</span>
                         <span className="font-mono tabular-nums">{ord.mobileNumber}</span>
                         <span aria-hidden="true">·</span>
-                        <span className="text-[#0C831F] dark:text-[#4ADE80] font-semibold">
+                        <span className="text-[#1E4631] dark:text-[#74B88B] font-semibold">
                           {ord.deliveryArea}
                         </span>
                         {renderSheetsStatusBadge(ord)}
@@ -2080,7 +2080,7 @@ export function AdminDashboard() {
                       <button
                         type="button"
                         onClick={() => loadOrderItems(ord.id)}
-                        className="px-3 py-2 text-xs font-semibold text-[#0C831F] dark:text-[#4ADE80] hover:underline cursor-pointer"
+                        className="px-3 py-2 text-xs font-semibold text-[#1E4631] dark:text-[#74B88B] hover:underline cursor-pointer"
                       >
                         Items
                       </button>
@@ -2088,7 +2088,7 @@ export function AdminDashboard() {
                   </div>
 
                   {orderItemsMap[ord.id] && (
-                    <div className="bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#26352C] rounded-xl p-3 text-xs space-y-1.5 text-[#111827] dark:text-[#E5E7EB]">
+                    <div className="bg-[#F9FAFB] dark:bg-[#1C241E] border border-[#E5E7EB] dark:border-[#2B362C] rounded-xl p-3 text-xs space-y-1.5 text-[#111827] dark:text-[#E5E7EB]">
                       {orderItemsMap[ord.id].map((it) => (
                         <div key={it.id} className="flex justify-between">
                           <span>
@@ -2143,10 +2143,10 @@ export function AdminDashboard() {
                     <span className="font-mono font-bold text-[#111827] dark:text-white">
                       {ord.orderNumber}
                     </span>
-                    <span className="px-2 py-0.5 rounded bg-[#ECFDF3] dark:bg-[#14301E] text-[#0C831F] dark:text-[#4ADE80] font-semibold">
+                    <span className="px-2 py-0.5 rounded bg-[#ECE6D8] dark:bg-[#19261D] text-[#1E4631] dark:text-[#74B88B] font-semibold">
                       {snap.area || ord.deliveryArea}
                     </span>
-                    <span className="px-2 py-0.5 rounded bg-[#F3F4F6] dark:bg-[#1A251F] text-[#374151] dark:text-[#D1D5DB] uppercase text-[10.5px] font-bold">
+                    <span className="px-2 py-0.5 rounded bg-[#F3F4F6] dark:bg-[#1C241E] text-[#374151] dark:text-[#D1D5DB] uppercase text-[10.5px] font-bold">
                       {snap.addressType || 'home'}
                     </span>
                     {snap.locationMismatchWarning && (
@@ -2165,7 +2165,7 @@ export function AdminDashboard() {
                     <p>
                       Receiver: <strong className="text-[#111827] dark:text-white">{snap.receiverName}</strong> ({snap.receiverMobile})
                       {snap.alternateMobile ? (
-                        <span className="text-[#0C831F] dark:text-[#4ADE80] font-medium">
+                        <span className="text-[#1E4631] dark:text-[#74B88B] font-medium">
                           {' '}· Alt: {snap.alternateMobile}
                         </span>
                       ) : null}
@@ -2173,13 +2173,13 @@ export function AdminDashboard() {
                   </div>
 
                   <p className="text-xs text-[#374151] dark:text-[#D1D5DB] leading-relaxed">
-                    <MapPin className="w-3.5 h-3.5 inline-block mr-1 text-[#0C831F] dark:text-[#4ADE80] -mt-0.5" aria-hidden="true" />
+                    <MapPin className="w-3.5 h-3.5 inline-block mr-1 text-[#1E4631] dark:text-[#74B88B] -mt-0.5" aria-hidden="true" />
                     {snap.fullFormattedAddress}
                   </p>
 
                   <div className="flex flex-wrap items-center gap-2 text-xs pt-0.5">
                     {hasCoords || hasMaps ? (
-                      <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#0C831F] dark:text-[#4ADE80]">
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#1E4631] dark:text-[#74B88B]">
                         <ShieldCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                         <span>Location stored privately in database &amp; Google Sheet</span>
                       </span>
@@ -2249,7 +2249,7 @@ export function AdminDashboard() {
                   <button
                     type="button"
                     onClick={() => loadOrderItems(ord.id)}
-                    className="px-3 py-2 text-xs font-semibold text-[#0C831F] dark:text-[#4ADE80] hover:underline cursor-pointer"
+                    className="px-3 py-2 text-xs font-semibold text-[#1E4631] dark:text-[#74B88B] hover:underline cursor-pointer"
                   >
                     Items
                   </button>
@@ -2257,7 +2257,7 @@ export function AdminDashboard() {
               </div>
 
               {orderItemsMap[ord.id] && (
-                <div className="bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#26352C] rounded-xl p-3 text-xs space-y-1.5 text-[#111827] dark:text-[#E5E7EB]">
+                <div className="bg-[#F9FAFB] dark:bg-[#1C241E] border border-[#E5E7EB] dark:border-[#2B362C] rounded-xl p-3 text-xs space-y-1.5 text-[#111827] dark:text-[#E5E7EB]">
                   {orderItemsMap[ord.id].map((it) => (
                     <div key={it.id} className="flex justify-between">
                       <span>
@@ -2339,8 +2339,8 @@ export function AdminDashboard() {
                     onClick={() => setDeliveryStatusFilter(st)}
                     className={`px-3.5 h-9 rounded-full text-xs font-semibold border whitespace-nowrap shrink-0 cursor-pointer ${
                       active
-                        ? 'bg-[#0C831F] text-white border-[#0C831F]'
-                        : 'bg-white dark:bg-[#131C17] text-[#4B5563] dark:text-[#D1D5DB] border-[#E5E7EB] dark:border-[#26352C] hover:border-[#0C831F]'
+                        ? 'bg-[#1E4631] text-white border-[#1E4631]'
+                        : 'bg-white dark:bg-[#171E18] text-[#4B5563] dark:text-[#D1D5DB] border-[#E5E7EB] dark:border-[#2B362C] hover:border-[#1E4631]'
                     }`}
                   >
                     {st} ({count})
@@ -2350,7 +2350,7 @@ export function AdminDashboard() {
             </div>
 
             {loadingOrders ? (
-              <div className="h-40 bg-white dark:bg-[#131C17] border border-[#E5E7EB] dark:border-[#26352C] rounded-2xl animate-pulse" />
+              <div className="h-40 bg-white dark:bg-[#171E18] border border-[#E5E7EB] dark:border-[#2B362C] rounded-2xl animate-pulse" />
             ) : filteredDeliveryOrders.length === 0 ? (
               <div className={`${ADMIN_CARD} p-10 text-center text-sm ${ADMIN_MUTED}`}>
                 No orders match the selected delivery status.
@@ -2362,7 +2362,7 @@ export function AdminDashboard() {
                   .map(([areaName, list]) => (
                     <div key={areaName} className="space-y-3">
                       <h3 className="text-sm font-bold text-[#111827] dark:text-white flex items-center gap-2">
-                        <MapPin className="w-4 h-4 text-[#0C831F] dark:text-[#4ADE80]" />
+                        <MapPin className="w-4 h-4 text-[#1E4631] dark:text-[#74B88B]" />
                         <span>
                           {areaName} ({list.length})
                         </span>
@@ -2437,7 +2437,7 @@ export function AdminDashboard() {
                 type="checkbox"
                 checked={areaForm.isActive}
                 onChange={(e) => setAreaForm({ ...areaForm, isActive: e.target.checked })}
-                className="accent-[#0C831F]"
+                className="accent-[#1E4631]"
               />
               <span>Serviceable (Active)</span>
             </label>
@@ -2472,7 +2472,7 @@ export function AdminDashboard() {
           <div className={`lg:col-span-8 ${ADMIN_CARD} overflow-x-auto`}>
             <table className="w-full text-left border-collapse text-sm">
               <thead>
-                <tr className="border-b border-[#E5E7EB] dark:border-[#26352C] bg-[#F9FAFB] dark:bg-[#1A251F] text-xs text-[#4B5563] dark:text-[#9CA3AF]">
+                <tr className="border-b border-[#E5E7EB] dark:border-[#2B362C] bg-[#F9FAFB] dark:bg-[#1C241E] text-xs text-[#4B5563] dark:text-[#9CA3AF]">
                   <th className="py-3 px-4 font-semibold">Area Name</th>
                   <th className="py-3 px-4 font-semibold">Pincode</th>
                   <th className="py-3 px-4 font-semibold">Slot</th>
@@ -2480,9 +2480,9 @@ export function AdminDashboard() {
                   <th className="py-3 px-4 font-semibold text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E5E7EB] dark:divide-[#26352C]">
+              <tbody className="divide-y divide-[#E5E7EB] dark:divide-[#2B362C]">
                 {deliveryAreas.map((area) => (
-                  <tr key={area.id} className="hover:bg-[#F9FAFB] dark:hover:bg-[#1A251F]/60">
+                  <tr key={area.id} className="hover:bg-[#F9FAFB] dark:hover:bg-[#1C241E]/60">
                     <td className="py-3 px-4">
                       <div className="font-semibold text-[#111827] dark:text-white">
                         {area.name}
@@ -2501,7 +2501,7 @@ export function AdminDashboard() {
                       <span
                         className={
                           area.isActive
-                            ? 'text-[#0C831F] dark:text-[#4ADE80] font-medium'
+                            ? 'text-[#1E4631] dark:text-[#74B88B] font-medium'
                             : 'text-[#DC2626] dark:text-[#F87171]'
                         }
                       >
@@ -2696,7 +2696,7 @@ export function AdminDashboard() {
           <div className={`lg:col-span-5 ${ADMIN_CARD} p-6 space-y-4`}>
             <h3 className={`text-lg ${ADMIN_HEADING}`}>Backend &amp; Security Overview</h3>
             <div className="space-y-3 text-sm">
-              <div className="p-3.5 bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#26352C] rounded-xl">
+              <div className="p-3.5 bg-[#F9FAFB] dark:bg-[#1C241E] border border-[#E5E7EB] dark:border-[#2B362C] rounded-xl">
                 <p className="font-semibold text-[#111827] dark:text-white text-xs mb-1">
                   Firestore Database Collections
                 </p>
@@ -2704,7 +2704,7 @@ export function AdminDashboard() {
                   products · categories · deliveryAreas · settings/delivery · orders (+ items) · users
                 </p>
               </div>
-              <div className="p-3.5 bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#26352C] rounded-xl">
+              <div className="p-3.5 bg-[#F9FAFB] dark:bg-[#1C241E] border border-[#E5E7EB] dark:border-[#2B362C] rounded-xl">
                 <p className="font-semibold text-[#111827] dark:text-white text-xs mb-1">
                   Server API Safeguards
                 </p>
@@ -2712,7 +2712,7 @@ export function AdminDashboard() {
                   Every order verifies live Firestore prices, pack weights, stock, approved areas, and phone format before saving — with direct Firestore fallback protection.
                 </p>
               </div>
-              <div className="p-3.5 bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#26352C] rounded-xl">
+              <div className="p-3.5 bg-[#F9FAFB] dark:bg-[#1C241E] border border-[#E5E7EB] dark:border-[#2B362C] rounded-xl">
                 <p className="font-semibold text-[#111827] dark:text-white text-xs mb-1">
                   Admin Access &amp; Email OTP
                 </p>
@@ -2728,7 +2728,7 @@ export function AdminDashboard() {
                     : 'Private admin allowlist + live 6-digit email OTP active via your authorized Gmail account. Add SMTP_* or RESEND_API_KEY in server secrets for unattended email and automatic customer order confirmations.'}
                 </p>
               </div>
-              <div className="p-3.5 bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#26352C] rounded-xl">
+              <div className="p-3.5 bg-[#F9FAFB] dark:bg-[#1C241E] border border-[#E5E7EB] dark:border-[#2B362C] rounded-xl">
                 <p className="font-semibold text-[#111827] dark:text-white text-xs mb-1">
                   Payment Mode (Razorpay Ready)
                 </p>
@@ -2738,7 +2738,7 @@ export function AdminDashboard() {
                     : 'Customer checkout runs in Pay on Delivery mode. Server payment routes stay ready whenever you enable Razorpay later.'}
                 </p>
               </div>
-              <div className="p-3.5 bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#26352C] rounded-xl">
+              <div className="p-3.5 bg-[#F9FAFB] dark:bg-[#1C241E] border border-[#E5E7EB] dark:border-[#2B362C] rounded-xl">
                 <p className="font-semibold text-[#111827] dark:text-white text-xs mb-1">
                   n8n WhatsApp Order Webhook
                 </p>
@@ -2748,9 +2748,9 @@ export function AdminDashboard() {
                     : 'Set N8N_WEBHOOK_URL (and optional N8N_WEBHOOK_SECRET) in environment secrets to send WhatsApp confirmations automatically.'}
                 </p>
               </div>
-              <div className="p-3.5 bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#26352C] rounded-xl">
+              <div className="p-3.5 bg-[#F9FAFB] dark:bg-[#1C241E] border border-[#E5E7EB] dark:border-[#2B362C] rounded-xl">
                 <p className="font-semibold text-[#111827] dark:text-white text-xs mb-1 inline-flex items-center gap-1.5">
-                  <FileSpreadsheet className="w-3.5 h-3.5 text-[#0C831F] dark:text-[#4ADE80]" aria-hidden="true" />
+                  <FileSpreadsheet className="w-3.5 h-3.5 text-[#1E4631] dark:text-[#74B88B]" aria-hidden="true" />
                   <span>Google Sheets Dual-Storage Sync</span>
                 </p>
                 <p className={`text-xs ${ADMIN_MUTED} leading-relaxed`}>
@@ -2767,7 +2767,7 @@ export function AdminDashboard() {
                       href={sheetsConfig.spreadsheetUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0C831F] dark:text-[#4ADE80] hover:underline"
+                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1E4631] dark:text-[#74B88B] hover:underline"
                     >
                       <span>Open linked AHAAR Orders spreadsheet</span>
                       <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
@@ -2777,7 +2777,7 @@ export function AdminDashboard() {
                       type="button"
                       disabled={creatingSheet}
                       onClick={handleConnectAndCreateSheet}
-                      className="inline-flex items-center gap-2 px-3 py-1.5 bg-white dark:bg-[#131C17] border border-[#D1D5DB] dark:border-[#2C3E33] rounded-lg text-xs font-semibold text-[#111827] dark:text-white hover:border-[#0C831F] cursor-pointer disabled:opacity-60"
+                      className="inline-flex items-center gap-2 px-3 py-1.5 bg-white dark:bg-[#171E18] border border-[#D1D5DB] dark:border-[#2B362C] rounded-lg text-xs font-semibold text-[#111827] dark:text-white hover:border-[#1E4631] cursor-pointer disabled:opacity-60"
                     >
                       <GoogleMark className="w-3.5 h-3.5 shrink-0" />
                       <span>

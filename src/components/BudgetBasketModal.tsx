@@ -418,9 +418,9 @@ export function BudgetBasketModal({ isOpen, onClose, onOpenRecipe }: BudgetBaske
     >
       <div className="fixed inset-0" onClick={onClose} aria-hidden="true" />
 
-      <div className="relative z-10 w-full sm:max-w-3xl max-h-[92vh] sm:max-h-[88vh] flex flex-col bg-white dark:bg-[#131C17] border border-[#E5E7EB] dark:border-[#26352C] rounded-t-3xl sm:rounded-2xl shadow-2xl overflow-hidden animate-toast-pop">
+      <div className="relative z-10 w-full sm:max-w-3xl max-h-[92vh] sm:max-h-[88vh] flex flex-col bg-white dark:bg-[#171E18] border border-[#E5E7EB] dark:border-[#2B362C] rounded-t-3xl sm:rounded-2xl shadow-2xl overflow-hidden animate-toast-pop">
         {/* Header */}
-        <div className="px-5 py-4 bg-[#111827] dark:bg-[#0C1410] text-white flex items-start justify-between gap-4 border-b border-transparent dark:border-[#26352C] shrink-0">
+        <div className="px-5 py-4 bg-[#111827] dark:bg-[#0C1410] text-white flex items-start justify-between gap-4 border-b border-transparent dark:border-[#2B362C] shrink-0">
           <div className="min-w-0">
             <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-[#86EFAC]">
               <Wallet className="w-3.5 h-3.5" aria-hidden="true" />
@@ -456,13 +456,13 @@ export function BudgetBasketModal({ isOpen, onClose, onOpenRecipe }: BudgetBaske
                   setGoal(combo.goal);
                   setShuffleSeed(0);
                 }}
-                className="text-left p-2.5 rounded-xl bg-[#F5F9F5] dark:bg-[#17241D] border border-[#DCEBDD] dark:border-[#263A2E] hover:border-[#0C831F] dark:hover:border-[#22C55E] transition-colors cursor-pointer"
+                className="text-left p-2.5 rounded-xl bg-[#F5F9F5] dark:bg-[#17241D] border border-[#DCEBDD] dark:border-[#263A2E] hover:border-[#1E4631] dark:hover:border-[#74B88B] transition-colors cursor-pointer"
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-bold text-[#111827] dark:text-white truncate">
                     {combo.name}
                   </span>
-                  <span className="text-xs font-bold text-[#0C831F] dark:text-[#4ADE80] tabular-nums">
+                  <span className="text-xs font-bold text-[#1E4631] dark:text-[#74B88B] tabular-nums">
                     ₹{combo.budget}
                   </span>
                 </div>
@@ -483,7 +483,7 @@ export function BudgetBasketModal({ isOpen, onClose, onOpenRecipe }: BudgetBaske
                 Your Total Budget (₹)
               </label>
               <div className="relative">
-                <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-bold text-[#0C831F] dark:text-[#4ADE80]">
+                <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-bold text-[#1E4631] dark:text-[#74B88B]">
                   ₹
                 </span>
                 <input
@@ -497,7 +497,7 @@ export function BudgetBasketModal({ isOpen, onClose, onOpenRecipe }: BudgetBaske
                     setBudgetInput(e.target.value);
                     setShuffleSeed(0);
                   }}
-                  className="w-full h-11 pl-8 pr-3 rounded-xl bg-[#F5F6F7] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#2C3E33] text-base font-bold text-[#111827] dark:text-white tabular-nums focus:outline-none focus:border-[#0C831F] dark:focus:border-[#22C55E]"
+                  className="w-full h-11 pl-8 pr-3 rounded-xl bg-[#F5F6F7] dark:bg-[#1C241E] border border-[#E5E7EB] dark:border-[#2B362C] text-base font-bold text-[#111827] dark:text-white tabular-nums focus:outline-none focus:border-[#1E4631] dark:focus:border-[#74B88B]"
                   placeholder="250"
                 />
               </div>
@@ -512,8 +512,8 @@ export function BudgetBasketModal({ isOpen, onClose, onOpenRecipe }: BudgetBaske
                     }}
                     className={`px-2.5 h-7 rounded-md text-xs font-semibold border transition-colors cursor-pointer tabular-nums ${
                       numericBudget === amt
-                        ? 'bg-[#0C831F] text-white border-[#0C831F]'
-                        : 'bg-white dark:bg-[#1A251F] text-[#374151] dark:text-[#D1D5DB] border-[#E5E7EB] dark:border-[#2C3E33] hover:border-[#0C831F]'
+                        ? 'bg-[#1E4631] text-white border-[#1E4631]'
+                        : 'bg-white dark:bg-[#1C241E] text-[#374151] dark:text-[#D1D5DB] border-[#E5E7EB] dark:border-[#2B362C] hover:border-[#1E4631]'
                     }`}
                   >
                     ₹{amt}
@@ -523,7 +523,7 @@ export function BudgetBasketModal({ isOpen, onClose, onOpenRecipe }: BudgetBaske
             </div>
 
             <div className="sm:col-span-6 space-y-2">
-              <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#26352C]">
+              <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-[#F9FAFB] dark:bg-[#1C241E] border border-[#E5E7EB] dark:border-[#2B362C]">
                 <div className="min-w-0">
                   <p className="text-xs font-semibold text-[#111827] dark:text-white">
                     Include delivery fee in budget
@@ -538,7 +538,7 @@ export function BudgetBasketModal({ isOpen, onClose, onOpenRecipe }: BudgetBaske
                   aria-checked={includeDelivery}
                   onClick={() => setIncludeDelivery((v) => !v)}
                   className={`w-11 h-6 rounded-full p-0.5 transition-colors cursor-pointer shrink-0 ${
-                    includeDelivery ? 'bg-[#0C831F]' : 'bg-[#CBD5E1] dark:bg-[#334155]'
+                    includeDelivery ? 'bg-[#1E4631]' : 'bg-[#CBD5E1] dark:bg-[#334155]'
                   }`}
                 >
                   <span
@@ -552,9 +552,9 @@ export function BudgetBasketModal({ isOpen, onClose, onOpenRecipe }: BudgetBaske
               <button
                 type="button"
                 onClick={() => setShuffleSeed((s) => s + 1)}
-                className="w-full h-9 inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#E5E7EB] dark:border-[#2C3E33] bg-white dark:bg-[#1A251F] hover:border-[#0C831F] dark:hover:border-[#22C55E] text-xs font-semibold text-[#111827] dark:text-[#F3F4F6] cursor-pointer transition-colors"
+                className="w-full h-9 inline-flex items-center justify-center gap-1.5 rounded-lg border border-[#E5E7EB] dark:border-[#2B362C] bg-white dark:bg-[#1C241E] hover:border-[#1E4631] dark:hover:border-[#74B88B] text-xs font-semibold text-[#111827] dark:text-[#F3F4F6] cursor-pointer transition-colors"
               >
-                <RefreshCw className="w-3.5 h-3.5 text-[#0C831F] dark:text-[#4ADE80]" />
+                <RefreshCw className="w-3.5 h-3.5 text-[#1E4631] dark:text-[#74B88B]" />
                 <span>Shuffle fresh mix</span>
               </button>
             </div>
@@ -577,8 +577,8 @@ export function BudgetBasketModal({ isOpen, onClose, onOpenRecipe }: BudgetBaske
                   }}
                   className={`px-3 h-8 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
                     goal === g.id
-                      ? 'bg-[#111827] dark:bg-[#0C831F] text-white border-[#111827] dark:border-[#0C831F]'
-                      : 'bg-white dark:bg-[#1A251F] text-[#4B5563] dark:text-[#D1D5DB] border-[#E5E7EB] dark:border-[#2C3E33] hover:border-[#0C831F]'
+                      ? 'bg-[#111827] dark:bg-[#1E4631] text-white border-[#111827] dark:border-[#1E4631]'
+                      : 'bg-white dark:bg-[#1C241E] text-[#4B5563] dark:text-[#D1D5DB] border-[#E5E7EB] dark:border-[#2B362C] hover:border-[#1E4631]'
                   }`}
                 >
                   {g.label}
@@ -588,7 +588,7 @@ export function BudgetBasketModal({ isOpen, onClose, onOpenRecipe }: BudgetBaske
           </div>
 
           {/* Live Budget Meter */}
-          <div className="p-3.5 rounded-xl bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#26352C] space-y-2">
+          <div className="p-3.5 rounded-xl bg-[#F9FAFB] dark:bg-[#1C241E] border border-[#E5E7EB] dark:border-[#2B362C] space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="font-semibold text-[#111827] dark:text-white tabular-nums">
                 Selected: {selectedItems.length} items · {totalWeightKg} kg
@@ -597,7 +597,7 @@ export function BudgetBasketModal({ isOpen, onClose, onOpenRecipe }: BudgetBaske
                 className={`font-bold tabular-nums ${
                   isOverBudget
                     ? 'text-[#DC2626] dark:text-[#F87171]'
-                    : 'text-[#0C831F] dark:text-[#4ADE80]'
+                    : 'text-[#1E4631] dark:text-[#74B88B]'
                 }`}
               >
                 {isOverBudget
@@ -605,10 +605,10 @@ export function BudgetBasketModal({ isOpen, onClose, onOpenRecipe }: BudgetBaske
                   : `${formatINR(remaining)} remaining`}
               </span>
             </div>
-            <div className="w-full h-2.5 rounded-full bg-[#E5E7EB] dark:bg-[#26352C] overflow-hidden">
+            <div className="w-full h-2.5 rounded-full bg-[#E5E7EB] dark:bg-[#2B362C] overflow-hidden">
               <div
                 className={`h-full rounded-full transition-all duration-300 ${
-                  isOverBudget ? 'bg-[#DC2626]' : 'bg-[#0C831F]'
+                  isOverBudget ? 'bg-[#DC2626]' : 'bg-[#1E4631]'
                 }`}
                 style={{ width: `${progressPct}%` }}
               />
@@ -641,7 +641,7 @@ export function BudgetBasketModal({ isOpen, onClose, onOpenRecipe }: BudgetBaske
                 <button
                   type="button"
                   onClick={handleAutoFill}
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-[#0C831F] dark:text-[#4ADE80] hover:underline cursor-pointer"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-[#1E4631] dark:text-[#74B88B] hover:underline cursor-pointer"
                 >
                   <Sparkles className="w-3.5 h-3.5" />
                   <span>Auto-fill remaining</span>
@@ -654,11 +654,11 @@ export function BudgetBasketModal({ isOpen, onClose, onOpenRecipe }: BudgetBaske
                 With delivery included ({formatINR(settings.baseCharge)}), please enter more than {formatINR(settings.baseCharge)} or toggle off &ldquo;Include delivery fee&rdquo; to browse items-only budget.
               </div>
             ) : items.length === 0 ? (
-              <div className="p-6 rounded-xl border border-dashed border-[#D1D5DB] dark:border-[#2C3E33] text-center text-xs text-[#6B7280] dark:text-[#9CA3AF]">
+              <div className="p-6 rounded-xl border border-dashed border-[#D1D5DB] dark:border-[#2B362C] text-center text-xs text-[#6B7280] dark:text-[#9CA3AF]">
                 Increase your budget slightly to match fresh vegetables from today&apos;s harvest.
               </div>
             ) : (
-              <ul className="divide-y divide-[#E5E7EB] dark:divide-[#26352C] border border-[#E5E7EB] dark:border-[#26352C] rounded-xl overflow-hidden">
+              <ul className="divide-y divide-[#E5E7EB] dark:divide-[#2B362C] border border-[#E5E7EB] dark:border-[#2B362C] rounded-xl overflow-hidden">
                 {items.map((entry) => {
                   const packs = getPackChoices(entry.product);
                   return (
@@ -666,8 +666,8 @@ export function BudgetBasketModal({ isOpen, onClose, onOpenRecipe }: BudgetBaske
                       key={entry.product.id}
                       className={`px-3 py-2.5 flex items-center gap-3 transition-colors ${
                         entry.selected
-                          ? 'bg-white dark:bg-[#131C17]'
-                          : 'bg-[#F9FAFB] dark:bg-[#0F1713] opacity-60'
+                          ? 'bg-white dark:bg-[#171E18]'
+                          : 'bg-[#F9FAFB] dark:bg-[#0F1410] opacity-60'
                       }`}
                     >
                       <button
@@ -678,14 +678,14 @@ export function BudgetBasketModal({ isOpen, onClose, onOpenRecipe }: BudgetBaske
                         onClick={() => toggleItem(entry.product.id)}
                         className={`w-6 h-6 rounded-md border flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
                           entry.selected
-                            ? 'bg-[#0C831F] border-[#0C831F] text-white'
-                            : 'bg-white dark:bg-[#1A251F] border-[#CBD5E1] dark:border-[#475569]'
+                            ? 'bg-[#1E4631] border-[#1E4631] text-white'
+                            : 'bg-white dark:bg-[#1C241E] border-[#CBD5E1] dark:border-[#475569]'
                         }`}
                       >
                         {entry.selected && <Check className="w-3.5 h-3.5 stroke-[3]" />}
                       </button>
 
-                      <div className="w-11 h-11 rounded-lg overflow-hidden bg-[#F6F4EE] dark:bg-[#EDE9DE] border border-[#E5E7EB] dark:border-[#26352C] shrink-0">
+                      <div className="w-11 h-11 rounded-lg overflow-hidden bg-[#F6F4EE] dark:bg-[#EDE9DE] border border-[#E5E7EB] dark:border-[#2B362C] shrink-0">
                         <ProductImage
                           src={entry.product.imageUrl}
                           alt={entry.product.name}
@@ -707,7 +707,7 @@ export function BudgetBasketModal({ isOpen, onClose, onOpenRecipe }: BudgetBaske
                         aria-label={`Weight for ${entry.product.name}`}
                         value={entry.pack.label}
                         onChange={(e) => changePack(entry.product.id, e.target.value)}
-                        className="h-8 px-2 rounded-md bg-[#F5F6F7] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#2C3E33] text-xs font-semibold text-[#111827] dark:text-[#F3F4F6] cursor-pointer shrink-0"
+                        className="h-8 px-2 rounded-md bg-[#F5F6F7] dark:bg-[#1C241E] border border-[#E5E7EB] dark:border-[#2B362C] text-xs font-semibold text-[#111827] dark:text-[#F3F4F6] cursor-pointer shrink-0"
                       >
                         {packs.map((p) => (
                           <option key={p.label} value={p.label}>
@@ -738,7 +738,7 @@ export function BudgetBasketModal({ isOpen, onClose, onOpenRecipe }: BudgetBaske
                     key={product.id}
                     type="button"
                     onClick={() => addExtraFitItem(product, pack)}
-                    className="flex items-center justify-between gap-2.5 p-2 rounded-xl border border-[#E5E7EB] dark:border-[#26352C] bg-[#F9FAFB] dark:bg-[#1A251F] hover:border-[#0C831F] dark:hover:border-[#22C55E] text-left cursor-pointer transition-colors"
+                    className="flex items-center justify-between gap-2.5 p-2 rounded-xl border border-[#E5E7EB] dark:border-[#2B362C] bg-[#F9FAFB] dark:bg-[#1C241E] hover:border-[#1E4631] dark:hover:border-[#74B88B] text-left cursor-pointer transition-colors"
                   >
                     <div className="flex items-center gap-2 min-w-0">
                       <div className="w-9 h-9 rounded-lg overflow-hidden bg-[#F6F4EE] dark:bg-[#EDE9DE] shrink-0">
@@ -753,7 +753,7 @@ export function BudgetBasketModal({ isOpen, onClose, onOpenRecipe }: BudgetBaske
                         </p>
                       </div>
                     </div>
-                    <span className="w-7 h-7 rounded-md bg-[#E6F4E8] dark:bg-[#14301E] text-[#0C831F] dark:text-[#4ADE80] flex items-center justify-center shrink-0">
+                    <span className="w-7 h-7 rounded-md bg-[#ECE6D8] dark:bg-[#19261D] text-[#1E4631] dark:text-[#74B88B] flex items-center justify-center shrink-0">
                       <Plus className="w-4 h-4" />
                     </span>
                   </button>
@@ -764,8 +764,8 @@ export function BudgetBasketModal({ isOpen, onClose, onOpenRecipe }: BudgetBaske
 
           {/* What You Can Cook with This Basket */}
           {matchingRecipes.length > 0 && (
-            <div className="p-3.5 rounded-xl bg-[#F0FDF4] dark:bg-[#14261B] border border-[#DCFCE7] dark:border-[#1E462C] space-y-2">
-              <div className="flex items-center gap-1.5 text-xs font-bold text-[#0C831F] dark:text-[#4ADE80]">
+            <div className="p-3.5 rounded-xl bg-[#ECE6D8] dark:bg-[#14261B] border border-[#DCFCE7] dark:border-[#1E462C] space-y-2">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-[#1E4631] dark:text-[#74B88B]">
                 <ChefHat className="w-4 h-4" />
                 <span>Andhra dishes you can cook with this basket</span>
               </div>
@@ -780,7 +780,7 @@ export function BudgetBasketModal({ isOpen, onClose, onOpenRecipe }: BudgetBaske
                         onOpenRecipe(rec);
                       }
                     }}
-                    className="px-2.5 py-1 rounded-lg bg-white dark:bg-[#1A2D22] border border-[#BBF7D0] dark:border-[#245235] text-xs font-medium text-[#111827] dark:text-[#F3F4F6] hover:border-[#0C831F] cursor-pointer transition-colors"
+                    className="px-2.5 py-1 rounded-lg bg-white dark:bg-[#1A2D22] border border-[#BBF7D0] dark:border-[#245235] text-xs font-medium text-[#111827] dark:text-[#F3F4F6] hover:border-[#1E4631] cursor-pointer transition-colors"
                   >
                     {rec.dishName} ({rec.cookTime})
                   </button>
@@ -790,14 +790,14 @@ export function BudgetBasketModal({ isOpen, onClose, onOpenRecipe }: BudgetBaske
           )}
 
           {addedFeedback && (
-            <div className="p-3 rounded-xl bg-[#E6F4E8] dark:bg-[#14301E] text-[#0C831F] dark:text-[#4ADE80] text-xs font-semibold text-center">
+            <div className="p-3 rounded-xl bg-[#ECE6D8] dark:bg-[#19261D] text-[#1E4631] dark:text-[#74B88B] text-xs font-semibold text-center">
               {addedFeedback}
             </div>
           )}
         </div>
 
         {/* Sticky Footer Action */}
-        <div className="px-4 sm:px-6 py-3.5 bg-white dark:bg-[#0F1713] border-t border-[#E5E7EB] dark:border-[#26352C] flex flex-wrap items-center justify-between gap-3 shrink-0">
+        <div className="px-4 sm:px-6 py-3.5 bg-white dark:bg-[#0F1410] border-t border-[#E5E7EB] dark:border-[#2B362C] flex flex-wrap items-center justify-between gap-3 shrink-0">
           <div className="text-xs">
             <span className="text-[#6B7280] dark:text-[#9CA3AF] block">Basket subtotal</span>
             <span className="text-lg font-bold text-[#111827] dark:text-white tabular-nums">
@@ -812,7 +812,7 @@ export function BudgetBasketModal({ isOpen, onClose, onOpenRecipe }: BudgetBaske
             type="button"
             disabled={selectedItems.length === 0}
             onClick={handleAddAllToCart}
-            className="inline-flex items-center justify-center gap-2 px-5 h-11 rounded-xl bg-[#0C831F] hover:bg-[#0A6E1A] text-white text-sm font-bold transition-colors cursor-pointer disabled:opacity-50"
+            className="inline-flex items-center justify-center gap-2 px-5 h-11 rounded-xl bg-[#1E4631] hover:bg-[#153323] text-white text-sm font-bold transition-colors cursor-pointer disabled:opacity-50"
           >
             <ShoppingBag className="w-4 h-4" />
             <span>Add {selectedItems.length} Selected to Cart</span>

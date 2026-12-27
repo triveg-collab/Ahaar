@@ -208,7 +208,7 @@ function toSheetCells(row: SheetsOrderRowInput): (string | number)[] {
   return [
     sanitizeSheetText(row.orderNumber, 40),
     sanitizeSheetText(row.customerName, 120),
-    sanitizeSheetText(row.mobileNumber, 20),
+    sanitizeSheetText(row.mobileNumber, 45),
     sanitizeSheetText(row.deliveryAddress, 600),
     sanitizeSheetText(row.area, 100),
     row.latitude !== null ? row.latitude : '',

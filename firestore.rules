@@ -120,14 +120,18 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'baseCharge', 'baseWeightLimitKg', 'extraChargePerKg',
-          'deliveryTimingLabel', 'deliveryWindow', 'supportPhone',
-          'supportWhatsApp', 'supportEmail', 'updatedAt'
+          'deliveryTimingLabel', 'deliveryWindow', 'deliverySlots',
+          'supportPhone', 'supportWhatsApp', 'supportEmail', 'updatedAt'
         ])
         && data.baseCharge is number && data.baseCharge >= 0 && data.baseCharge <= 5000
         && data.baseWeightLimitKg is number && data.baseWeightLimitKg > 0 && data.baseWeightLimitKg <= 100
         && data.extraChargePerKg is number && data.extraChargePerKg >= 0 && data.extraChargePerKg <= 1000
         && data.deliveryTimingLabel is string && data.deliveryTimingLabel.size() >= 1 && data.deliveryTimingLabel.size() <= 80
         && data.deliveryWindow is string && data.deliveryWindow.size() >= 1 && data.deliveryWindow.size() <= 80
+        && (!data.keys().hasAny(['deliverySlots']) || (
+          data.deliverySlots is list && data.deliverySlots.size() >= 1 && data.deliverySlots.size() <= 6
+          && data.deliverySlots[0] is string && data.deliverySlots[0].size() >= 3 && data.deliverySlots[0].size() <= 40
+        ))
         && (!data.keys().hasAny(['supportPhone']) || (data.supportPhone is string && data.supportPhone.size() <= 30))
         && (!data.keys().hasAny(['supportWhatsApp']) || (data.supportWhatsApp is string && data.supportWhatsApp.size() <= 30))
         && (!data.keys().hasAny(['supportEmail']) || (data.supportEmail is string && data.supportEmail.size() <= 120))
@@ -193,7 +197,7 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'id', 'orderNumber', 'userId', 'userEmail', 'customerName', 'mobileNumber',
           'deliveryArea', 'fullAddress', 'flatNumber', 'landmark',
-          'deliveryInstructions', 'deliveryTiming', 'itemCount', 'itemsSummary',
+          'deliveryInstructions', 'deliveryTiming', 'preferredDeliverySlot', 'itemCount', 'itemsSummary',
           'totalWeightKg', 'subtotal', 'deliveryCharge', 'finalTotal',
           'paymentStatus', 'paymentProvider', 'razorpayOrderId', 'razorpayPaymentId',
           'orderStatus', 'deliveryStatus', 'deliveryAddressSnapshot',
@@ -215,6 +219,7 @@ service cloud.firestore {
         && data.landmark is string && data.landmark.size() <= 120
         && (!data.keys().hasAny(['deliveryInstructions']) || (data.deliveryInstructions is string && data.deliveryInstructions.size() <= 300))
         && data.deliveryTiming is string && data.deliveryTiming.size() >= 1 && data.deliveryTiming.size() <= 60
+        && (!data.keys().hasAny(['preferredDeliverySlot']) || (data.preferredDeliverySlot is string && data.preferredDeliverySlot.size() <= 40))
         && data.itemCount is number && data.itemCount >= 1 && data.itemCount <= 100
         && data.itemsSummary is string && data.itemsSummary.size() >= 1 && data.itemsSummary.size() <= 500
         && data.totalWeightKg is number && data.totalWeightKg > 0 && data.totalWeightKg <= 500
@@ -414,8 +419,8 @@ service cloud.firestore {
         && incoming().updatedAt == request.time
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'baseCharge', 'baseWeightLimitKg', 'extraChargePerKg',
-          'deliveryTimingLabel', 'deliveryWindow', 'supportPhone',
-          'supportWhatsApp', 'supportEmail', 'updatedAt'
+          'deliveryTimingLabel', 'deliveryWindow', 'deliverySlots',
+          'supportPhone', 'supportWhatsApp', 'supportEmail', 'updatedAt'
         ]);
       allow delete: if false;
     }

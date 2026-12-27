@@ -91,3 +91,53 @@ export function findApprovedDeliveryArea(
     });
   });
 }
+
+export const DEFAULT_DELIVERY_EVENING_SLOTS: readonly string[] = [
+  '5:00 PM – 7:00 PM',
+  '7:00 PM – 9:00 PM',
+  '9:00 PM – 10:00 PM',
+];
+
+export const DELIVERY_SLOT_META: Record<string, { label: string; hint: string }> = {
+  '5:00 PM – 7:00 PM': { label: 'Early Evening', hint: 'Ideal for evening cooking' },
+  '7:00 PM – 9:00 PM': { label: 'Prime Evening', hint: 'Most popular slot' },
+  '9:00 PM – 10:00 PM': { label: 'Late Evening', hint: 'After-work drop-off' },
+};
+
+export function resolveDeliverySlots(settings?: Partial<DeliverySettings>): string[] {
+  const configured = Array.isArray(settings?.deliverySlots)
+    ? settings!.deliverySlots
+        .map((s) => String(s || '').trim().slice(0, 40))
+        .filter((s) => s.length >= 3)
+    : [];
+  if (configured.length > 0) {
+    return Array.from(new Set(configured)).slice(0, 6);
+  }
+  return [...DEFAULT_DELIVERY_EVENING_SLOTS];
+}
+
+export function normalizeDeliverySlot(
+  requestedSlot: string | undefined,
+  settings?: Partial<DeliverySettings>,
+): string {
+  const slots = resolveDeliverySlots(settings);
+  const cleaned = String(requestedSlot || '').trim().replace(/\s*-\s*/g, ' – ');
+  if (cleaned) {
+    const exact = slots.find(
+      (s) => s.toLowerCase() === cleaned.toLowerCase() || s.replace(/\s+/g, '') === cleaned.replace(/\s+/g, ''),
+    );
+    if (exact) return exact;
+  }
+  return slots.includes('7:00 PM – 9:00 PM') ? '7:00 PM – 9:00 PM' : slots[0];
+}
+
+export function formatDeliveryTiming(
+  deliveryTimingLabel: string | undefined,
+  slot: string,
+): string {
+  const label = String(deliveryTimingLabel || 'Tomorrow Evening').trim() || 'Tomorrow Evening';
+  const cleanSlot = String(slot || '').trim();
+  const combined = cleanSlot ? `${label} · ${cleanSlot}` : label;
+  return combined.slice(0, 60);
+}
+

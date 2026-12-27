@@ -59,7 +59,7 @@ export function Navbar({
   const effectsMenuRef = useRef<HTMLDivElement | null>(null);
   const { progress: scrollProgress, scrollY } = useScrollMetrics();
 
-  const isScrolled = scrollY > 16;
+  const isScrolled = scrollY > 12;
   const showAdminNav = isAdmin;
   const hasEffectsControls = Boolean(onToggleSnow || onToggleAnimations || onToggleIdleMusic);
   const anyEffectOn = Boolean(
@@ -70,16 +70,10 @@ export function Navbar({
 
   useEffect(() => {
     const onDocClick = (e: MouseEvent) => {
-      if (
-        accountMenuRef.current &&
-        !accountMenuRef.current.contains(e.target as Node)
-      ) {
+      if (accountMenuRef.current && !accountMenuRef.current.contains(e.target as Node)) {
         setAccountMenuOpen(false);
       }
-      if (
-        effectsMenuRef.current &&
-        !effectsMenuRef.current.contains(e.target as Node)
-      ) {
+      if (effectsMenuRef.current && !effectsMenuRef.current.contains(e.target as Node)) {
         setEffectsMenuOpen(false);
       }
     };
@@ -99,107 +93,68 @@ export function Navbar({
     user?.email?.split('@')[0] ||
     'Account';
 
+  const navItemClass = (isActive: boolean) =>
+    `relative whitespace-nowrap shrink-0 py-1 text-[13px] tracking-[0.01em] transition-colors cursor-pointer ${
+      isActive
+        ? 'text-[#1E4631] dark:text-[#74B88B] font-semibold after:absolute after:inset-x-0 after:-bottom-1 after:h-[1.5px] after:bg-[#1E4631] dark:after:bg-[#74B88B]'
+        : 'text-[#5D655B] dark:text-[#9BA49A] hover:text-[#1C241E] dark:hover:text-[#F3EFE6] font-medium'
+    }`;
+
   return (
     <header
-      className={`sticky top-0 z-40 border-b transition-all duration-200 ${
+      className={`sticky top-0 z-40 border-b transition-colors duration-200 ${
         isScrolled
-          ? 'bg-white dark:bg-[#0F1713] border-[#E5E7EB] dark:border-[#223027] shadow-sm'
-          : 'bg-white dark:bg-[#0F1713] border-[#E5E7EB] dark:border-[#223027]'
+          ? 'bg-[#F6F2E9]/95 dark:bg-[#0F1410]/95 backdrop-blur-md border-[#DDD5C4] dark:border-[#2B362C]'
+          : 'bg-[#F6F2E9] dark:bg-[#0F1410] border-[#DDD5C4]/80 dark:border-[#2B362C]/80'
       }`}
     >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-14 sm:h-16 flex items-center justify-between gap-3 sm:gap-4">
-        {/* Zone 1: Brand Mark + Wordmark */}
+      <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-10 h-16 flex items-center justify-between gap-6 lg:gap-8">
+        {/* Zone 1: Editorial Wordmark */}
         <a
           href="#top"
           onClick={(e) => {
             e.preventDefault();
             handleNav('store', 'top');
           }}
-          className="inline-flex items-center gap-2 whitespace-nowrap shrink-0 group focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#0C831F]"
+          className="inline-flex items-center gap-2.5 whitespace-nowrap shrink-0 group focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#1E4631] dark:focus-visible:outline-[#74B88B]"
         >
-          <span className="w-8 h-8 rounded-lg bg-[#0C831F] group-hover:bg-[#0A6E1A] transition-colors flex items-center justify-center shrink-0">
-            <Sprout className="w-4 h-4 text-white" aria-hidden="true" />
-          </span>
-          <span className="text-xl sm:text-[22px] font-extrabold tracking-tight text-[#111827] dark:text-white">
+          <Sprout
+            className="w-5 h-5 text-[#1E4631] dark:text-[#74B88B] transition-transform duration-200 group-hover:rotate-6 shrink-0"
+            aria-hidden="true"
+          />
+          <span className="font-display text-[22px] sm:text-2xl font-semibold tracking-[-0.02em] text-[#1C241E] dark:text-[#F3EFE6]">
             AHAAR
           </span>
         </a>
 
-        {/* Zone 2: Clean Single-Line Navigation Links (Admin strictly hidden from regular users) */}
+        {/* Zone 2: Clean Single-Line Navigation Links */}
         <nav
           aria-label="Primary navigation"
-          className="hidden md:flex items-center gap-6 text-sm font-medium text-[#4B5563] dark:text-[#A3B3A8]"
+          className="hidden md:flex items-center gap-7"
         >
-          <button
-            type="button"
-            onClick={() => handleNav('store', 'collections')}
-            className="relative whitespace-nowrap shrink-0 py-1.5 transition-colors hover:text-[#111827] dark:hover:text-white cursor-pointer"
-          >
-            Categories
+          <button type="button" onClick={() => handleNav('store', 'catalog')} className={navItemClass(activeView === 'store')}>
+            Produce
           </button>
-          <button
-            type="button"
-            onClick={() => handleNav('store', 'catalog')}
-            className={`relative whitespace-nowrap shrink-0 py-1.5 transition-colors hover:text-[#111827] dark:hover:text-white cursor-pointer ${
-              activeView === 'store'
-                ? 'text-[#0C831F] dark:text-[#4ADE80] font-semibold after:absolute after:inset-x-0 after:-bottom-0.5 after:h-[2px] after:bg-[#0C831F] dark:after:bg-[#4ADE80] after:rounded-full'
-                : ''
-            }`}
-          >
-            Shop
+          <button type="button" onClick={() => handleNav('basket')} className={navItemClass(activeView === 'basket')}>
+            Basket
           </button>
-          <button
-            type="button"
-            onClick={() => handleNav('store', 'recipes')}
-            className="relative whitespace-nowrap shrink-0 py-1.5 transition-colors hover:text-[#111827] dark:hover:text-white cursor-pointer"
-          >
-            Recipes
+          <button type="button" onClick={() => handleNav('store', 'recipes')} className={navItemClass(false)}>
+            Kitchen
           </button>
-          <button
-            type="button"
-            onClick={() => handleNav('store', 'delivery')}
-            className="relative whitespace-nowrap shrink-0 py-1.5 transition-colors hover:text-[#111827] dark:hover:text-white cursor-pointer"
-          >
+          <button type="button" onClick={() => handleNav('store', 'delivery')} className={navItemClass(false)}>
             Delivery
           </button>
-          <button
-            type="button"
-            onClick={() => handleNav('basket')}
-            className={`relative whitespace-nowrap shrink-0 py-1.5 transition-colors hover:text-[#111827] dark:hover:text-white cursor-pointer ${
-              activeView === 'basket'
-                ? 'text-[#0C831F] dark:text-[#4ADE80] font-semibold after:absolute after:inset-x-0 after:-bottom-0.5 after:h-[2px] after:bg-[#0C831F] dark:after:bg-[#4ADE80] after:rounded-full'
-                : ''
-            }`}
-          >
-            Build Basket
-          </button>
-          <button
-            type="button"
-            onClick={() => handleNav('orders')}
-            className={`relative whitespace-nowrap shrink-0 py-1.5 transition-colors hover:text-[#111827] dark:hover:text-white cursor-pointer ${
-              activeView === 'orders'
-                ? 'text-[#0C831F] dark:text-[#4ADE80] font-semibold after:absolute after:inset-x-0 after:-bottom-0.5 after:h-[2px] after:bg-[#0C831F] dark:after:bg-[#4ADE80] after:rounded-full'
-                : ''
-            }`}
-          >
-            My Orders
+          <button type="button" onClick={() => handleNav('orders')} className={navItemClass(activeView === 'orders')}>
+            Orders
           </button>
           {showAdminNav && (
-            <button
-              type="button"
-              onClick={() => handleNav('admin')}
-              className={`relative whitespace-nowrap shrink-0 py-1.5 transition-colors hover:text-[#111827] dark:hover:text-white cursor-pointer ${
-                activeView === 'admin'
-                  ? 'text-[#0C831F] dark:text-[#4ADE80] font-semibold after:absolute after:inset-x-0 after:-bottom-0.5 after:h-[2px] after:bg-[#0C831F] dark:after:bg-[#4ADE80] after:rounded-full'
-                  : 'text-[#0C831F] dark:text-[#4ADE80] font-semibold'
-              }`}
-            >
+            <button type="button" onClick={() => handleNav('admin')} className={navItemClass(activeView === 'admin')}>
               Admin
             </button>
           )}
         </nav>
 
-        {/* Zone 3: Effects Popover + Sound Toggle (sm+) + Theme Toggle + Account Action */}
+        {/* Zone 3: Compact Utility Cluster + Primary Account Action */}
         <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           {hasEffectsControls && (
             <div className="relative" ref={effectsMenuRef} data-idle-control="true">
@@ -213,10 +168,10 @@ export function Navbar({
                 aria-expanded={effectsMenuOpen}
                 aria-label="Effects, cartoons and sound settings"
                 title="Effects, cartoons & sound"
-                className={`inline-flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-lg border transition-all active:scale-95 cursor-pointer shrink-0 ${
+                className={`inline-flex items-center justify-center w-9 h-9 rounded-full border transition-colors cursor-pointer shrink-0 ${
                   anyEffectOn
-                    ? 'border-[#0C831F]/40 dark:border-[#4ADE80]/40 bg-[#ECFDF3] dark:bg-[#13261B] text-[#0C831F] dark:text-[#4ADE80] hover:border-[#0C831F] dark:hover:border-[#4ADE80]'
-                    : 'border-[#E5E7EB] dark:border-[#2C3E33] bg-white dark:bg-[#16201B] text-[#6B7280] dark:text-[#9CA3AF] hover:border-[#0C831F] dark:hover:border-[#4ADE80]'
+                    ? 'border-[#1E4631]/30 dark:border-[#74B88B]/40 text-[#1E4631] dark:text-[#74B88B] bg-[#ECE6D8]/70 dark:bg-[#171E18]'
+                    : 'border-[#DDD5C4] dark:border-[#2B362C] text-[#5D655B] dark:text-[#9BA49A] hover:border-[#1E4631] dark:hover:border-[#74B88B]'
                 }`}
               >
                 <Sparkles className="w-4 h-4" aria-hidden="true" />
@@ -225,13 +180,13 @@ export function Navbar({
               {effectsMenuOpen && (
                 <div
                   data-idle-control="true"
-                  className="animate-toast-pop absolute right-0 mt-2 w-64 bg-white dark:bg-[#16201B] border border-[#E5E7EB] dark:border-[#2C3E33] rounded-xl shadow-xl py-2 z-50"
+                  className="animate-toast-pop absolute right-0 mt-2.5 w-64 bg-[#FFFEFA] dark:bg-[#171E18] border border-[#DDD5C4] dark:border-[#2B362C] rounded-xl shadow-xl py-2 z-50"
                 >
-                  <div className="px-4 py-1.5 border-b border-[#E5E7EB] dark:border-[#26352C]">
-                    <p className="text-xs font-bold text-[#111827] dark:text-white">
-                      Effects & Sound
+                  <div className="px-4 py-2 border-b border-[#ECE6D8] dark:border-[#2B362C]">
+                    <p className="text-xs font-semibold text-[#1C241E] dark:text-[#F3EFE6]">
+                      Ambience &amp; Sound
                     </p>
-                    <p className="text-[11px] text-[#6B7280] dark:text-[#9CA3AF]">
+                    <p className="text-[11px] text-[#5D655B] dark:text-[#9BA49A]">
                       Saved automatically
                     </p>
                   </div>
@@ -243,30 +198,17 @@ export function Navbar({
                         data-idle-control="true"
                         onClick={onToggleSnow}
                         aria-pressed={snowEnabled}
-                        className="w-full flex items-center justify-between px-4 py-2.5 text-xs font-medium text-[#111827] dark:text-[#E5E7EB] hover:bg-[#F5F6F7] dark:hover:bg-[#1F2D25] cursor-pointer"
+                        className="w-full flex items-center justify-between px-4 py-2.5 text-xs font-medium text-[#1C241E] dark:text-[#F3EFE6] hover:bg-[#F6F2E9] dark:hover:bg-[#1F2820] cursor-pointer"
                       >
                         <span className="inline-flex items-center gap-2.5 text-left">
-                          <Snowflake
-                            className={`w-4 h-4 shrink-0 ${
-                              snowEnabled ? 'text-[#0284C7] dark:text-[#7DD3FC]' : 'text-[#6B7280] dark:text-[#9CA3AF]'
-                            }`}
-                            aria-hidden="true"
-                          />
+                          <Snowflake className="w-4 h-4 text-[#5D655B] dark:text-[#9BA49A] shrink-0" aria-hidden="true" />
                           <span>
-                            <span className="block font-semibold">Background Effects</span>
-                            <span className="block text-[10.5px] text-[#6B7280] dark:text-[#9CA3AF]">
-                              Falling snow
-                            </span>
+                            <span className="block font-semibold">Falling Snow</span>
+                            <span className="block text-[10.5px] text-[#5D655B] dark:text-[#9BA49A]">Background drift</span>
                           </span>
                         </span>
-                        <span
-                          className={`px-2 py-0.5 rounded text-[10px] font-bold tracking-wide shrink-0 ${
-                            snowEnabled
-                              ? 'bg-[#DCFCE7] text-[#15803D] dark:bg-[#132E1E] dark:text-[#4ADE80]'
-                              : 'bg-[#F3F4F6] text-[#6B7280] dark:bg-[#223027] dark:text-[#9CA3AF]'
-                          }`}
-                        >
-                          {snowEnabled ? 'ON' : 'OFF'}
+                        <span className="text-[11px] font-mono font-semibold text-[#1E4631] dark:text-[#74B88B]">
+                          {snowEnabled ? 'On' : 'Off'}
                         </span>
                       </button>
                     )}
@@ -277,30 +219,17 @@ export function Navbar({
                         data-idle-control="true"
                         onClick={onToggleAnimations}
                         aria-pressed={animationsEnabled}
-                        className="w-full flex items-center justify-between px-4 py-2.5 text-xs font-medium text-[#111827] dark:text-[#E5E7EB] hover:bg-[#F5F6F7] dark:hover:bg-[#1F2D25] cursor-pointer"
+                        className="w-full flex items-center justify-between px-4 py-2.5 text-xs font-medium text-[#1C241E] dark:text-[#F3EFE6] hover:bg-[#F6F2E9] dark:hover:bg-[#1F2820] cursor-pointer"
                       >
                         <span className="inline-flex items-center gap-2.5 text-left">
-                          <Sparkles
-                            className={`w-4 h-4 shrink-0 ${
-                              animationsEnabled ? 'text-[#0C831F] dark:text-[#4ADE80]' : 'text-[#6B7280] dark:text-[#9CA3AF]'
-                            }`}
-                            aria-hidden="true"
-                          />
+                          <Sparkles className="w-4 h-4 text-[#5D655B] dark:text-[#9BA49A] shrink-0" aria-hidden="true" />
                           <span>
-                            <span className="block font-semibold">Cartoon Animations</span>
-                            <span className="block text-[10.5px] text-[#6B7280] dark:text-[#9CA3AF]">
-                              Genie & veggie stories
-                            </span>
+                            <span className="block font-semibold">Cartoon Stories</span>
+                            <span className="block text-[10.5px] text-[#5D655B] dark:text-[#9BA49A]">Genie &amp; veggies</span>
                           </span>
                         </span>
-                        <span
-                          className={`px-2 py-0.5 rounded text-[10px] font-bold tracking-wide shrink-0 ${
-                            animationsEnabled
-                              ? 'bg-[#DCFCE7] text-[#15803D] dark:bg-[#132E1E] dark:text-[#4ADE80]'
-                              : 'bg-[#F3F4F6] text-[#6B7280] dark:bg-[#223027] dark:text-[#9CA3AF]'
-                          }`}
-                        >
-                          {animationsEnabled ? 'ON' : 'OFF'}
+                        <span className="text-[11px] font-mono font-semibold text-[#1E4631] dark:text-[#74B88B]">
+                          {animationsEnabled ? 'On' : 'Off'}
                         </span>
                       </button>
                     )}
@@ -311,36 +240,28 @@ export function Navbar({
                         data-idle-control="true"
                         onClick={onToggleIdleMusic}
                         aria-pressed={idleMusicEnabled}
-                        className="w-full flex items-center justify-between px-4 py-2.5 text-xs font-medium text-[#111827] dark:text-[#E5E7EB] hover:bg-[#F5F6F7] dark:hover:bg-[#1F2D25] cursor-pointer"
+                        className="w-full flex items-center justify-between px-4 py-2.5 text-xs font-medium text-[#1C241E] dark:text-[#F3EFE6] hover:bg-[#F6F2E9] dark:hover:bg-[#1F2820] cursor-pointer"
                       >
                         <span className="inline-flex items-center gap-2.5 text-left">
                           {idleMusicEnabled ? (
-                            <Volume2 className="w-4 h-4 text-[#0C831F] dark:text-[#4ADE80] shrink-0" aria-hidden="true" />
+                            <Volume2 className="w-4 h-4 text-[#1E4631] dark:text-[#74B88B] shrink-0" aria-hidden="true" />
                           ) : (
-                            <VolumeX className="w-4 h-4 text-[#6B7280] dark:text-[#9CA3AF] shrink-0" aria-hidden="true" />
+                            <VolumeX className="w-4 h-4 text-[#5D655B] dark:text-[#9BA49A] shrink-0" aria-hidden="true" />
                           )}
                           <span>
                             <span className="block font-semibold">Animation Sound</span>
-                            <span className="block text-[10.5px] text-[#6B7280] dark:text-[#9CA3AF]">
-                              Music box melodies
-                            </span>
+                            <span className="block text-[10.5px] text-[#5D655B] dark:text-[#9BA49A]">Music box tones</span>
                           </span>
                         </span>
-                        <span
-                          className={`px-2 py-0.5 rounded text-[10px] font-bold tracking-wide shrink-0 ${
-                            idleMusicEnabled
-                              ? 'bg-[#DCFCE7] text-[#15803D] dark:bg-[#132E1E] dark:text-[#4ADE80]'
-                              : 'bg-[#F3F4F6] text-[#6B7280] dark:bg-[#223027] dark:text-[#9CA3AF]'
-                          }`}
-                        >
-                          {idleMusicEnabled ? 'ON' : 'OFF'}
+                        <span className="text-[11px] font-mono font-semibold text-[#1E4631] dark:text-[#74B88B]">
+                          {idleMusicEnabled ? 'On' : 'Off'}
                         </span>
                       </button>
                     )}
                   </div>
 
                   {onPreviewIdle && activeView === 'store' && (
-                    <div className="pt-1 px-3 border-t border-[#E5E7EB] dark:border-[#26352C]">
+                    <div className="pt-2 px-3 border-t border-[#ECE6D8] dark:border-[#2B362C]">
                       <button
                         type="button"
                         data-idle-control="true"
@@ -348,9 +269,9 @@ export function Navbar({
                           setEffectsMenuOpen(false);
                           onPreviewIdle();
                         }}
-                        className="w-full py-1.5 px-3 rounded-lg bg-[#0C831F] hover:bg-[#0A6E1A] text-white text-xs font-semibold transition-colors cursor-pointer"
+                        className="w-full py-2 px-3 rounded-lg bg-[#1E4631] hover:bg-[#153323] dark:bg-[#2B5C3F] dark:hover:bg-[#214931] text-[#F6F2E9] text-xs font-semibold transition-colors cursor-pointer"
                       >
-                        Play Cartoon Preview
+                        Preview Animation
                       </button>
                     </div>
                   )}
@@ -366,18 +287,10 @@ export function Navbar({
               onClick={onToggleIdleMusic}
               aria-pressed={idleMusicEnabled}
               aria-label={idleMusicEnabled ? 'Turn animation sound off' : 'Turn animation sound on'}
-              title={idleMusicEnabled ? 'Animation sound: ON (tap to mute)' : 'Animation sound: OFF (tap to turn on)'}
-              className={`hidden sm:inline-flex items-center justify-center w-10 h-10 rounded-lg border transition-all active:scale-95 cursor-pointer shrink-0 ${
-                idleMusicEnabled
-                  ? 'border-[#0C831F]/40 dark:border-[#4ADE80]/40 bg-[#ECFDF3] dark:bg-[#13261B] text-[#0C831F] dark:text-[#4ADE80] hover:border-[#0C831F] dark:hover:border-[#4ADE80]'
-                  : 'border-[#E5E7EB] dark:border-[#2C3E33] bg-white dark:bg-[#16201B] text-[#6B7280] dark:text-[#9CA3AF] hover:border-[#0C831F] dark:hover:border-[#4ADE80]'
-              }`}
+              title={idleMusicEnabled ? 'Animation sound: On' : 'Animation sound: Off'}
+              className="hidden sm:inline-flex items-center justify-center w-9 h-9 rounded-full border border-[#DDD5C4] dark:border-[#2B362C] text-[#5D655B] dark:text-[#9BA49A] hover:text-[#1C241E] dark:hover:text-[#F3EFE6] hover:border-[#1E4631] dark:hover:border-[#74B88B] transition-colors cursor-pointer shrink-0"
             >
-              {idleMusicEnabled ? (
-                <Volume2 className="w-4 h-4" aria-hidden="true" />
-              ) : (
-                <VolumeX className="w-4 h-4" aria-hidden="true" />
-              )}
+              {idleMusicEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
             </button>
           )}
 
@@ -386,13 +299,9 @@ export function Navbar({
             onClick={toggleTheme}
             aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
             title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-            className="inline-flex items-center justify-center w-9 h-9 sm:w-10 sm:h-10 rounded-lg border border-[#E5E7EB] dark:border-[#2C3E33] bg-white dark:bg-[#16201B] text-[#374151] dark:text-[#FDE047] hover:border-[#0C831F] dark:hover:border-[#4ADE80] transition-all active:scale-95 cursor-pointer shrink-0"
+            className="inline-flex items-center justify-center w-9 h-9 rounded-full border border-[#DDD5C4] dark:border-[#2B362C] text-[#1C241E] dark:text-[#E8C97E] hover:border-[#1E4631] dark:hover:border-[#74B88B] transition-colors cursor-pointer shrink-0"
           >
-            {isDark ? (
-              <Sun className="w-4 h-4" aria-hidden="true" />
-            ) : (
-              <Moon className="w-4 h-4 text-[#374151]" aria-hidden="true" />
-            )}
+            {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
           </button>
 
           {user ? (
@@ -402,62 +311,46 @@ export function Navbar({
                 onClick={() => setAccountMenuOpen((prev) => !prev)}
                 aria-expanded={accountMenuOpen}
                 aria-label="Open account options"
-                className="inline-flex items-center gap-2 px-2.5 sm:px-3 py-1.5 bg-white dark:bg-[#16201B] border border-[#E5E7EB] dark:border-[#2C3E33] hover:border-[#0C831F] text-[#111827] dark:text-[#F3F4F6] text-sm font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer min-h-[38px] sm:min-h-[40px]"
+                className="inline-flex items-center gap-2 pl-1.5 pr-3 h-9 bg-[#FFFEFA] dark:bg-[#171E18] border border-[#DDD5C4] dark:border-[#2B362C] hover:border-[#1E4631] dark:hover:border-[#74B88B] text-[#1C241E] dark:text-[#F3EFE6] text-xs font-semibold rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 {user.photoURL ? (
                   <img
                     src={user.photoURL}
                     alt={firstName}
                     referrerPolicy="no-referrer"
-                    className="w-6 h-6 rounded-full object-cover border border-[#E5E7EB] dark:border-[#2C3E33]"
+                    className="w-6 h-6 rounded-full object-cover"
                   />
                 ) : (
-                  <span className="w-6 h-6 rounded-full bg-[#0C831F] text-white text-xs font-semibold flex items-center justify-center">
+                  <span className="w-6 h-6 rounded-full bg-[#1E4631] dark:bg-[#2B5C3F] text-[#F6F2E9] text-[11px] font-semibold flex items-center justify-center">
                     {firstName.charAt(0).toUpperCase()}
                   </span>
                 )}
-                <span className="hidden sm:inline max-w-[110px] truncate">{firstName}</span>
-                <ChevronDown className="w-3.5 h-3.5 text-[#6B7280] dark:text-[#9CA3AF]" aria-hidden="true" />
+                <span className="hidden sm:inline max-w-[100px] truncate">{firstName}</span>
+                <ChevronDown className="w-3.5 h-3.5 text-[#5D655B] dark:text-[#9BA49A]" aria-hidden="true" />
               </button>
 
               {accountMenuOpen && (
-                <div className="animate-toast-pop absolute right-0 mt-2 w-60 bg-white dark:bg-[#16201B] border border-[#E5E7EB] dark:border-[#2C3E33] rounded-xl shadow-xl py-2 z-50">
-                  <div className="px-4 py-2.5 border-b border-[#E5E7EB] dark:border-[#26352C]">
-                    <p className="text-xs font-semibold text-[#111827] dark:text-white truncate">
+                <div className="animate-toast-pop absolute right-0 mt-2.5 w-60 bg-[#FFFEFA] dark:bg-[#171E18] border border-[#DDD5C4] dark:border-[#2B362C] rounded-xl shadow-xl py-2 z-50">
+                  <div className="px-4 py-2.5 border-b border-[#ECE6D8] dark:border-[#2B362C]">
+                    <p className="text-xs font-semibold text-[#1C241E] dark:text-[#F3EFE6] truncate">
                       {user.displayName || 'AHAAR Member'}
                     </p>
-                    <p className="text-[11px] text-[#6B7280] dark:text-[#9CA3AF] truncate">{user.email}</p>
+                    <p className="text-[11px] text-[#5D655B] dark:text-[#9BA49A] truncate">{user.email}</p>
                   </div>
 
                   <div className="py-1">
-                    <button
-                      type="button"
-                      onClick={() => handleNav('orders')}
-                      className="w-full text-left px-4 py-2 text-xs font-medium text-[#111827] dark:text-[#E5E7EB] hover:bg-[#F5F6F7] dark:hover:bg-[#1F2D25] cursor-pointer"
-                    >
+                    <button type="button" onClick={() => handleNav('orders')} className="w-full text-left px-4 py-2 text-xs font-medium text-[#1C241E] dark:text-[#F3EFE6] hover:bg-[#F6F2E9] dark:hover:bg-[#1F2820] cursor-pointer">
                       My Orders
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => handleNav('addresses')}
-                      className="w-full text-left px-4 py-2 text-xs font-medium text-[#111827] dark:text-[#E5E7EB] hover:bg-[#F5F6F7] dark:hover:bg-[#1F2D25] cursor-pointer"
-                    >
-                      My Addresses
+                    <button type="button" onClick={() => handleNav('addresses')} className="w-full text-left px-4 py-2 text-xs font-medium text-[#1C241E] dark:text-[#F3EFE6] hover:bg-[#F6F2E9] dark:hover:bg-[#1F2820] cursor-pointer">
+                      Saved Addresses
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => handleNav('basket')}
-                      className="w-full text-left px-4 py-2 text-xs font-medium text-[#111827] dark:text-[#E5E7EB] hover:bg-[#F5F6F7] dark:hover:bg-[#1F2D25] cursor-pointer"
-                    >
-                      Build Custom Basket
+                    <button type="button" onClick={() => handleNav('basket')} className="w-full text-left px-4 py-2 text-xs font-medium text-[#1C241E] dark:text-[#F3EFE6] hover:bg-[#F6F2E9] dark:hover:bg-[#1F2820] cursor-pointer">
+                      Custom Basket
                     </button>
                     {showAdminNav && (
-                      <button
-                        type="button"
-                        onClick={() => handleNav('admin')}
-                        className="w-full text-left px-4 py-2 text-xs font-semibold text-[#0C831F] dark:text-[#4ADE80] hover:bg-[#F5F6F7] dark:hover:bg-[#1F2D25] cursor-pointer"
-                      >
-                        Open Admin Panel
+                      <button type="button" onClick={() => handleNav('admin')} className="w-full text-left px-4 py-2 text-xs font-semibold text-[#1E4631] dark:text-[#74B88B] hover:bg-[#F6F2E9] dark:hover:bg-[#1F2820] cursor-pointer">
+                        Admin Console
                       </button>
                     )}
                     <button
@@ -466,103 +359,20 @@ export function Navbar({
                         setAccountMenuOpen(false);
                         setIsAuthModalOpen(true);
                       }}
-                      className="w-full text-left px-4 py-2 text-xs font-medium text-[#4B5563] dark:text-[#9CA3AF] hover:bg-[#F5F6F7] dark:hover:bg-[#1F2D25] cursor-pointer"
+                      className="w-full text-left px-4 py-2 text-xs font-medium text-[#5D655B] dark:text-[#9BA49A] hover:bg-[#F6F2E9] dark:hover:bg-[#1F2820] cursor-pointer"
                     >
                       Account Details
                     </button>
-                    {onToggleSnow && (
-                      <button
-                        type="button"
-                        data-idle-control="true"
-                        onClick={onToggleSnow}
-                        aria-pressed={snowEnabled}
-                        className="w-full flex items-center justify-between px-4 py-2 text-xs font-medium text-[#111827] dark:text-[#E5E7EB] hover:bg-[#F5F6F7] dark:hover:bg-[#1F2D25] cursor-pointer"
-                      >
-                        <span className="inline-flex items-center gap-2">
-                          <Snowflake
-                            className={`w-3.5 h-3.5 ${
-                              snowEnabled ? 'text-[#0284C7] dark:text-[#7DD3FC]' : 'text-[#6B7280] dark:text-[#9CA3AF]'
-                            }`}
-                            aria-hidden="true"
-                          />
-                          <span>Background Effects</span>
-                        </span>
-                        <span
-                          className={`px-1.5 py-0.5 rounded text-[10px] font-bold tracking-wide ${
-                            snowEnabled
-                              ? 'bg-[#DCFCE7] text-[#15803D] dark:bg-[#132E1E] dark:text-[#4ADE80]'
-                              : 'bg-[#F3F4F6] text-[#6B7280] dark:bg-[#223027] dark:text-[#9CA3AF]'
-                          }`}
-                        >
-                          {snowEnabled ? 'ON' : 'OFF'}
-                        </span>
-                      </button>
-                    )}
-                    {onToggleAnimations && (
-                      <button
-                        type="button"
-                        data-idle-control="true"
-                        onClick={onToggleAnimations}
-                        aria-pressed={animationsEnabled}
-                        className="w-full flex items-center justify-between px-4 py-2 text-xs font-medium text-[#111827] dark:text-[#E5E7EB] hover:bg-[#F5F6F7] dark:hover:bg-[#1F2D25] cursor-pointer"
-                      >
-                        <span className="inline-flex items-center gap-2">
-                          <Sparkles
-                            className={`w-3.5 h-3.5 ${
-                              animationsEnabled ? 'text-[#0C831F] dark:text-[#4ADE80]' : 'text-[#6B7280] dark:text-[#9CA3AF]'
-                            }`}
-                            aria-hidden="true"
-                          />
-                          <span>Cartoon Animations</span>
-                        </span>
-                        <span
-                          className={`px-1.5 py-0.5 rounded text-[10px] font-bold tracking-wide ${
-                            animationsEnabled
-                              ? 'bg-[#DCFCE7] text-[#15803D] dark:bg-[#132E1E] dark:text-[#4ADE80]'
-                              : 'bg-[#F3F4F6] text-[#6B7280] dark:bg-[#223027] dark:text-[#9CA3AF]'
-                          }`}
-                        >
-                          {animationsEnabled ? 'ON' : 'OFF'}
-                        </span>
-                      </button>
-                    )}
-                    {onToggleIdleMusic && (
-                      <button
-                        type="button"
-                        data-idle-control="true"
-                        onClick={onToggleIdleMusic}
-                        aria-pressed={idleMusicEnabled}
-                        className="w-full flex items-center justify-between px-4 py-2 text-xs font-medium text-[#111827] dark:text-[#E5E7EB] hover:bg-[#F5F6F7] dark:hover:bg-[#1F2D25] cursor-pointer"
-                      >
-                        <span className="inline-flex items-center gap-2">
-                          {idleMusicEnabled ? (
-                            <Volume2 className="w-3.5 h-3.5 text-[#0C831F] dark:text-[#4ADE80]" aria-hidden="true" />
-                          ) : (
-                            <VolumeX className="w-3.5 h-3.5 text-[#6B7280] dark:text-[#9CA3AF]" aria-hidden="true" />
-                          )}
-                          <span>Animation Sound</span>
-                        </span>
-                        <span
-                          className={`px-1.5 py-0.5 rounded text-[10px] font-bold tracking-wide ${
-                            idleMusicEnabled
-                              ? 'bg-[#DCFCE7] text-[#15803D] dark:bg-[#132E1E] dark:text-[#4ADE80]'
-                              : 'bg-[#F3F4F6] text-[#6B7280] dark:bg-[#223027] dark:text-[#9CA3AF]'
-                          }`}
-                        >
-                          {idleMusicEnabled ? 'ON' : 'OFF'}
-                        </span>
-                      </button>
-                    )}
                   </div>
 
-                  <div className="pt-1 border-t border-[#E5E7EB] dark:border-[#26352C]">
+                  <div className="pt-1 border-t border-[#ECE6D8] dark:border-[#2B362C]">
                     <button
                       type="button"
                       onClick={async () => {
                         setAccountMenuOpen(false);
                         await signOutUser();
                       }}
-                      className="w-full text-left px-4 py-2 text-xs font-semibold text-[#DC2626] dark:text-[#F87171] hover:bg-[#FEF2F2] dark:hover:bg-[#2C1616] inline-flex items-center gap-2 cursor-pointer"
+                      className="w-full text-left px-4 py-2 text-xs font-semibold text-[#B42318] dark:text-[#F97066] hover:bg-[#FEF3F2] dark:hover:bg-[#2C1616] inline-flex items-center gap-2 cursor-pointer"
                     >
                       <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>Sign Out</span>
@@ -575,10 +385,10 @@ export function Navbar({
             <button
               type="button"
               onClick={() => setIsAuthModalOpen(true)}
-              className="inline-flex items-center gap-2 px-3 py-1.5 bg-white dark:bg-[#16201B] border border-[#E5E7EB] dark:border-[#2C3E33] hover:border-[#0C831F] text-[#111827] dark:text-[#F3F4F6] text-xs sm:text-sm font-semibold rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer min-h-[38px] sm:min-h-[40px]"
+              className="inline-flex items-center gap-2 px-4 h-9 bg-[#1E4631] hover:bg-[#153323] dark:bg-[#2B5C3F] dark:hover:bg-[#214931] text-[#F6F2E9] text-xs font-semibold rounded-full transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <GoogleMark />
-              <span>Login</span>
+              <span>Sign In</span>
             </button>
           )}
 
@@ -586,180 +396,53 @@ export function Navbar({
             type="button"
             onClick={() => setMobileMenuOpen((prev) => !prev)}
             aria-label={mobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
-            className="md:hidden inline-flex items-center justify-center w-9 h-9 rounded-lg border border-[#E5E7EB] dark:border-[#2C3E33] text-[#111827] dark:text-white hover:bg-[#F5F6F7] dark:hover:bg-[#16201B] cursor-pointer"
+            className="md:hidden inline-flex items-center justify-center w-9 h-9 rounded-full border border-[#DDD5C4] dark:border-[#2B362C] text-[#1C241E] dark:text-[#F3EFE6] hover:bg-[#ECE6D8] dark:hover:bg-[#171E18] cursor-pointer"
           >
-            {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+            {mobileMenuOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
           </button>
         </div>
       </div>
 
       {/* Mobile Menu Drawer */}
       {mobileMenuOpen && (
-        <div className="md:hidden animate-toast-pop bg-white dark:bg-[#0F1713] border-t border-[#E5E7EB] dark:border-[#223027] px-4 py-3 flex flex-col gap-1">
-          <button
-            type="button"
-            onClick={() => handleNav('store', 'collections')}
-            className="text-left px-3 py-2.5 text-sm font-medium text-[#111827] dark:text-[#E5E7EB] rounded-lg hover:bg-[#F5F6F7] dark:hover:bg-[#16201B]"
-          >
-            Categories
+        <div className="md:hidden animate-toast-pop bg-[#FFFEFA] dark:bg-[#131914] border-t border-[#DDD5C4] dark:border-[#2B362C] px-4 py-4 flex flex-col gap-1">
+          <button type="button" onClick={() => handleNav('store', 'catalog')} className="text-left px-3 py-3 text-sm font-medium text-[#1C241E] dark:text-[#F3EFE6] border-b border-[#ECE6D8] dark:border-[#2B362C]">
+            Shop Produce
           </button>
-          <button
-            type="button"
-            onClick={() => handleNav('store', 'catalog')}
-            className="text-left px-3 py-2.5 text-sm font-medium text-[#111827] dark:text-[#E5E7EB] rounded-lg hover:bg-[#F5F6F7] dark:hover:bg-[#16201B]"
-          >
-            Shop Vegetables
+          <button type="button" onClick={() => handleNav('basket')} className="text-left px-3 py-3 text-sm font-medium text-[#1C241E] dark:text-[#F3EFE6] border-b border-[#ECE6D8] dark:border-[#2B362C]">
+            Build Custom Basket
           </button>
-          <button
-            type="button"
-            onClick={() => handleNav('store', 'recipes')}
-            className="text-left px-3 py-2.5 text-sm font-medium text-[#111827] dark:text-[#E5E7EB] rounded-lg hover:bg-[#F5F6F7] dark:hover:bg-[#16201B]"
-          >
-            Andhra Recipe Ideas
+          <button type="button" onClick={() => handleNav('store', 'recipes')} className="text-left px-3 py-3 text-sm font-medium text-[#1C241E] dark:text-[#F3EFE6] border-b border-[#ECE6D8] dark:border-[#2B362C]">
+            Andhra Kitchen Recipes
           </button>
-          <button
-            type="button"
-            onClick={() => handleNav('store', 'delivery')}
-            className="text-left px-3 py-2.5 text-sm font-medium text-[#111827] dark:text-[#E5E7EB] rounded-lg hover:bg-[#F5F6F7] dark:hover:bg-[#16201B]"
-          >
+          <button type="button" onClick={() => handleNav('store', 'delivery')} className="text-left px-3 py-3 text-sm font-medium text-[#1C241E] dark:text-[#F3EFE6] border-b border-[#ECE6D8] dark:border-[#2B362C]">
             Delivery Areas
           </button>
-          <button
-            type="button"
-            onClick={() => handleNav('basket')}
-            className="text-left px-3 py-2.5 text-sm font-medium text-[#111827] dark:text-[#E5E7EB] rounded-lg hover:bg-[#F5F6F7] dark:hover:bg-[#16201B]"
-          >
-            Build Your Own Basket
-          </button>
-          <button
-            type="button"
-            onClick={() => handleNav('orders')}
-            className="text-left px-3 py-2.5 text-sm font-medium text-[#111827] dark:text-[#E5E7EB] rounded-lg hover:bg-[#F5F6F7] dark:hover:bg-[#16201B]"
-          >
+          <button type="button" onClick={() => handleNav('orders')} className="text-left px-3 py-3 text-sm font-medium text-[#1C241E] dark:text-[#F3EFE6] border-b border-[#ECE6D8] dark:border-[#2B362C]">
             My Orders
           </button>
-          <button
-            type="button"
-            onClick={() => handleNav('addresses')}
-            className="text-left px-3 py-2.5 text-sm font-medium text-[#111827] dark:text-[#E5E7EB] rounded-lg hover:bg-[#F5F6F7] dark:hover:bg-[#16201B]"
-          >
-            My Addresses
+          <button type="button" onClick={() => handleNav('addresses')} className="text-left px-3 py-3 text-sm font-medium text-[#1C241E] dark:text-[#F3EFE6] border-b border-[#ECE6D8] dark:border-[#2B362C]">
+            Saved Addresses
           </button>
           {showAdminNav && (
-            <button
-              type="button"
-              onClick={() => handleNav('admin')}
-              className="text-left px-3 py-2.5 text-sm font-semibold text-[#0C831F] dark:text-[#4ADE80] rounded-lg hover:bg-[#F5F6F7] dark:hover:bg-[#16201B]"
-            >
-              Admin Dashboard
+            <button type="button" onClick={() => handleNav('admin')} className="text-left px-3 py-3 text-sm font-semibold text-[#1E4631] dark:text-[#74B88B] border-b border-[#ECE6D8] dark:border-[#2B362C]">
+              Admin Console
             </button>
           )}
-          {(onToggleSnow || onToggleAnimations || onToggleIdleMusic) && (
-            <div className="mt-1 pt-2 border-t border-[#E5E7EB] dark:border-[#223027] flex flex-col gap-0.5">
-              <p className="px-3 py-1 text-[11px] font-semibold uppercase tracking-wide text-[#6B7280] dark:text-[#9CA3AF]">
-                Effects & Sound
-              </p>
-              {onToggleSnow && (
-                <button
-                  type="button"
-                  data-idle-control="true"
-                  onClick={onToggleSnow}
-                  aria-pressed={snowEnabled}
-                  className="flex items-center justify-between px-3 py-2.5 text-sm font-medium text-[#111827] dark:text-[#E5E7EB] rounded-lg hover:bg-[#F5F6F7] dark:hover:bg-[#16201B] cursor-pointer"
-                >
-                  <span className="inline-flex items-center gap-2.5">
-                    <Snowflake
-                      className={`w-4 h-4 ${
-                        snowEnabled ? 'text-[#0284C7] dark:text-[#7DD3FC]' : 'text-[#6B7280] dark:text-[#9CA3AF]'
-                      }`}
-                      aria-hidden="true"
-                    />
-                    <span>Background Effects</span>
-                  </span>
-                  <span
-                    className={`px-2 py-0.5 rounded-md text-xs font-bold tracking-wide ${
-                      snowEnabled
-                        ? 'bg-[#DCFCE7] text-[#15803D] dark:bg-[#132E1E] dark:text-[#4ADE80]'
-                        : 'bg-[#F3F4F6] text-[#6B7280] dark:bg-[#223027] dark:text-[#9CA3AF]'
-                    }`}
-                  >
-                    {snowEnabled ? 'ON' : 'OFF'}
-                  </span>
-                </button>
-              )}
-              {onToggleAnimations && (
-                <button
-                  type="button"
-                  data-idle-control="true"
-                  onClick={onToggleAnimations}
-                  aria-pressed={animationsEnabled}
-                  className="flex items-center justify-between px-3 py-2.5 text-sm font-medium text-[#111827] dark:text-[#E5E7EB] rounded-lg hover:bg-[#F5F6F7] dark:hover:bg-[#16201B] cursor-pointer"
-                >
-                  <span className="inline-flex items-center gap-2.5">
-                    <Sparkles
-                      className={`w-4 h-4 ${
-                        animationsEnabled ? 'text-[#0C831F] dark:text-[#4ADE80]' : 'text-[#6B7280] dark:text-[#9CA3AF]'
-                      }`}
-                      aria-hidden="true"
-                    />
-                    <span>Cartoon Animations</span>
-                  </span>
-                  <span
-                    className={`px-2 py-0.5 rounded-md text-xs font-bold tracking-wide ${
-                      animationsEnabled
-                        ? 'bg-[#DCFCE7] text-[#15803D] dark:bg-[#132E1E] dark:text-[#4ADE80]'
-                        : 'bg-[#F3F4F6] text-[#6B7280] dark:bg-[#223027] dark:text-[#9CA3AF]'
-                    }`}
-                  >
-                    {animationsEnabled ? 'ON' : 'OFF'}
-                  </span>
-                </button>
-              )}
-              {onToggleIdleMusic && (
-                <button
-                  type="button"
-                  data-idle-control="true"
-                  onClick={onToggleIdleMusic}
-                  aria-pressed={idleMusicEnabled}
-                  className="flex items-center justify-between px-3 py-2.5 text-sm font-medium text-[#111827] dark:text-[#E5E7EB] rounded-lg hover:bg-[#F5F6F7] dark:hover:bg-[#16201B] cursor-pointer"
-                >
-                  <span className="inline-flex items-center gap-2.5">
-                    {idleMusicEnabled ? (
-                      <Volume2 className="w-4 h-4 text-[#0C831F] dark:text-[#4ADE80]" aria-hidden="true" />
-                    ) : (
-                      <VolumeX className="w-4 h-4 text-[#6B7280] dark:text-[#9CA3AF]" aria-hidden="true" />
-                    )}
-                    <span>Animation Sound</span>
-                  </span>
-                  <span
-                    className={`px-2 py-0.5 rounded-md text-xs font-bold tracking-wide ${
-                      idleMusicEnabled
-                        ? 'bg-[#DCFCE7] text-[#15803D] dark:bg-[#132E1E] dark:text-[#4ADE80]'
-                        : 'bg-[#F3F4F6] text-[#6B7280] dark:bg-[#223027] dark:text-[#9CA3AF]'
-                    }`}
-                  >
-                    {idleMusicEnabled ? 'ON' : 'OFF'}
-                  </span>
-                </button>
-              )}
-            </div>
-          )}
-          <div className="mt-1 pt-2 border-t border-[#E5E7EB] dark:border-[#223027]">
+          <div className="pt-3 px-3">
             {user ? (
-              <div className="flex items-center justify-between gap-2 px-3 py-2">
-                <div className="flex items-center gap-2 min-w-0">
-                  <UserIcon className="w-4 h-4 text-[#0C831F] dark:text-[#4ADE80] shrink-0" />
-                  <span className="text-xs text-[#4B5563] dark:text-[#9CA3AF] truncate">
-                    {user.displayName || user.email}
-                  </span>
-                </div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-2 text-xs text-[#5D655B] dark:text-[#9BA49A] truncate">
+                  <UserIcon className="w-4 h-4 shrink-0" />
+                  <span className="truncate">{user.displayName || user.email}</span>
+                </span>
                 <button
                   type="button"
                   onClick={async () => {
                     setMobileMenuOpen(false);
                     await signOutUser();
                   }}
-                  className="text-xs font-semibold text-[#DC2626] dark:text-[#F87171] whitespace-nowrap shrink-0 cursor-pointer"
+                  className="text-xs font-semibold text-[#B42318] dark:text-[#F97066] cursor-pointer"
                 >
                   Sign Out
                 </button>
@@ -771,7 +454,7 @@ export function Navbar({
                   setMobileMenuOpen(false);
                   setIsAuthModalOpen(true);
                 }}
-                className="w-full text-left px-3 py-2.5 text-sm font-semibold text-[#0C831F] dark:text-[#4ADE80] rounded-lg hover:bg-[#F5F6F7] dark:hover:bg-[#16201B] inline-flex items-center gap-2"
+                className="w-full h-11 rounded-full bg-[#1E4631] dark:bg-[#2B5C3F] text-[#F6F2E9] text-sm font-semibold inline-flex items-center justify-center gap-2"
               >
                 <GoogleMark />
                 <span>Sign in with Google</span>
@@ -780,10 +463,11 @@ export function Navbar({
           </div>
         </div>
       )}
+
       <div
         aria-hidden="true"
         style={{ transform: `scaleX(${scrollProgress})` }}
-        className="h-[2px] w-full bg-[#0C831F] dark:bg-[#4ADE80] origin-left pointer-events-none transition-transform duration-75"
+        className="h-[1.5px] w-full bg-[#1E4631] dark:bg-[#74B88B] origin-left pointer-events-none transition-transform duration-75"
       />
     </header>
   );

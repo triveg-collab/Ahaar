@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext.tsx';
+import { formatFriendlyFirestoreError } from '../lib/firebase.ts';
 import {
   deleteUserAddress,
   fetchUserAddresses,
@@ -243,7 +244,7 @@ export function MyAddressesView({
       city: parsed.city || prev.city || 'Visakhapatnam',
       state: parsed.state || prev.state || 'Andhra Pradesh',
       pincode: parsed.pincode || prev.pincode,
-      locationConfirmed: true,
+      locationConfirmed: isValidCoordinates(loc.latitude, loc.longitude),
     }));
   }, []);
 
@@ -292,7 +293,7 @@ export function MyAddressesView({
           googleMapsUrl: formMapsUrl,
           addressType: form.addressType,
           isDefault: form.isDefault,
-          locationConfirmed: true,
+          locationConfirmed: formHasValidCoords && Boolean(form.locationConfirmed),
         },
         isNew,
         addresses,
@@ -305,7 +306,7 @@ export function MyAddressesView({
           : 'Saved address updated. Past order snapshots remain unchanged.',
       );
     } catch (err) {
-      setFormError(err instanceof Error ? err.message : 'Failed to save address.');
+      setFormError(formatFriendlyFirestoreError(err));
     } finally {
       setSaving(false);
     }
@@ -343,7 +344,7 @@ export function MyAddressesView({
   if (!user) {
     return (
       <div className="max-w-lg mx-auto px-4 sm:px-6 py-16 text-center space-y-5">
-        <div className="w-14 h-14 rounded-2xl bg-[#E6F4E8] dark:bg-[#14301E] text-[#0C831F] dark:text-[#4ADE80] mx-auto flex items-center justify-center">
+        <div className="w-14 h-14 rounded-2xl bg-[#ECE6D8] dark:bg-[#19261D] text-[#1E4631] dark:text-[#74B88B] mx-auto flex items-center justify-center">
           <MapPin className="w-7 h-7" aria-hidden="true" />
         </div>
         <div>
@@ -359,7 +360,7 @@ export function MyAddressesView({
           type="button"
           disabled={signingIn}
           onClick={signIn}
-          className="inline-flex items-center justify-center gap-3 px-6 h-11 bg-[#111827] dark:bg-[#0C831F] hover:bg-[#0C831F] dark:hover:bg-[#0A6E1A] text-white text-sm font-semibold rounded-xl transition-colors cursor-pointer disabled:opacity-60"
+          className="inline-flex items-center justify-center gap-3 px-6 h-11 bg-[#111827] dark:bg-[#1E4631] hover:bg-[#1E4631] dark:hover:bg-[#153323] text-white text-sm font-semibold rounded-xl transition-colors cursor-pointer disabled:opacity-60"
         >
           <span className="w-5 h-5 rounded-full bg-white flex items-center justify-center shrink-0">
             <GoogleMark />
@@ -383,7 +384,7 @@ export function MyAddressesView({
             <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Back to Shop</span>
           </button>
-          <h1 className="text-2xl sm:text-3xl font-bold text-[#111827] dark:text-white tracking-tight">
+          <h1 className="font-display text-3xl sm:text-4xl font-medium text-[#1C241E] dark:text-[#F3EFE6] tracking-[-0.02em]">
             My Addresses
           </h1>
           <p className="text-xs sm:text-sm text-[#6B7280] dark:text-[#9CA3AF] mt-0.5">
@@ -396,7 +397,7 @@ export function MyAddressesView({
             <button
               type="button"
               onClick={onProceedToCheckout}
-              className="px-4 h-10 bg-white dark:bg-[#131C17] border border-[#E5E7EB] dark:border-[#26352C] hover:border-[#0C831F] dark:hover:border-[#22C55E] text-xs font-semibold text-[#111827] dark:text-[#F3F4F6] rounded-lg transition-colors cursor-pointer"
+              className="px-4 h-10 bg-white dark:bg-[#171E18] border border-[#E5E7EB] dark:border-[#2B362C] hover:border-[#1E4631] dark:hover:border-[#74B88B] text-xs font-semibold text-[#111827] dark:text-[#F3F4F6] rounded-lg transition-colors cursor-pointer"
             >
               Go to Checkout
             </button>
@@ -404,7 +405,7 @@ export function MyAddressesView({
           <button
             type="button"
             onClick={openAddForm}
-            className="inline-flex items-center gap-1.5 px-4 h-10 bg-[#0C831F] hover:bg-[#0A6E1A] text-white text-xs sm:text-sm font-semibold rounded-lg transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-4 h-10 bg-[#1E4631] hover:bg-[#153323] text-white text-xs sm:text-sm font-semibold rounded-lg transition-colors cursor-pointer"
           >
             <Plus className="w-4 h-4" aria-hidden="true" />
             <span>Add New Address</span>
@@ -413,8 +414,8 @@ export function MyAddressesView({
       </div>
 
       {notice && (
-        <div className="p-3.5 bg-[#F0FDF4] dark:bg-[#14301E] border border-[#BBF7D0] dark:border-[#1E5631] rounded-xl text-sm text-[#166534] dark:text-[#86EFAC] flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4 text-[#0C831F] dark:text-[#4ADE80] shrink-0" />
+        <div className="p-3.5 bg-[#ECE6D8] dark:bg-[#19261D] border border-[#BBF7D0] dark:border-[#1E5631] rounded-xl text-sm text-[#166534] dark:text-[#86EFAC] flex items-center gap-2">
+          <CheckCircle2 className="w-4 h-4 text-[#1E4631] dark:text-[#74B88B] shrink-0" />
           <span>{notice}</span>
         </div>
       )}
@@ -430,9 +431,9 @@ export function MyAddressesView({
       {formOpen && (
         <form
           onSubmit={handleSave}
-          className="bg-white dark:bg-[#131C17] border border-[#0C831F]/40 dark:border-[#22C55E]/40 rounded-2xl p-5 sm:p-6 space-y-5 retail-card-shadow"
+          className="bg-white dark:bg-[#171E18] border border-[#1E4631]/40 dark:border-[#74B88B]/40 rounded-2xl p-5 sm:p-6 space-y-5 retail-card-shadow"
         >
-          <div className="flex items-center justify-between border-b border-[#E5E7EB] dark:border-[#26352C] pb-3">
+          <div className="flex items-center justify-between border-b border-[#E5E7EB] dark:border-[#2B362C] pb-3">
             <div>
               <h2 className="text-lg font-bold text-[#111827] dark:text-white">
                 {isNew ? 'Add New Delivery Location' : 'Edit Saved Address'}
@@ -445,7 +446,7 @@ export function MyAddressesView({
               type="button"
               onClick={() => setFormOpen(false)}
               aria-label="Close address form"
-              className="p-1.5 rounded-lg text-[#6B7280] hover:text-[#111827] dark:hover:text-white hover:bg-[#F3F4F6] dark:hover:bg-[#1A251F] cursor-pointer"
+              className="p-1.5 rounded-lg text-[#6B7280] hover:text-[#111827] dark:hover:text-white hover:bg-[#F3F4F6] dark:hover:bg-[#1C241E] cursor-pointer"
             >
               <X className="w-5 h-5" />
             </button>
@@ -485,8 +486,8 @@ export function MyAddressesView({
                     onClick={() => setForm({ ...form, addressType: type })}
                     className={`inline-flex items-center gap-1.5 px-3.5 h-9 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
                       selected
-                        ? 'bg-[#0C831F] text-white border-[#0C831F]'
-                        : 'bg-[#F9FAFB] dark:bg-[#1A251F] text-[#374151] dark:text-[#D1D5DB] border-[#E5E7EB] dark:border-[#2C3E33] hover:border-[#0C831F]'
+                        ? 'bg-[#1E4631] text-white border-[#1E4631]'
+                        : 'bg-[#F9FAFB] dark:bg-[#1C241E] text-[#374151] dark:text-[#D1D5DB] border-[#E5E7EB] dark:border-[#2B362C] hover:border-[#1E4631]'
                     }`}
                   >
                     <AddressTypeIcon type={type} />
@@ -514,7 +515,7 @@ export function MyAddressesView({
                 value={form.receiverName}
                 onChange={(e) => setForm({ ...form, receiverName: e.target.value })}
                 placeholder="Person receiving the order"
-                className="w-full px-3.5 py-2.5 text-sm bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#2C3E33] rounded-lg text-[#111827] dark:text-white focus:outline-none focus:border-[#0C831F] dark:focus:border-[#22C55E]"
+                className="w-full px-3.5 py-2.5 text-sm bg-[#F9FAFB] dark:bg-[#1C241E] border border-[#E5E7EB] dark:border-[#2B362C] rounded-lg text-[#111827] dark:text-white focus:outline-none focus:border-[#1E4631] dark:focus:border-[#74B88B]"
               />
             </div>
 
@@ -533,7 +534,7 @@ export function MyAddressesView({
                 value={form.receiverMobile}
                 onChange={(e) => setForm({ ...form, receiverMobile: e.target.value })}
                 placeholder="10-digit mobile number"
-                className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#2C3E33] rounded-lg text-[#111827] dark:text-white focus:outline-none focus:border-[#0C831F] dark:focus:border-[#22C55E]"
+                className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums bg-[#F9FAFB] dark:bg-[#1C241E] border border-[#E5E7EB] dark:border-[#2B362C] rounded-lg text-[#111827] dark:text-white focus:outline-none focus:border-[#1E4631] dark:focus:border-[#74B88B]"
               />
             </div>
 
@@ -552,7 +553,7 @@ export function MyAddressesView({
                 value={form.alternateMobile}
                 onChange={(e) => setForm({ ...form, alternateMobile: e.target.value })}
                 placeholder="Backup 10-digit number for delivery calls"
-                className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#2C3E33] rounded-lg text-[#111827] dark:text-white focus:outline-none focus:border-[#0C831F] dark:focus:border-[#22C55E]"
+                className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums bg-[#F9FAFB] dark:bg-[#1C241E] border border-[#E5E7EB] dark:border-[#2B362C] rounded-lg text-[#111827] dark:text-white focus:outline-none focus:border-[#1E4631] dark:focus:border-[#74B88B]"
               />
             </div>
           </div>
@@ -574,7 +575,7 @@ export function MyAddressesView({
                 value={form.houseFlatNumber}
                 onChange={(e) => setForm({ ...form, houseFlatNumber: e.target.value })}
                 placeholder="e.g., Flat 302, D.No 12-4"
-                className="w-full px-3.5 py-2.5 text-sm bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#2C3E33] rounded-lg text-[#111827] dark:text-white focus:outline-none focus:border-[#0C831F] dark:focus:border-[#22C55E]"
+                className="w-full px-3.5 py-2.5 text-sm bg-[#F9FAFB] dark:bg-[#1C241E] border border-[#E5E7EB] dark:border-[#2B362C] rounded-lg text-[#111827] dark:text-white focus:outline-none focus:border-[#1E4631] dark:focus:border-[#74B88B]"
               />
             </div>
 
@@ -593,7 +594,7 @@ export function MyAddressesView({
                 value={form.buildingName}
                 onChange={(e) => setForm({ ...form, buildingName: e.target.value })}
                 placeholder="e.g., Green Park Apartments"
-                className="w-full px-3.5 py-2.5 text-sm bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#2C3E33] rounded-lg text-[#111827] dark:text-white focus:outline-none focus:border-[#0C831F] dark:focus:border-[#22C55E]"
+                className="w-full px-3.5 py-2.5 text-sm bg-[#F9FAFB] dark:bg-[#1C241E] border border-[#E5E7EB] dark:border-[#2B362C] rounded-lg text-[#111827] dark:text-white focus:outline-none focus:border-[#1E4631] dark:focus:border-[#74B88B]"
               />
             </div>
           </div>
@@ -613,7 +614,7 @@ export function MyAddressesView({
               value={form.streetRoad}
               onChange={(e) => setForm({ ...form, streetRoad: e.target.value })}
               placeholder="e.g., Main Road, Sector 4"
-              className="w-full px-3.5 py-2.5 text-sm bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#2C3E33] rounded-lg text-[#111827] dark:text-white focus:outline-none focus:border-[#0C831F] dark:focus:border-[#22C55E]"
+              className="w-full px-3.5 py-2.5 text-sm bg-[#F9FAFB] dark:bg-[#1C241E] border border-[#E5E7EB] dark:border-[#2B362C] rounded-lg text-[#111827] dark:text-white focus:outline-none focus:border-[#1E4631] dark:focus:border-[#74B88B]"
             />
           </div>
 
@@ -633,14 +634,14 @@ export function MyAddressesView({
               value={form.area}
               onChange={(e) => setForm({ ...form, area: e.target.value })}
               placeholder="e.g., Maddilapalem, MVP Colony, Seethammadhara"
-              className="w-full px-3.5 py-2.5 text-sm bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#2C3E33] rounded-lg text-[#111827] dark:text-white focus:outline-none focus:border-[#0C831F] dark:focus:border-[#22C55E]"
+              className="w-full px-3.5 py-2.5 text-sm bg-[#F9FAFB] dark:bg-[#1C241E] border border-[#E5E7EB] dark:border-[#2B362C] rounded-lg text-[#111827] dark:text-white focus:outline-none focus:border-[#1E4631] dark:focus:border-[#74B88B]"
             />
 
             {(form.area.trim() !== '' || formHasValidCoords) && (
               <div
                 className={`p-2.5 rounded-lg text-xs flex flex-wrap items-center justify-between gap-2 border ${
                   formLocationEval.status === 'exact'
-                    ? 'bg-[#F0FDF4] dark:bg-[#14301E] border-[#BBF7D0] dark:border-[#1E5631] text-[#166534] dark:text-[#86EFAC]'
+                    ? 'bg-[#ECE6D8] dark:bg-[#19261D] border-[#BBF7D0] dark:border-[#1E5631] text-[#166534] dark:text-[#86EFAC]'
                     : formLocationEval.status === 'fuzzy_suggestion'
                       ? 'bg-[#FFFBEB] dark:bg-[#451A03]/40 border-[#FDE68A] dark:border-[#92400E] text-[#92400E] dark:text-[#FCD34D]'
                       : 'bg-[#FEF2F2] dark:bg-[#2C1616] border-[#FECACA] dark:border-[#7F1D1D] text-[#991B1B] dark:text-[#FCA5A5]'
@@ -662,7 +663,7 @@ export function MyAddressesView({
                         pincode: prev.pincode || formLocationEval.suggestedArea!.pincode || '',
                       }))
                     }
-                    className="px-2.5 py-1 rounded-md bg-[#0C831F] text-white font-semibold cursor-pointer shrink-0"
+                    className="px-2.5 py-1 rounded-md bg-[#1E4631] text-white font-semibold cursor-pointer shrink-0"
                   >
                     Use &ldquo;{formLocationEval.suggestedArea.name}&rdquo;
                   </button>
@@ -685,8 +686,8 @@ export function MyAddressesView({
                   }
                   className={`px-2.5 py-1 text-[11px] font-medium rounded-md border cursor-pointer transition-colors ${
                     formLocationEval.matchedArea?.id === area.id && formLocationEval.status === 'exact'
-                      ? 'bg-[#0C831F] text-white border-[#0C831F]'
-                      : 'bg-[#F9FAFB] dark:bg-[#1A251F] text-[#4B5563] dark:text-[#D1D5DB] border-[#E5E7EB] dark:border-[#2C3E33] hover:border-[#0C831F]'
+                      ? 'bg-[#1E4631] text-white border-[#1E4631]'
+                      : 'bg-[#F9FAFB] dark:bg-[#1C241E] text-[#4B5563] dark:text-[#D1D5DB] border-[#E5E7EB] dark:border-[#2B362C] hover:border-[#1E4631]'
                   }`}
                 >
                   {area.name}
@@ -711,7 +712,7 @@ export function MyAddressesView({
                 maxLength={80}
                 value={form.city}
                 onChange={(e) => setForm({ ...form, city: e.target.value })}
-                className="w-full px-3.5 py-2.5 text-sm bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#2C3E33] rounded-lg text-[#111827] dark:text-white focus:outline-none focus:border-[#0C831F] dark:focus:border-[#22C55E]"
+                className="w-full px-3.5 py-2.5 text-sm bg-[#F9FAFB] dark:bg-[#1C241E] border border-[#E5E7EB] dark:border-[#2B362C] rounded-lg text-[#111827] dark:text-white focus:outline-none focus:border-[#1E4631] dark:focus:border-[#74B88B]"
               />
             </div>
             <div>
@@ -728,7 +729,7 @@ export function MyAddressesView({
                 maxLength={80}
                 value={form.state}
                 onChange={(e) => setForm({ ...form, state: e.target.value })}
-                className="w-full px-3.5 py-2.5 text-sm bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#2C3E33] rounded-lg text-[#111827] dark:text-white focus:outline-none focus:border-[#0C831F] dark:focus:border-[#22C55E]"
+                className="w-full px-3.5 py-2.5 text-sm bg-[#F9FAFB] dark:bg-[#1C241E] border border-[#E5E7EB] dark:border-[#2B362C] rounded-lg text-[#111827] dark:text-white focus:outline-none focus:border-[#1E4631] dark:focus:border-[#74B88B]"
               />
             </div>
             <div>
@@ -748,7 +749,7 @@ export function MyAddressesView({
                   setForm({ ...form, pincode: e.target.value.replace(/\D/g, '').slice(0, 6) })
                 }
                 placeholder="e.g., 530017"
-                className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#2C3E33] rounded-lg text-[#111827] dark:text-white focus:outline-none focus:border-[#0C831F] dark:focus:border-[#22C55E]"
+                className="w-full px-3.5 py-2.5 text-sm font-mono tabular-nums bg-[#F9FAFB] dark:bg-[#1C241E] border border-[#E5E7EB] dark:border-[#2B362C] rounded-lg text-[#111827] dark:text-white focus:outline-none focus:border-[#1E4631] dark:focus:border-[#74B88B]"
               />
             </div>
           </div>
@@ -770,7 +771,7 @@ export function MyAddressesView({
                 value={form.landmark}
                 onChange={(e) => setForm({ ...form, landmark: e.target.value })}
                 placeholder="e.g., Near Rythu Bazaar"
-                className="w-full px-3.5 py-2.5 text-sm bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#2C3E33] rounded-lg text-[#111827] dark:text-white focus:outline-none focus:border-[#0C831F] dark:focus:border-[#22C55E]"
+                className="w-full px-3.5 py-2.5 text-sm bg-[#F9FAFB] dark:bg-[#1C241E] border border-[#E5E7EB] dark:border-[#2B362C] rounded-lg text-[#111827] dark:text-white focus:outline-none focus:border-[#1E4631] dark:focus:border-[#74B88B]"
               />
             </div>
 
@@ -789,7 +790,7 @@ export function MyAddressesView({
                 value={form.deliveryInstructions}
                 onChange={(e) => setForm({ ...form, deliveryInstructions: e.target.value })}
                 placeholder="e.g., Leave at security gate or call on arrival"
-                className="w-full px-3.5 py-2.5 text-sm bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#2C3E33] rounded-lg text-[#111827] dark:text-white focus:outline-none focus:border-[#0C831F] dark:focus:border-[#22C55E]"
+                className="w-full px-3.5 py-2.5 text-sm bg-[#F9FAFB] dark:bg-[#1C241E] border border-[#E5E7EB] dark:border-[#2B362C] rounded-lg text-[#111827] dark:text-white focus:outline-none focus:border-[#1E4631] dark:focus:border-[#74B88B]"
               />
             </div>
           </div>
@@ -808,7 +809,7 @@ export function MyAddressesView({
           )}
 
           {/* Selected Address Summary & Coordinates Preview */}
-          <div className="p-3.5 rounded-xl bg-[#F9FAFB] dark:bg-[#18231D] border border-[#E5E7EB] dark:border-[#26352C] grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
+          <div className="p-3.5 rounded-xl bg-[#F9FAFB] dark:bg-[#18231D] border border-[#E5E7EB] dark:border-[#2B362C] grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
             <div className="sm:col-span-5">
               <AddressMapPreview
                 latitude={formHasValidCoords ? form.latitude : null}
@@ -837,23 +838,23 @@ export function MyAddressesView({
               type="checkbox"
               checked={form.isDefault}
               onChange={(e) => setForm({ ...form, isDefault: e.target.checked })}
-              className="accent-[#0C831F]"
+              className="accent-[#1E4631]"
             />
             <span>Set as my default delivery address</span>
           </label>
 
-          <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2 border-t border-[#E5E7EB] dark:border-[#26352C]">
+          <div className="flex flex-wrap items-center justify-end gap-2.5 pt-2 border-t border-[#E5E7EB] dark:border-[#2B362C]">
             <button
               type="button"
               onClick={() => setFormOpen(false)}
-              className="px-4 h-10 rounded-lg border border-[#E5E7EB] dark:border-[#2C3E33] text-xs font-semibold text-[#374151] dark:text-[#D1D5DB] hover:bg-[#F3F4F6] dark:hover:bg-[#1A251F] cursor-pointer"
+              className="px-4 h-10 rounded-lg border border-[#E5E7EB] dark:border-[#2B362C] text-xs font-semibold text-[#374151] dark:text-[#D1D5DB] hover:bg-[#F3F4F6] dark:hover:bg-[#1C241E] cursor-pointer"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="px-6 h-10 rounded-lg bg-[#0C831F] hover:bg-[#0A6E1A] text-white text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+              className="px-6 h-10 rounded-lg bg-[#1E4631] hover:bg-[#153323] text-white text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
             >
               <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
               <span>
@@ -874,12 +875,12 @@ export function MyAddressesView({
           {[1, 2].map((i) => (
             <div
               key={i}
-              className="h-56 bg-white dark:bg-[#131C17] border border-[#E5E7EB] dark:border-[#26352C] rounded-2xl animate-pulse"
+              className="h-56 bg-white dark:bg-[#171E18] border border-[#E5E7EB] dark:border-[#2B362C] rounded-2xl animate-pulse"
             />
           ))}
         </div>
       ) : addresses.length === 0 ? (
-        <div className="bg-white dark:bg-[#131C17] border border-[#E5E7EB] dark:border-[#26352C] rounded-2xl p-10 text-center space-y-3">
+        <div className="bg-white dark:bg-[#171E18] border border-[#E5E7EB] dark:border-[#2B362C] rounded-2xl p-10 text-center space-y-3">
           <MapPin className="w-10 h-10 text-[#9CA3AF] dark:text-[#6B7280] mx-auto" aria-hidden="true" />
           <h2 className="text-lg font-bold text-[#111827] dark:text-white">
             No saved addresses yet
@@ -890,7 +891,7 @@ export function MyAddressesView({
           <button
             type="button"
             onClick={openAddForm}
-            className="inline-flex items-center gap-1.5 px-5 h-10 bg-[#0C831F] hover:bg-[#0A6E1A] text-white text-sm font-semibold rounded-lg cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-5 h-10 bg-[#1E4631] hover:bg-[#153323] text-white text-sm font-semibold rounded-lg cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             <span>Add First Address</span>
@@ -925,10 +926,10 @@ export function MyAddressesView({
             return (
               <article
                 key={addr.id}
-                className={`bg-white dark:bg-[#131C17] border rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-4 retail-card-shadow ${
+                className={`bg-white dark:bg-[#171E18] border rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-4 retail-card-shadow ${
                   addr.isDefault
-                    ? 'border-[#0C831F] dark:border-[#22C55E]'
-                    : 'border-[#E5E7EB] dark:border-[#26352C]'
+                    ? 'border-[#1E4631] dark:border-[#74B88B]'
+                    : 'border-[#E5E7EB] dark:border-[#2B362C]'
                 }`}
               >
                 <div className="space-y-3">
@@ -941,18 +942,18 @@ export function MyAddressesView({
                   />
 
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-[11px] font-bold uppercase tracking-wide bg-[#F3F4F6] dark:bg-[#1A251F] text-[#111827] dark:text-[#F3F4F6]">
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-[11px] font-bold uppercase tracking-wide bg-[#F3F4F6] dark:bg-[#1C241E] text-[#111827] dark:text-[#F3F4F6]">
                       <AddressTypeIcon type={addr.addressType} />
                       <span>{addressLabelText(addr.addressType)}</span>
                     </span>
                     {addr.isDefault && (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-[#DCFCE7] dark:bg-[#14301E] text-[#166534] dark:text-[#4ADE80]">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-[#DCFCE7] dark:bg-[#19261D] text-[#166534] dark:text-[#74B88B]">
                         <Star className="w-3 h-3 fill-current" aria-hidden="true" />
                         <span>Default</span>
                       </span>
                     )}
                     {areaEval.status === 'exact' ? (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-[#ECFDF3] dark:bg-[#13261B] text-[#0C831F] dark:text-[#4ADE80]">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-[#ECE6D8] dark:bg-[#19261D] text-[#1E4631] dark:text-[#74B88B]">
                         <ShieldCheck className="w-3 h-3" aria-hidden="true" />
                         <span>Deliverable</span>
                       </span>
@@ -992,14 +993,14 @@ export function MyAddressesView({
                 </div>
 
                 {/* Actions */}
-                <div className="pt-3 border-t border-[#E5E7EB] dark:border-[#26352C] flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="pt-3 border-t border-[#E5E7EB] dark:border-[#2B362C] flex flex-wrap items-center justify-between gap-2 text-xs">
                   <div className="flex flex-wrap items-center gap-2">
                     {!addr.isDefault && (
                       <button
                         type="button"
                         disabled={isBusy}
                         onClick={() => handleSetDefault(addr.id)}
-                        className="px-2.5 h-8 rounded-lg border border-[#E5E7EB] dark:border-[#2C3E33] hover:border-[#0C831F] text-[#111827] dark:text-[#F3F4F6] font-semibold cursor-pointer disabled:opacity-60"
+                        className="px-2.5 h-8 rounded-lg border border-[#E5E7EB] dark:border-[#2B362C] hover:border-[#1E4631] text-[#111827] dark:text-[#F3F4F6] font-semibold cursor-pointer disabled:opacity-60"
                       >
                         Set Default
                       </button>
@@ -1008,7 +1009,7 @@ export function MyAddressesView({
                       type="button"
                       disabled={isBusy}
                       onClick={() => openEditForm(addr)}
-                      className="inline-flex items-center gap-1 px-2.5 h-8 rounded-lg border border-[#E5E7EB] dark:border-[#2C3E33] hover:border-[#0C831F] text-[#111827] dark:text-[#F3F4F6] font-semibold cursor-pointer disabled:opacity-60"
+                      className="inline-flex items-center gap-1 px-2.5 h-8 rounded-lg border border-[#E5E7EB] dark:border-[#2B362C] hover:border-[#1E4631] text-[#111827] dark:text-[#F3F4F6] font-semibold cursor-pointer disabled:opacity-60"
                     >
                       <Edit3 className="w-3 h-3" aria-hidden="true" />
                       <span>Edit</span>
@@ -1031,7 +1032,7 @@ export function MyAddressesView({
                       <button
                         type="button"
                         onClick={() => setConfirmDeleteId(null)}
-                        className="px-2 h-7 rounded-md border border-[#E5E7EB] dark:border-[#2C3E33] text-[11px] font-medium text-[#4B5563] dark:text-[#D1D5DB] cursor-pointer"
+                        className="px-2 h-7 rounded-md border border-[#E5E7EB] dark:border-[#2B362C] text-[11px] font-medium text-[#4B5563] dark:text-[#D1D5DB] cursor-pointer"
                       >
                         No
                       </button>

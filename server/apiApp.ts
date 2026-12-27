@@ -14,7 +14,8 @@ import {
 import {
   computeDeliveryCharge,
   computeUnitPrice,
-  findApprovedDeliveryArea,
+  formatDeliveryTiming,
+  normalizeDeliverySlot,
   parseWeightGrams,
 } from '../src/lib/pricing.ts';
 import {
@@ -129,6 +130,10 @@ interface PendingCheckoutSession {
   finalTotal: number;
   totalWeightKg: number;
   deliveryTiming: string;
+  preferredDeliverySlot?: string;
+  deliveryAddressSnapshot?: OrderAddressSnapshot;
+  deliveryLocation?: DeliveryLocation | null;
+  googleMapsUrl?: string;
   customer: CheckoutFormInput;
   approvedAreaName: string;
   items: {
@@ -157,6 +162,10 @@ interface VerifiedOrderReceipt {
   deliveryCharge: number;
   totalWeightKg: number;
   deliveryTiming: string;
+  preferredDeliverySlot?: string;
+  deliveryAddressSnapshot?: OrderAddressSnapshot;
+  deliveryLocation?: DeliveryLocation | null;
+  googleMapsUrl?: string;
   deliveryArea: string;
   customerName: string;
   mobileNumber: string;
@@ -416,8 +425,14 @@ async function commitOrderToFirestore(
   }
 
   if (!orderRes.ok) {
-    const errText = (await orderRes.text()).replace(/\s+/g, ' ').trim();
-    throw new Error(`Order save failed (${orderRes.status}): ${errText}`);
+    const rawErr = (await orderRes.text()).replace(/\s+/g, ' ').trim();
+    console.error('Firestore order commit failed:', orderRes.status, rawErr);
+    if (orderRes.status === 403 || orderRes.status === 401) {
+      throw new Error(
+        'Missing or insufficient permissions while saving your order. Please refresh your Google sign-in session (verified email required) and verify your address and mobile details.',
+      );
+    }
+    throw new Error(`Order save failed (${orderRes.status}): ${rawErr.slice(0, 220)}`);
   }
 
   if (items.length > 0) {
@@ -453,7 +468,10 @@ async function commitOrderToFirestore(
 
     if (!itemsRes.ok) {
       const errText = await itemsRes.text();
-      console.error('Order items subcollection write warning:', errText);
+      console.error(
+        `Order items subcollection write warning (${itemsRes.status}):`,
+        errText.slice(0, 400),
+      );
     }
   }
 }
@@ -1174,12 +1192,14 @@ export function createApiApp(): express.Express {
       }
       const top = data.results?.[0];
       if (!top) {
-        res.json({ formattedAddress: '', fields: {} });
+        res.json({ ok: true, formattedAddress: '', parsedFields: {}, fields: {} });
         return;
       }
       const fields = parseAddressComponents(top.address_components || [], top.formatted_address);
       const payload = {
+        ok: true,
         formattedAddress: top.formatted_address || '',
+        parsedFields: fields,
         fields,
       };
       if (reverseGeocodeCache.size >= 120) {
@@ -1390,42 +1410,56 @@ export function createApiApp(): express.Express {
         }
 
         const customerInput = body.customer || {};
-        const customerName = String(customerInput.customerName || '').trim();
-        const mobileNumber = String(customerInput.mobileNumber || '').trim();
-        const deliveryAreaRaw = String(customerInput.deliveryArea || '').trim();
-        const fullAddress = String(customerInput.fullAddress || '').trim();
-        const flatNumber = String(customerInput.flatNumber || '').trim();
-        const landmark = String(customerInput.landmark || '').trim();
+        const customerName = String(customerInput.customerName || '').trim().slice(0, 120);
+        const mobileNumber = String(customerInput.mobileNumber || '')
+          .replace(/[^0-9+\-\s]/g, '')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .slice(0, 15);
+        const deliveryAreaRaw = String(customerInput.deliveryArea || '').trim().slice(0, 100);
+        const fullAddress = String(customerInput.fullAddress || '').trim().slice(0, 300);
+        const flatNumber = String(customerInput.flatNumber || '').trim().slice(0, 80);
+        const buildingName = String(customerInput.buildingName || '').trim().slice(0, 120);
+        const landmark = String(customerInput.landmark || '').trim().slice(0, 120);
         const deliveryInstructions = String(
           customerInput.deliveryInstructions || '',
-        ).trim();
+        )
+          .trim()
+          .slice(0, 300);
 
         if (customerName.length < 2 || customerName.length > 120) {
           res.status(400).json({ error: 'Please enter a valid customer name.' });
           return;
         }
         const digitsOnly = mobileNumber.replace(/\D/g, '');
-        if (digitsOnly.length < 10 || digitsOnly.length > 13) {
+        if (
+          digitsOnly.length < 10 ||
+          digitsOnly.length > 13 ||
+          !/^[0-9+\-\s]{10,15}$/.test(mobileNumber)
+        ) {
           res.status(400).json({ error: 'Please enter a valid 10-digit mobile number.' });
           return;
         }
-        if (fullAddress.length < 5 || flatNumber.length < 1 || landmark.length < 1) {
+        if (fullAddress.length < 5 || flatNumber.length < 1) {
           res.status(400).json({
-            error: 'Please complete your flat/house number, full address, and landmark.',
+            error: 'Please complete your house/flat number and street/road address.',
           });
           return;
         }
 
         const { products, areas, settings } = await loadAuthoritativeStoreData();
 
-        const approvedArea = findApprovedDeliveryArea(deliveryAreaRaw, areas);
+        const serviceEval = evaluateServiceLocation({
+          inputArea: deliveryAreaRaw,
+          inputPincode: customerInput.pincode,
+          latitude: customerInput.latitude,
+          longitude: customerInput.longitude,
+          areas,
+        });
+        const approvedArea = serviceEval.status === 'exact' ? serviceEval.matchedArea : undefined;
         if (!approvedArea) {
-          const activeNames = areas
-            .filter((a) => a.isActive)
-            .map((a) => a.name)
-            .join(', ');
           res.status(400).json({
-            error: `Sorry, we do not currently deliver to "${deliveryAreaRaw || 'this location'}". Approved AHAAR delivery areas are: ${activeNames}.`,
+            error: UNAVAILABLE_LOCATION_MESSAGE,
           });
           return;
         }
@@ -1562,6 +1596,118 @@ export function createApiApp(): express.Express {
           mode = 'live';
         }
 
+        const preferredDeliverySlot = normalizeDeliverySlot(
+          customerInput.preferredDeliverySlot,
+          settings,
+        );
+        const deliveryTiming = formatDeliveryTiming(
+          settings.deliveryTimingLabel,
+          preferredDeliverySlot,
+        );
+
+        const rzpReceiverName = String(customerInput.receiverName || customerName)
+          .trim()
+          .slice(0, 120);
+        const rzpReceiverMobile = String(customerInput.receiverMobile || mobileNumber)
+          .replace(/[^0-9+\-\s]/g, '')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .slice(0, 15);
+        const rzpReceiverDigits = rzpReceiverMobile.replace(/\D/g, '');
+        const safeRzpReceiverMobile =
+          rzpReceiverDigits.length >= 10 &&
+          rzpReceiverDigits.length <= 13 &&
+          /^[0-9+\-\s]{10,15}$/.test(rzpReceiverMobile)
+            ? rzpReceiverMobile
+            : mobileNumber;
+        const rzpAltMobile = String(customerInput.alternateMobile || '')
+          .replace(/[^0-9+\-\s]/g, '')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .slice(0, 15);
+        const rzpAltDigits = rzpAltMobile.replace(/\D/g, '');
+        if (
+          rzpAltMobile &&
+          (rzpAltDigits.length < 10 ||
+            rzpAltDigits.length > 13 ||
+            !/^[0-9+\-\s]{10,15}$/.test(rzpAltMobile))
+        ) {
+          res.status(400).json({
+            error: 'Please enter a valid 10-digit alternative mobile number, or leave it blank.',
+          });
+          return;
+        }
+        const rzpCity = String(customerInput.city || approvedArea.city || 'Visakhapatnam')
+          .trim()
+          .slice(0, 80);
+        const rzpState = String(customerInput.state || 'Andhra Pradesh')
+          .trim()
+          .slice(0, 80);
+        const rzpPincode = String(customerInput.pincode || approvedArea.pincode || '')
+          .replace(/\D/g, '')
+          .slice(0, 10);
+        const rzpAddressType: AddressType =
+          customerInput.addressType === 'office' || customerInput.addressType === 'other'
+            ? customerInput.addressType
+            : 'home';
+        const rzpHasCoords = isValidCoordinates(customerInput.latitude, customerInput.longitude);
+        const rzpLat = rzpHasCoords ? roundCoord(customerInput.latitude as number) : null;
+        const rzpLng = rzpHasCoords ? roundCoord(customerInput.longitude as number) : null;
+        const rzpMapsUrl = rzpHasCoords ? buildGoogleMapsUrl(rzpLat, rzpLng) : '';
+        const rzpConsistency = checkAddressGpsConsistency({
+          area: approvedArea.name,
+          city: rzpCity,
+          latitude: rzpLat,
+          longitude: rzpLng,
+        });
+        const rzpPinConfirmed = rzpHasCoords && Boolean(customerInput.locationConfirmed);
+        const rzpSnapshot: OrderAddressSnapshot = {
+          addressId: String(customerInput.selectedAddressId || '').slice(0, 128),
+          receiverName: rzpReceiverName.length >= 2 ? rzpReceiverName : customerName,
+          receiverMobile: safeRzpReceiverMobile,
+          ...(rzpAltMobile ? { alternateMobile: rzpAltMobile } : {}),
+          houseFlatNumber: flatNumber,
+          buildingName,
+          streetRoad: fullAddress,
+          area: approvedArea.name,
+          city: rzpCity,
+          state: rzpState,
+          pincode: rzpPincode,
+          landmark,
+          deliveryInstructions,
+          fullFormattedAddress: formatAddressSummary({
+            houseFlatNumber: flatNumber,
+            buildingName,
+            streetRoad: fullAddress,
+            landmark,
+            area: approvedArea.name,
+            city: rzpCity,
+            state: rzpState,
+            pincode: rzpPincode,
+          }).slice(0, 580),
+          addressType: rzpAddressType,
+          latitude: rzpLat,
+          longitude: rzpLng,
+          googleMapsUrl: rzpMapsUrl,
+          locationConfirmed: rzpPinConfirmed,
+          locationMismatchWarning: Boolean(
+            customerInput.locationMismatchWarning || rzpConsistency.mismatch,
+          ),
+          snapshotCreatedAt: new Date().toISOString(),
+        };
+        const rzpDeliveryLocation: DeliveryLocation | null = rzpHasCoords
+          ? {
+              latitude: rzpLat as number,
+              longitude: rzpLng as number,
+              source:
+                customerInput.locationSource === 'gps' ||
+                customerInput.locationSource === 'saved_address'
+                  ? customerInput.locationSource
+                  : 'manual',
+              confirmed: rzpPinConfirmed,
+            }
+          : null;
+
         const sessionData: PendingCheckoutSession = {
           checkoutSessionId,
           userId: req.user!.uid,
@@ -1576,15 +1722,31 @@ export function createApiApp(): express.Express {
           deliveryCharge,
           finalTotal,
           totalWeightKg,
-          deliveryTiming: settings.deliveryTimingLabel || 'Tomorrow Evening',
+          deliveryTiming,
+          preferredDeliverySlot,
+          deliveryAddressSnapshot: rzpSnapshot,
+          deliveryLocation: rzpDeliveryLocation,
+          googleMapsUrl: rzpMapsUrl,
           customer: {
             customerName,
             mobileNumber,
+            receiverName: rzpSnapshot.receiverName,
+            receiverMobile: rzpSnapshot.receiverMobile,
+            alternateMobile: rzpAltMobile,
             deliveryArea: approvedArea.name,
+            city: rzpCity,
+            state: rzpState,
+            pincode: rzpPincode,
             fullAddress,
             flatNumber,
+            buildingName,
             landmark,
             deliveryInstructions,
+            preferredDeliverySlot,
+            latitude: rzpLat,
+            longitude: rzpLng,
+            googleMapsUrl: rzpMapsUrl,
+            locationConfirmed: rzpPinConfirmed,
           },
           approvedAreaName: approvedArea.name,
           items: verifiedItems,
@@ -1782,6 +1944,9 @@ export function createApiApp(): express.Express {
           landmark: session.customer.landmark,
           deliveryInstructions: session.customer.deliveryInstructions || '',
           deliveryTiming: session.deliveryTiming,
+          ...(session.preferredDeliverySlot
+            ? { preferredDeliverySlot: session.preferredDeliverySlot }
+            : {}),
           itemCount: session.items.length,
           itemsSummary,
           totalWeightKg: session.totalWeightKg,
@@ -1794,7 +1959,13 @@ export function createApiApp(): express.Express {
           razorpayPaymentId: verifiedPaymentId,
           orderStatus: 'confirmed',
           deliveryStatus: 'Pending',
-          googleMapsUrl: '',
+          ...(session.deliveryAddressSnapshot
+            ? { deliveryAddressSnapshot: session.deliveryAddressSnapshot }
+            : {}),
+          ...(session.deliveryLocation !== undefined
+            ? { deliveryLocation: session.deliveryLocation }
+            : {}),
+          googleMapsUrl: session.googleMapsUrl || '',
           n8nStatus,
           sheetsSyncStatus: 'PENDING',
           sheetsSyncedAt: '',
@@ -1857,6 +2028,10 @@ export function createApiApp(): express.Express {
           deliveryCharge: session.deliveryCharge,
           totalWeightKg: session.totalWeightKg,
           deliveryTiming: session.deliveryTiming,
+          preferredDeliverySlot: session.preferredDeliverySlot,
+          deliveryAddressSnapshot: session.deliveryAddressSnapshot,
+          deliveryLocation: session.deliveryLocation,
+          googleMapsUrl: session.googleMapsUrl || '',
           deliveryArea: session.approvedAreaName,
           customerName: session.customer.customerName,
           mobileNumber: session.customer.mobileNumber,
@@ -2073,7 +2248,14 @@ export function createApiApp(): express.Express {
         const finalTotal = Math.round((subtotal + deliveryCharge) * 100) / 100;
         const orderId = `ord_${Date.now()}_${crypto.randomBytes(4).toString('hex')}`;
         const orderNumber = generateOrderNumber();
-        const deliveryTiming = `${settings.deliveryTimingLabel || 'Tomorrow Evening'} (${settings.deliveryWindow || '5:30 PM – 10:00 PM'})`.slice(0, 60);
+        const preferredDeliverySlot = normalizeDeliverySlot(
+          customerInput.preferredDeliverySlot,
+          settings,
+        );
+        const deliveryTiming = formatDeliveryTiming(
+          settings.deliveryTimingLabel,
+          preferredDeliverySlot,
+        );
         const itemsSummary = verifiedItems
           .map((i) => `${i.productName} (${i.quantityLabel} x${i.units})`)
           .join(', ')
@@ -2085,11 +2267,25 @@ export function createApiApp(): express.Express {
         const rawReceiverMobile = String(
           customerInput.receiverMobile || mobileNumber,
         ).trim();
-        const receiverMobile = rawReceiverMobile
+        const cleanedReceiverMobile = rawReceiverMobile
           .replace(/[^0-9+\-\s]/g, '')
           .replace(/\s+/g, ' ')
           .trim()
           .slice(0, 15);
+        const receiverDigits = cleanedReceiverMobile.replace(/\D/g, '');
+        if (
+          cleanedReceiverMobile &&
+          (receiverDigits.length < 10 ||
+            receiverDigits.length > 13 ||
+            !/^[0-9+\-\s]{10,15}$/.test(cleanedReceiverMobile))
+        ) {
+          res.status(400).json({
+            error: 'Please enter a valid 10-digit receiver mobile number.',
+          });
+          return;
+        }
+        const receiverMobile =
+          receiverDigits.length >= 10 ? cleanedReceiverMobile : mobileNumber;
         const alternateMobile = String(customerInput.alternateMobile || '')
           .replace(/[^0-9+\-\s]/g, '')
           .replace(/\s+/g, ' ')
@@ -2127,7 +2323,6 @@ export function createApiApp(): express.Express {
         );
         const lat = hasValidCoords ? roundCoord(customerInput.latitude as number) : null;
         const lng = hasValidCoords ? roundCoord(customerInput.longitude as number) : null;
-        // Always generate Google Maps URL server-side from validated coords (never trust client URL)
         const googleMapsUrl = hasValidCoords ? buildGoogleMapsUrl(lat, lng) : '';
         const consistency = checkAddressGpsConsistency({
           area: approvedArea.name,
@@ -2135,12 +2330,13 @@ export function createApiApp(): express.Express {
           latitude: lat,
           longitude: lng,
         });
+        const pinConfirmed = hasValidCoords && Boolean(customerInput.locationConfirmed);
 
         const snapshotCreatedAt = new Date().toISOString();
         const deliveryAddressSnapshot: OrderAddressSnapshot = {
           addressId: String(customerInput.selectedAddressId || '').slice(0, 128),
           receiverName: receiverName.length >= 2 ? receiverName : customerName,
-          receiverMobile: receiverMobile.length >= 10 ? receiverMobile : mobileNumber,
+          receiverMobile,
           ...(alternateMobile ? { alternateMobile } : {}),
           houseFlatNumber: flatNumber,
           buildingName,
@@ -2165,7 +2361,7 @@ export function createApiApp(): express.Express {
           latitude: lat,
           longitude: lng,
           googleMapsUrl,
-          locationConfirmed: Boolean(customerInput.locationConfirmed ?? true),
+          locationConfirmed: pinConfirmed,
           locationMismatchWarning: Boolean(
             customerInput.locationMismatchWarning || consistency.mismatch,
           ),
@@ -2181,7 +2377,7 @@ export function createApiApp(): express.Express {
                 customerInput.locationSource === 'saved_address'
                   ? customerInput.locationSource
                   : 'manual',
-              confirmed: Boolean(customerInput.locationConfirmed ?? true),
+              confirmed: pinConfirmed,
             }
           : null;
 
@@ -2229,6 +2425,7 @@ export function createApiApp(): express.Express {
           landmark,
           deliveryInstructions,
           deliveryTiming,
+          preferredDeliverySlot,
           itemCount: verifiedItems.length,
           itemsSummary,
           totalWeightKg,
@@ -2308,6 +2505,7 @@ export function createApiApp(): express.Express {
           deliveryCharge,
           totalWeightKg,
           deliveryTiming,
+          preferredDeliverySlot,
           deliveryArea: approvedArea.name,
           customerName,
           mobileNumber,

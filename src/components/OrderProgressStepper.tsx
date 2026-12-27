@@ -40,17 +40,17 @@ export function OrderProgressStepper({ status }: OrderProgressStepperProps) {
                 <div
                   aria-hidden="true"
                   className={`absolute top-3.5 left-[50%] w-full h-[2px] transition-colors duration-300 ${
-                    idx < activeIndex ? 'bg-[#0C831F] dark:bg-[#22C55E]' : 'bg-[#E5E7EB] dark:bg-[#26352C]'
+                    idx < activeIndex ? 'bg-[#1E4631] dark:bg-[#74B88B]' : 'bg-[#E5E7EB] dark:bg-[#2B362C]'
                   }`}
                 />
               )}
               <span
                 className={`relative z-10 w-7 h-7 rounded-full flex items-center justify-center text-[11px] font-bold transition-all duration-300 ${
                   isCompleted
-                    ? 'bg-[#0C831F] text-white'
+                    ? 'bg-[#1E4631] text-white'
                     : isCurrent
-                      ? 'bg-[#111827] dark:bg-[#22C55E] text-white dark:text-[#07160C] ring-4 ring-[#0C831F]/15 dark:ring-[#22C55E]/20'
-                      : 'bg-[#F3F4F6] dark:bg-[#1A251F] text-[#6B7280] dark:text-[#9CA3AF] border border-[#E5E7EB] dark:border-[#2C3E33]'
+                      ? 'bg-[#111827] dark:bg-[#74B88B] text-white dark:text-[#07160C] ring-4 ring-[#1E4631]/15 dark:ring-[#74B88B]/20'
+                      : 'bg-[#F3F4F6] dark:bg-[#1C241E] text-[#6B7280] dark:text-[#9CA3AF] border border-[#E5E7EB] dark:border-[#2B362C]'
                 }`}
               >
                 {isCompleted ? (

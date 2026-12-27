@@ -41,10 +41,10 @@ export function RecipeModal({ recipe, onClose }: RecipeModalProps) {
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="animate-toast-pop bg-white dark:bg-[#131C17] w-full sm:max-w-xl max-h-[90vh] sm:rounded-2xl rounded-t-2xl overflow-hidden flex flex-col shadow-2xl border border-[#E5E7EB] dark:border-[#26352C]"
+        className="animate-toast-pop bg-white dark:bg-[#171E18] w-full sm:max-w-xl max-h-[90vh] sm:rounded-2xl rounded-t-2xl overflow-hidden flex flex-col shadow-2xl border border-[#E5E7EB] dark:border-[#2B362C]"
       >
         {/* Top Header Photo */}
-        <div className="relative h-48 sm:h-52 bg-[#F6F4EE] dark:bg-[#EDE9DE] shrink-0 border-b border-[#E5E7EB] dark:border-[#26352C]">
+        <div className="relative h-48 sm:h-52 bg-[#F6F4EE] dark:bg-[#EDE9DE] shrink-0 border-b border-[#E5E7EB] dark:border-[#2B362C]">
           {mainProduct ? (
             <ProductImage
               src={mainProduct.imageUrl}
@@ -64,7 +64,7 @@ export function RecipeModal({ recipe, onClose }: RecipeModalProps) {
             type="button"
             onClick={onClose}
             aria-label="Close recipe"
-            className="absolute top-3 right-3 w-9 h-9 rounded-full bg-white/95 dark:bg-[#131C17]/95 hover:bg-white text-[#111827] dark:text-white shadow-md flex items-center justify-center cursor-pointer"
+            className="absolute top-3 right-3 w-9 h-9 rounded-full bg-white/95 dark:bg-[#171E18]/95 hover:bg-white text-[#111827] dark:text-white shadow-md flex items-center justify-center cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>
@@ -83,14 +83,14 @@ export function RecipeModal({ recipe, onClose }: RecipeModalProps) {
         <div className="p-4 sm:p-6 overflow-y-auto space-y-5 flex-1">
           <div className="flex flex-wrap items-center gap-4 text-xs font-medium text-[#4B5563] dark:text-[#9CA3AF]">
             <span className="inline-flex items-center gap-1.5">
-              <Clock className="w-3.5 h-3.5 text-[#0C831F] dark:text-[#4ADE80]" aria-hidden="true" />
+              <Clock className="w-3.5 h-3.5 text-[#1E4631] dark:text-[#74B88B]" aria-hidden="true" />
               <span>{recipe.cookTime}</span>
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <Users className="w-3.5 h-3.5 text-[#0C831F] dark:text-[#4ADE80]" aria-hidden="true" />
+              <Users className="w-3.5 h-3.5 text-[#1E4631] dark:text-[#74B88B]" aria-hidden="true" />
               <span>Serves {recipe.servings}</span>
             </span>
-            <span className="text-[#0C831F] dark:text-[#4ADE80] font-semibold">{recipe.difficulty}</span>
+            <span className="text-[#1E4631] dark:text-[#74B88B] font-semibold">{recipe.difficulty}</span>
           </div>
 
           <p className="text-sm text-[#374151] dark:text-[#D1D5DB] leading-relaxed">{recipe.summary}</p>
@@ -102,7 +102,7 @@ export function RecipeModal({ recipe, onClose }: RecipeModalProps) {
             <ul className="space-y-1.5 text-sm text-[#374151] dark:text-[#D1D5DB]">
               {recipe.ingredients.map((ing, i) => (
                 <li key={i} className="flex items-start gap-2">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#0C831F] dark:bg-[#4ADE80] mt-2 shrink-0" aria-hidden="true" />
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#1E4631] dark:bg-[#74B88B] mt-2 shrink-0" aria-hidden="true" />
                   <span>{ing}</span>
                 </li>
               ))}
@@ -116,7 +116,7 @@ export function RecipeModal({ recipe, onClose }: RecipeModalProps) {
             <ol className="space-y-2.5 text-sm text-[#374151] dark:text-[#D1D5DB]">
               {recipe.steps.map((step, i) => (
                 <li key={i} className="flex items-start gap-2.5">
-                  <span className="w-5 h-5 rounded-full bg-[#E6F4E8] dark:bg-[#1E3626] text-[#0C831F] dark:text-[#4ADE80] text-xs font-bold flex items-center justify-center shrink-0 mt-0.5 tabular-nums">
+                  <span className="w-5 h-5 rounded-full bg-[#ECE6D8] dark:bg-[#1F2E23] text-[#1E4631] dark:text-[#74B88B] text-xs font-bold flex items-center justify-center shrink-0 mt-0.5 tabular-nums">
                     {i + 1}
                   </span>
                   <span className="leading-relaxed">{step}</span>
@@ -126,7 +126,7 @@ export function RecipeModal({ recipe, onClose }: RecipeModalProps) {
           </div>
 
           {pairingProducts.length > 0 && (
-            <div className="pt-3 border-t border-[#E5E7EB] dark:border-[#26352C]">
+            <div className="pt-3 border-t border-[#E5E7EB] dark:border-[#2B362C]">
               <h3 className="text-xs font-bold uppercase tracking-wider text-[#111827] dark:text-white mb-2.5">
                 Also add for this recipe
               </h3>
@@ -134,7 +134,7 @@ export function RecipeModal({ recipe, onClose }: RecipeModalProps) {
                 {pairingProducts.map((item) => (
                   <div
                     key={item.id}
-                    className="flex items-center justify-between gap-2 p-2 rounded-xl bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#2C3E33]"
+                    className="flex items-center justify-between gap-2 p-2 rounded-xl bg-[#F9FAFB] dark:bg-[#1C241E] border border-[#E5E7EB] dark:border-[#2B362C]"
                   >
                     <div className="flex items-center gap-2 min-w-0">
                       <div className="w-9 h-9 rounded-lg overflow-hidden bg-[#F6F4EE] shrink-0">
@@ -150,7 +150,7 @@ export function RecipeModal({ recipe, onClose }: RecipeModalProps) {
                     <button
                       type="button"
                       onClick={() => addToCart(item, item.quantityOptions?.[0] || '250 g', 250)}
-                      className="inline-flex items-center gap-0.5 px-2.5 h-8 rounded-lg border border-[#0C831F] dark:border-[#22C55E] text-[#0C831F] dark:text-[#4ADE80] hover:bg-[#0C831F] dark:hover:bg-[#22C55E] hover:text-white dark:hover:text-[#07160C] text-xs font-bold cursor-pointer shrink-0 transition-colors"
+                      className="inline-flex items-center gap-0.5 px-2.5 h-8 rounded-lg border border-[#1E4631] dark:border-[#74B88B] text-[#1E4631] dark:text-[#74B88B] hover:bg-[#1E4631] dark:hover:bg-[#74B88B] hover:text-white dark:hover:text-[#07160C] text-xs font-bold cursor-pointer shrink-0 transition-colors"
                     >
                       <Plus className="w-3 h-3" aria-hidden="true" />
                       <span>Add</span>
@@ -163,7 +163,7 @@ export function RecipeModal({ recipe, onClose }: RecipeModalProps) {
         </div>
 
         {/* Sticky Bottom CTA */}
-        <div className="p-4 border-t border-[#E5E7EB] dark:border-[#26352C] bg-[#F9FAFB] dark:bg-[#0F1713] flex items-center justify-between gap-3 shrink-0">
+        <div className="p-4 border-t border-[#E5E7EB] dark:border-[#2B362C] bg-[#F9FAFB] dark:bg-[#0F1410] flex items-center justify-between gap-3 shrink-0">
           {mainProduct ? (
             <div className="min-w-0">
               <p className="text-xs font-semibold text-[#111827] dark:text-white truncate">{mainProduct.name}</p>
@@ -187,7 +187,7 @@ export function RecipeModal({ recipe, onClose }: RecipeModalProps) {
                 );
                 onClose();
               }}
-              className="px-5 h-10 bg-[#0C831F] hover:bg-[#0A6E1A] text-white text-sm font-bold rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              className="px-5 h-10 bg-[#1E4631] hover:bg-[#153323] text-white text-sm font-bold rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
             >
               Add 500 g to Basket
             </button>
@@ -195,7 +195,7 @@ export function RecipeModal({ recipe, onClose }: RecipeModalProps) {
             <button
               type="button"
               onClick={onClose}
-              className="px-5 h-10 bg-[#111827] dark:bg-[#26352C] text-white text-sm font-semibold rounded-lg cursor-pointer"
+              className="px-5 h-10 bg-[#111827] dark:bg-[#2B362C] text-white text-sm font-semibold rounded-lg cursor-pointer"
             >
               Close
             </button>

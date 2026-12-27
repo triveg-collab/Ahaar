@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
-import { ArrowRight, Minus, Plus, Scale, ShoppingBag, Trash2, X } from 'lucide-react';
+import { ArrowRight, Clock, Minus, Plus, Scale, ShoppingBag, Trash2, X } from 'lucide-react';
 import { useStore } from '../context/StoreContext.tsx';
-import { formatINR } from '../lib/pricing.ts';
+import { DELIVERY_SLOT_META, formatINR, resolveDeliverySlots } from '../lib/pricing.ts';
 import { ProductImage } from './ProductImage.tsx';
 
 interface CartDrawerProps {
@@ -17,6 +17,8 @@ export function CartDrawer({ onProceedToCheckout }: CartDrawerProps) {
     cartDeliveryCharge,
     cartFinalTotal,
     settings,
+    preferredDeliverySlot,
+    setPreferredDeliverySlot,
     isCartOpen,
     setIsCartOpen,
     updateCartUnits,
@@ -38,131 +40,159 @@ export function CartDrawer({ onProceedToCheckout }: CartDrawerProps) {
   const weightLimit = settings.baseWeightLimitKg || 5;
   const remainingBaseKg = Math.max(0, Math.round((weightLimit - cartTotalWeightKg) * 100) / 100);
   const weightProgressPct = Math.min(100, (cartTotalWeightKg / weightLimit) * 100);
+  const deliverySlots = resolveDeliverySlots(settings);
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-[#0B1710]/55 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex justify-end bg-[#0A0E0B]/60 backdrop-blur-[2px]"
       role="dialog"
       aria-modal="true"
       aria-label="Shopping cart"
     >
-      <div
-        className="fixed inset-0"
-        onClick={() => setIsCartOpen(false)}
-        aria-hidden="true"
-      />
+      <div className="fixed inset-0" onClick={() => setIsCartOpen(false)} aria-hidden="true" />
 
-      <aside className="relative z-10 w-full max-w-md bg-[#F5F6F7] dark:bg-[#0E1511] h-full flex flex-col border-l border-[#E5E7EB] dark:border-[#26352C] shadow-2xl">
+      <aside className="relative z-10 w-full max-w-md bg-[#F6F2E9] dark:bg-[#0F1410] h-full flex flex-col border-l border-[#DDD5C4] dark:border-[#2B362C] shadow-2xl">
         {/* Header */}
-        <div className="px-5 py-4 bg-white dark:bg-[#131C17] border-b border-[#E5E7EB] dark:border-[#26352C] flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2.5">
-            <span className="w-8 h-8 rounded-lg bg-[#E6F4E8] dark:bg-[#1B3123] flex items-center justify-center shrink-0">
-              <ShoppingBag className="w-4 h-4 text-[#0C831F] dark:text-[#4ADE80]" aria-hidden="true" />
-            </span>
-            <div>
-              <h2 className="text-base font-bold text-[#111827] dark:text-white leading-tight">
-                Your Basket
-              </h2>
-              <p className="text-[11px] text-[#6B7280] dark:text-[#9CA3AF] tabular-nums">
-                {cartCount} {cartCount === 1 ? 'pack' : 'packs'} · {cartTotalWeightKg} kg
-              </p>
-            </div>
+        <div className="px-6 py-5 bg-[#FFFEFA] dark:bg-[#131914] border-b border-[#DDD5C4] dark:border-[#2B362C] flex items-center justify-between gap-4">
+          <div>
+            <h2 className="font-display text-2xl font-medium text-[#1C241E] dark:text-[#F3EFE6] leading-tight">
+              Your Basket
+            </h2>
+            <p className="text-xs font-mono text-[#5D655B] dark:text-[#9BA49A] tabular-nums mt-0.5">
+              {cartCount} {cartCount === 1 ? 'pack' : 'packs'} · {cartTotalWeightKg} kg
+            </p>
           </div>
           <button
             type="button"
             onClick={() => setIsCartOpen(false)}
             aria-label="Close cart drawer"
-            className="p-2 rounded-lg text-[#6B7280] dark:text-[#9CA3AF] hover:bg-[#F3F4F6] dark:hover:bg-[#1F2D25] hover:text-[#111827] dark:hover:text-white transition-colors cursor-pointer"
+            className="w-10 h-10 rounded-full inline-flex items-center justify-center text-[#5D655B] dark:text-[#9BA49A] hover:bg-[#ECE6D8] dark:hover:bg-[#1F2820] hover:text-[#1C241E] dark:hover:text-[#F3EFE6] transition-colors cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        {/* Cart Items */}
-        <div className="flex-1 overflow-y-auto px-4 sm:px-5 py-4 space-y-3.5">
+        {/* Cart Body */}
+        <div className="flex-1 overflow-y-auto px-5 sm:px-6 py-5 space-y-6">
           {cart.length === 0 ? (
-            <div className="py-16 text-center">
-              <ShoppingBag
-                className="w-10 h-10 text-[#9CA3AF] mx-auto mb-3"
-                aria-hidden="true"
-              />
-              <p className="text-lg font-bold text-[#111827] dark:text-white mb-1">
+            <div className="py-20 text-center">
+              <ShoppingBag className="w-9 h-9 text-[#8C948A] dark:text-[#667367] mx-auto mb-4" aria-hidden="true" />
+              <p className="font-display text-2xl text-[#1C241E] dark:text-[#F3EFE6] mb-1.5">
                 Your basket is empty
               </p>
-              <p className="text-sm text-[#6B7280] dark:text-[#9CA3AF] mb-6">
+              <p className="text-sm text-[#5D655B] dark:text-[#9BA49A] mb-7 max-w-xs mx-auto">
                 Add fresh vegetables to schedule {settings.deliveryTimingLabel.toLowerCase()} delivery.
               </p>
               <button
                 type="button"
                 onClick={() => setIsCartOpen(false)}
-                className="px-5 h-10 bg-[#0C831F] hover:bg-[#0A6E1A] text-white text-sm font-semibold rounded-lg transition-colors cursor-pointer"
+                className="px-6 h-11 rounded-full bg-[#1E4631] hover:bg-[#153323] dark:bg-[#2B5C3F] dark:hover:bg-[#214931] text-[#F6F2E9] text-sm font-semibold transition-colors cursor-pointer"
               >
-                Browse Vegetables
+                Browse Produce
               </button>
             </div>
           ) : (
             <>
-              {/* Delivery Slot Banner */}
-              <div className="px-3.5 py-2.5 bg-[#111827] dark:bg-[#1A2B21] text-white rounded-xl flex items-center justify-between text-xs border border-transparent dark:border-[#2C4535]">
-                <span className="font-medium truncate">
-                  {settings.deliveryTimingLabel} ·{' '}
-                  <span className="text-[#86EFAC] tabular-nums font-semibold">
-                    {settings.deliveryWindow}
+              {/* Evening Slot Selection */}
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1C241E] dark:text-[#F3EFE6]">
+                    <Clock className="w-3.5 h-3.5 text-[#1E4631] dark:text-[#E8C97E]" aria-hidden="true" />
+                    <span>{settings.deliveryTimingLabel} Slot</span>
                   </span>
-                </span>
-                <button
-                  type="button"
-                  onClick={clearCart}
-                  className="text-white/75 hover:text-white underline underline-offset-2 cursor-pointer shrink-0 ml-3"
-                >
-                  Clear
-                </button>
+                  <button
+                    type="button"
+                    onClick={clearCart}
+                    className="text-xs font-medium text-[#5D655B] dark:text-[#9BA49A] hover:text-[#B42318] dark:hover:text-[#F97066] underline underline-offset-4 cursor-pointer shrink-0"
+                  >
+                    Clear all
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 gap-2" role="radiogroup" aria-label="Preferred evening delivery time slot">
+                  {deliverySlots.map((slot) => {
+                    const active = preferredDeliverySlot === slot;
+                    const meta = DELIVERY_SLOT_META[slot];
+                    return (
+                      <button
+                        key={slot}
+                        type="button"
+                        role="radio"
+                        aria-checked={active}
+                        onClick={() => setPreferredDeliverySlot(slot)}
+                        className={`w-full min-h-[44px] px-4 py-2.5 rounded-xl border text-left flex items-center justify-between gap-2 transition-colors cursor-pointer ${
+                          active
+                            ? 'bg-[#1E4631] dark:bg-[#2B5C3F]/35 border-[#1E4631] dark:border-[#74B88B] text-[#F6F2E9]'
+                            : 'bg-[#FFFEFA] dark:bg-[#171E18] border-[#DDD5C4] dark:border-[#2B362C] text-[#1C241E] dark:text-[#F3EFE6] hover:border-[#1E4631]/60 dark:hover:border-[#74B88B]/60'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <span className="block text-xs font-mono font-semibold tabular-nums">
+                            {slot}
+                          </span>
+                          {meta && (
+                            <span
+                              className={`block text-[10.5px] ${
+                                active ? 'text-[#DCE6DA]' : 'text-[#5D655B] dark:text-[#9BA49A]'
+                              }`}
+                            >
+                              {meta.label} · {meta.hint}
+                            </span>
+                          )}
+                        </div>
+                        <span
+                          className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${
+                            active
+                              ? 'border-[#E8C97E] bg-[#E8C97E]'
+                              : 'border-[#8C948A] dark:border-[#526155]'
+                          }`}
+                        >
+                          {active && <span className="w-1.5 h-1.5 rounded-full bg-[#1E4631]" />}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
-              {/* Weight-Tier Progress Hint */}
-              <div className="bg-white dark:bg-[#131C17] border border-[#E5E7EB] dark:border-[#26352C] rounded-xl p-3 space-y-1.5">
+              {/* Weight Progress */}
+              <div className="py-3 border-t border-b border-[#DDD5C4] dark:border-[#2B362C] space-y-2">
                 <div className="flex items-center justify-between gap-2 text-[11px]">
-                  <span className="inline-flex items-center gap-1.5 font-semibold text-[#111827] dark:text-[#E5E7EB]">
-                    <Scale className="w-3.5 h-3.5 text-[#0C831F] dark:text-[#4ADE80]" aria-hidden="true" />
+                  <span className="inline-flex items-center gap-1.5 font-medium text-[#1C241E] dark:text-[#F3EFE6]">
+                    <Scale className="w-3.5 h-3.5 text-[#1E4631] dark:text-[#74B88B]" aria-hidden="true" />
                     {remainingBaseKg > 0
-                      ? `Add ${remainingBaseKg} kg more within flat ${formatINR(settings.baseCharge)}`
-                      : `Above ${weightLimit} kg · extra at +${formatINR(settings.extraChargePerKg)}/kg`}
+                      ? `${remainingBaseKg} kg left in flat ${formatINR(settings.baseCharge)} tier`
+                      : `Above ${weightLimit} kg · extra +${formatINR(settings.extraChargePerKg)}/kg`}
                   </span>
-                  <span className="text-[#6B7280] dark:text-[#9CA3AF] tabular-nums shrink-0">
-                    {cartTotalWeightKg} / {weightLimit} kg
+                  <span className="font-mono text-[#5D655B] dark:text-[#9BA49A] tabular-nums shrink-0">
+                    {cartTotalWeightKg}/{weightLimit} kg
                   </span>
                 </div>
-                <div className="h-1.5 w-full bg-[#E5E7EB] dark:bg-[#26352C] rounded-full overflow-hidden">
+                <div className="h-1 w-full bg-[#DDD5C4] dark:bg-[#2B362C] rounded-full overflow-hidden">
                   <div
                     style={{ width: `${weightProgressPct}%` }}
                     className={`h-full rounded-full transition-all duration-300 ${
-                      remainingBaseKg > 0 ? 'bg-[#0C831F] dark:bg-[#22C55E]' : 'bg-[#D97706]'
+                      remainingBaseKg > 0 ? 'bg-[#1E4631] dark:bg-[#74B88B]' : 'bg-[#B86B35] dark:bg-[#E8C97E]'
                     }`}
                   />
                 </div>
               </div>
 
-              <ul className="space-y-2.5">
+              {/* Itemized List */}
+              <ul className="divide-y divide-[#DDD5C4] dark:divide-[#2B362C]">
                 {cart.map((item) => (
-                  <li
-                    key={item.key}
-                    className="bg-white dark:bg-[#131C17] border border-[#E5E7EB] dark:border-[#26352C] rounded-xl p-3 flex gap-3"
-                  >
-                    <div className="w-16 h-16 rounded-lg overflow-hidden bg-[#F6F4EE] border border-[#EFECE4] dark:border-[#2E3C33] shrink-0">
-                      <ProductImage
-                        src={item.imageUrl}
-                        alt={item.productName}
-                        title={item.productName}
-                      />
+                  <li key={item.key} className="py-3.5 first:pt-0 flex gap-3.5">
+                    <div className="w-16 h-16 rounded-xl overflow-hidden bg-[#ECE6D8] border border-[#DDD5C4]/80 dark:border-[#2B362C] shrink-0">
+                      <ProductImage src={item.imageUrl} alt={item.productName} title={item.productName} />
                     </div>
 
                     <div className="flex-1 min-w-0 flex flex-col justify-between">
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0">
-                          <h3 className="text-sm font-semibold text-[#111827] dark:text-white truncate">
+                          <h3 className="text-sm font-semibold text-[#1C241E] dark:text-[#F3EFE6] truncate">
                             {item.productName}
                           </h3>
-                          <p className="text-xs text-[#6B7280] dark:text-[#9CA3AF] truncate">
+                          <p className="text-xs text-[#5D655B] dark:text-[#9BA49A] truncate">
                             {item.quantityLabel}
                             {item.teluguName ? ` · ${item.teluguName}` : ''}
                           </p>
@@ -171,36 +201,36 @@ export function CartDrawer({ onProceedToCheckout }: CartDrawerProps) {
                           type="button"
                           onClick={() => removeFromCart(item.key)}
                           aria-label={`Remove ${item.productName}`}
-                          className="p-1 text-[#9CA3AF] hover:text-[#DC2626] dark:hover:text-[#F87171] cursor-pointer"
+                          className="w-8 h-8 -mr-1.5 -mt-1 inline-flex items-center justify-center rounded-full text-[#8C948A] hover:text-[#B42318] dark:hover:text-[#F97066] cursor-pointer"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
                       </div>
 
-                      <div className="flex items-center justify-between gap-2 mt-2">
-                        <div className="inline-flex items-center border border-[#E5E7EB] dark:border-[#2C3E33] rounded-lg bg-[#F9FAFB] dark:bg-[#1A251F] overflow-hidden">
+                      <div className="flex items-center justify-between gap-2 mt-2.5">
+                        <div className="inline-flex items-center border border-[#DDD5C4] dark:border-[#2B362C] rounded-full bg-[#FFFEFA] dark:bg-[#171E18] overflow-hidden">
                           <button
                             type="button"
                             onClick={() => updateCartUnits(item.key, -1)}
                             aria-label="Decrease quantity"
-                            className="px-2 py-1 text-[#111827] dark:text-white hover:bg-[#E5E7EB] dark:hover:bg-[#26352C] cursor-pointer"
+                            className="w-8 h-8 inline-flex items-center justify-center text-[#1C241E] dark:text-[#F3EFE6] hover:bg-[#ECE6D8] dark:hover:bg-[#2B362C] cursor-pointer"
                           >
                             <Minus className="w-3.5 h-3.5" />
                           </button>
-                          <span className="px-2.5 text-xs font-bold tabular-nums text-[#111827] dark:text-white">
+                          <span className="px-2.5 font-mono text-xs font-semibold tabular-nums text-[#1C241E] dark:text-[#F3EFE6]">
                             {item.units}
                           </span>
                           <button
                             type="button"
                             onClick={() => updateCartUnits(item.key, 1)}
                             aria-label="Increase quantity"
-                            className="px-2 py-1 text-[#111827] dark:text-white hover:bg-[#E5E7EB] dark:hover:bg-[#26352C] cursor-pointer"
+                            className="w-8 h-8 inline-flex items-center justify-center text-[#1C241E] dark:text-[#F3EFE6] hover:bg-[#ECE6D8] dark:hover:bg-[#2B362C] cursor-pointer"
                           >
                             <Plus className="w-3.5 h-3.5" />
                           </button>
                         </div>
 
-                        <span className="text-sm font-bold text-[#111827] dark:text-white tabular-nums">
+                        <span className="text-sm font-mono font-semibold text-[#1C241E] dark:text-[#F3EFE6] tabular-nums">
                           {formatINR(item.unitPrice * item.units)}
                         </span>
                       </div>
@@ -214,34 +244,40 @@ export function CartDrawer({ onProceedToCheckout }: CartDrawerProps) {
 
         {/* Summary Footer */}
         {cart.length > 0 && (
-          <div className="bg-white dark:bg-[#131C17] border-t border-[#E5E7EB] dark:border-[#26352C] px-5 py-4 space-y-3.5">
+          <div className="bg-[#FFFEFA] dark:bg-[#131914] border-t border-[#DDD5C4] dark:border-[#2B362C] px-6 py-5 space-y-4">
             <div className="space-y-1.5 text-sm">
-              <div className="flex justify-between text-[#4B5563] dark:text-[#9CA3AF]">
+              <div className="flex justify-between text-[#5D655B] dark:text-[#9BA49A]">
                 <span>Total Weight</span>
-                <span className="tabular-nums font-medium text-[#111827] dark:text-white">
+                <span className="font-mono tabular-nums font-medium text-[#1C241E] dark:text-[#F3EFE6]">
                   {cartTotalWeightKg} kg
                 </span>
               </div>
-              <div className="flex justify-between text-[#4B5563] dark:text-[#9CA3AF]">
+              <div className="flex justify-between text-[#5D655B] dark:text-[#9BA49A]">
+                <span>Preferred Slot</span>
+                <span className="font-mono tabular-nums font-medium text-[#1E4631] dark:text-[#E8C97E] text-xs">
+                  {preferredDeliverySlot}
+                </span>
+              </div>
+              <div className="flex justify-between text-[#5D655B] dark:text-[#9BA49A]">
                 <span>Subtotal</span>
-                <span className="tabular-nums font-medium text-[#111827] dark:text-white">
+                <span className="font-mono tabular-nums font-medium text-[#1C241E] dark:text-[#F3EFE6]">
                   {formatINR(cartSubtotal)}
                 </span>
               </div>
-              <div className="flex justify-between items-start gap-2 text-[#4B5563] dark:text-[#9CA3AF]">
+              <div className="flex justify-between items-start gap-2 text-[#5D655B] dark:text-[#9BA49A]">
                 <span>
-                  Delivery &amp; Handling
-                  <span className="block text-[11px] text-[#6B7280] dark:text-[#7E9084]">
+                  Delivery
+                  <span className="block text-[11px] opacity-80">
                     {formatINR(settings.baseCharge)} up to {weightLimit} kg · +{formatINR(settings.extraChargePerKg)}/kg extra
                   </span>
                 </span>
-                <span className="tabular-nums font-medium text-[#111827] dark:text-white text-right shrink-0">
+                <span className="font-mono tabular-nums font-medium text-[#1C241E] dark:text-[#F3EFE6] shrink-0">
                   {formatINR(cartDeliveryCharge)}
                 </span>
               </div>
-              <div className="pt-2 border-t border-[#E5E7EB] dark:border-[#26352C] flex justify-between items-baseline font-bold text-[#111827] dark:text-white">
+              <div className="pt-2.5 border-t border-[#DDD5C4] dark:border-[#2B362C] flex justify-between items-baseline font-semibold text-[#1C241E] dark:text-[#F3EFE6]">
                 <span>Estimated Total</span>
-                <span className="text-lg tabular-nums">{formatINR(cartFinalTotal)}</span>
+                <span className="font-mono text-lg tabular-nums">{formatINR(cartFinalTotal)}</span>
               </div>
             </div>
 
@@ -251,9 +287,9 @@ export function CartDrawer({ onProceedToCheckout }: CartDrawerProps) {
                 setIsCartOpen(false);
                 onProceedToCheckout();
               }}
-              className="w-full h-11 px-5 bg-[#0C831F] hover:bg-[#0A6E1A] text-white text-sm font-bold rounded-xl transition-colors inline-flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full h-12 px-5 rounded-full bg-[#1E4631] hover:bg-[#153323] dark:bg-[#2B5C3F] dark:hover:bg-[#214931] text-[#F6F2E9] text-sm font-semibold transition-colors inline-flex items-center justify-center gap-2 cursor-pointer"
             >
-              <span>Review &amp; Place Order</span>
+              <span>Proceed to Checkout</span>
               <ArrowRight className="w-4 h-4" aria-hidden="true" />
             </button>
           </div>

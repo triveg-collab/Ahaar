@@ -2,12 +2,35 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --font-display: "Inter", "Noto Sans Telugu", system-ui, -apple-system, sans-serif;
-  --font-sans: "Inter", "Noto Sans Telugu", system-ui, -apple-system, sans-serif;
+  --font-display: "Fraunces", "Noto Sans Telugu", Georgia, serif;
+  --font-sans: "DM Sans", "Noto Sans Telugu", system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 }
 
 @layer base {
+  :root {
+    --ahaar-primary: #1E4631;
+    --ahaar-primary-hover: #153323;
+    --ahaar-secondary: #2B5C3F;
+    --ahaar-accent: #B86B35;
+    --ahaar-accent-muted: #8FA842;
+    --ahaar-bg: #F6F2E9;
+    --ahaar-card: #FFFEFA;
+    --ahaar-border: #DDD5C4;
+    --ahaar-ink: #1C241E;
+  }
+
+  .dark {
+    --ahaar-primary: #2B5C3F;
+    --ahaar-primary-hover: #214931;
+    --ahaar-secondary: #74B88B;
+    --ahaar-accent: #E8C97E;
+    --ahaar-bg: #0F1410;
+    --ahaar-card: #171E18;
+    --ahaar-border: #2B362C;
+    --ahaar-ink: #F3EFE6;
+  }
+
   html {
     font-family: var(--font-sans);
     scroll-behavior: smooth;
@@ -25,8 +48,16 @@
   input:focus-visible,
   select:focus-visible,
   textarea:focus-visible {
-    outline: 2px solid #0C831F;
+    outline: 2px solid #1E4631;
     outline-offset: 2px;
+  }
+
+  .dark button:focus-visible,
+  .dark a:focus-visible,
+  .dark input:focus-visible,
+  .dark select:focus-visible,
+  .dark textarea:focus-visible {
+    outline-color: #74B88B;
   }
 
   .tabular-nums {
@@ -167,13 +198,13 @@
 
 @keyframes itemHighlightPulse {
   0% {
-    box-shadow: 0 0 0 0 rgba(12, 131, 31, 0.55);
+    box-shadow: 0 0 0 0 rgba(27, 107, 69, 0.55);
   }
   50% {
-    box-shadow: 0 0 0 8px rgba(12, 131, 31, 0.14);
+    box-shadow: 0 0 0 8px rgba(27, 107, 69, 0.14);
   }
   100% {
-    box-shadow: 0 0 0 0 rgba(12, 131, 31, 0);
+    box-shadow: 0 0 0 0 rgba(27, 107, 69, 0);
   }
 }
 
@@ -215,19 +246,19 @@
 }
 
 .retail-card-shadow {
-  box-shadow: 0 1px 2px rgba(17, 24, 39, 0.05);
+  box-shadow: 0 1px 2px rgba(20, 61, 43, 0.05);
 }
 
 .retail-card-shadow:hover {
-  box-shadow: 0 8px 20px -10px rgba(17, 24, 39, 0.14);
+  box-shadow: 0 10px 24px -12px rgba(20, 61, 43, 0.16);
 }
 
 .dark .retail-card-shadow {
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
 }
 
 .dark .retail-card-shadow:hover {
-  box-shadow: 0 10px 24px -10px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 12px 26px -12px rgba(0, 0, 0, 0.6);
 }
 
 @media (prefers-reduced-motion: reduce) {

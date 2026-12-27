@@ -94,10 +94,10 @@ function ServiceAreaCircles({ areas }: ServiceAreaCirclesProps) {
         map,
         center,
         radius: SERVICE_AREA_MAX_RADIUS_KM * 1000,
-        strokeColor: '#0C831F',
+        strokeColor: '#1E4631',
         strokeOpacity: 0.22,
         strokeWeight: 1,
-        fillColor: '#0C831F',
+        fillColor: '#1E4631',
         fillOpacity: 0.04,
         clickable: false,
       });
@@ -164,18 +164,18 @@ function CustomZoomControls({ onCenterPin, hasPin }: CustomZoomControlsProps) {
           onClick={onCenterPin}
           title="Center on delivery pin"
           aria-label="Center on delivery pin"
-          className="w-9 h-9 rounded-xl bg-white dark:bg-[#131C17] border border-[#E5E7EB] dark:border-[#2C3E33] shadow-md flex items-center justify-center text-[#0C831F] dark:text-[#4ADE80] hover:bg-[#F0FDF4] dark:hover:bg-[#14301E] cursor-pointer transition-colors"
+          className="w-9 h-9 rounded-xl bg-white dark:bg-[#171E18] border border-[#E5E7EB] dark:border-[#2B362C] shadow-md flex items-center justify-center text-[#1E4631] dark:text-[#74B88B] hover:bg-[#ECE6D8] dark:hover:bg-[#19261D] cursor-pointer transition-colors"
         >
           <Navigation className="w-4 h-4" aria-hidden="true" />
         </button>
       )}
-      <div className="flex flex-col rounded-xl overflow-hidden bg-white dark:bg-[#131C17] border border-[#E5E7EB] dark:border-[#2C3E33] shadow-md divide-y divide-[#E5E7EB] dark:divide-[#2C3E33]">
+      <div className="flex flex-col rounded-xl overflow-hidden bg-white dark:bg-[#171E18] border border-[#E5E7EB] dark:border-[#2B362C] shadow-md divide-y divide-[#E5E7EB] dark:divide-[#2B362C]">
         <button
           type="button"
           onClick={() => adjustZoom(1)}
           title="Zoom in"
           aria-label="Zoom in"
-          className="w-9 h-9 flex items-center justify-center text-[#111827] dark:text-white hover:bg-[#F3F4F6] dark:hover:bg-[#1A251F] cursor-pointer transition-colors"
+          className="w-9 h-9 flex items-center justify-center text-[#111827] dark:text-white hover:bg-[#F3F4F6] dark:hover:bg-[#1C241E] cursor-pointer transition-colors"
         >
           <Plus className="w-4 h-4" aria-hidden="true" />
         </button>
@@ -184,7 +184,7 @@ function CustomZoomControls({ onCenterPin, hasPin }: CustomZoomControlsProps) {
           onClick={() => adjustZoom(-1)}
           title="Zoom out"
           aria-label="Zoom out"
-          className="w-9 h-9 flex items-center justify-center text-[#111827] dark:text-white hover:bg-[#F3F4F6] dark:hover:bg-[#1A251F] cursor-pointer transition-colors"
+          className="w-9 h-9 flex items-center justify-center text-[#111827] dark:text-white hover:bg-[#F3F4F6] dark:hover:bg-[#1C241E] cursor-pointer transition-colors"
         >
           <Minus className="w-4 h-4" aria-hidden="true" />
         </button>
@@ -322,6 +322,7 @@ export function DeliveryLocationPicker({
             quotaExceeded?: boolean;
             formattedAddress?: string;
             parsedFields?: ParsedAddressFields;
+            fields?: ParsedAddressFields;
             error?: string;
           };
 
@@ -333,7 +334,7 @@ export function DeliveryLocationPicker({
             return;
           }
 
-          if (!res.ok || !data.ok) {
+          if (!res.ok || data.ok === false) {
             setPickerError(
               data.error ||
                 'Could not look up street address for this pin — you can edit the address fields below.',
@@ -347,7 +348,7 @@ export function DeliveryLocationPicker({
             latitude: rLat,
             longitude: rLng,
             formattedAddress: formatted,
-            parsedFields: data.parsedFields || {},
+            parsedFields: data.parsedFields || data.fields || {},
             source,
           });
         } catch (err) {
@@ -500,12 +501,12 @@ export function DeliveryLocationPicker({
   );
 
   return (
-    <div className="rounded-2xl border border-[#E5E7EB] dark:border-[#26352C] bg-[#F9FAFB] dark:bg-[#101813] overflow-hidden">
+    <div className="rounded-2xl border border-[#E5E7EB] dark:border-[#2B362C] bg-[#F9FAFB] dark:bg-[#101813] overflow-hidden">
       {/* Option A / Option B Segmented Switcher */}
-      <div className="p-3 sm:p-4 bg-white dark:bg-[#131C17] border-b border-[#E5E7EB] dark:border-[#26352C] space-y-3">
+      <div className="p-3 sm:p-4 bg-white dark:bg-[#171E18] border-b border-[#E5E7EB] dark:border-[#2B362C] space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <p className="text-xs font-bold uppercase tracking-[0.06em] text-[#0C831F] dark:text-[#4ADE80]">
+            <p className="text-xs font-bold uppercase tracking-[0.06em] text-[#1E4631] dark:text-[#74B88B]">
               Smart Delivery Location
             </p>
             <p className="text-[11px] text-[#6B7280] dark:text-[#9CA3AF]">
@@ -533,14 +534,14 @@ export function DeliveryLocationPicker({
           </button>
         </div>
 
-        <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[#F3F4F6] dark:bg-[#1A251F]">
+        <div className="grid grid-cols-2 gap-1.5 p-1 rounded-xl bg-[#F3EFE6] dark:bg-[#1C241E]">
           <button
             type="button"
             onClick={() => setMode('search')}
-            className={`inline-flex items-center justify-center gap-1.5 h-9 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+            className={`inline-flex items-center justify-center gap-1.5 h-10 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
               mode === 'search'
-                ? 'bg-white dark:bg-[#0C1410] text-[#0C831F] dark:text-[#4ADE80] shadow-sm'
-                : 'text-[#4B5563] dark:text-[#9CA3AF] hover:text-[#111827] dark:hover:text-white'
+                ? 'bg-white dark:bg-[#0F1410] text-[#1E4631] dark:text-[#74B88B] shadow-sm'
+                : 'text-[#5C6961] dark:text-[#98A89E] hover:text-[#1C241E] dark:hover:text-white'
             }`}
           >
             <Search className="w-3.5 h-3.5" aria-hidden="true" />
@@ -549,10 +550,10 @@ export function DeliveryLocationPicker({
           <button
             type="button"
             onClick={() => setMode('map')}
-            className={`inline-flex items-center justify-center gap-1.5 h-9 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+            className={`inline-flex items-center justify-center gap-1.5 h-10 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
               mode === 'map'
-                ? 'bg-white dark:bg-[#0C1410] text-[#0C831F] dark:text-[#4ADE80] shadow-sm'
-                : 'text-[#4B5563] dark:text-[#9CA3AF] hover:text-[#111827] dark:hover:text-white'
+                ? 'bg-white dark:bg-[#0F1410] text-[#1E4631] dark:text-[#74B88B] shadow-sm'
+                : 'text-[#5C6961] dark:text-[#98A89E] hover:text-[#1C241E] dark:hover:text-white'
             }`}
           >
             <MapIcon className="w-3.5 h-3.5" aria-hidden="true" />
@@ -579,11 +580,11 @@ export function DeliveryLocationPicker({
                 }}
                 placeholder="Search area, street, apartment, landmark, or full address..."
                 aria-label="Search delivery location"
-                className="w-full h-11 pl-10 pr-20 text-sm bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#2C3E33] rounded-xl text-[#111827] dark:text-white placeholder:text-[#9CA3AF] focus:outline-none focus:border-[#0C831F] dark:focus:border-[#22C55E] focus:ring-2 focus:ring-[#0C831F]/15 transition-all"
+                className="w-full h-11 pl-10 pr-20 text-sm bg-[#F9FAFB] dark:bg-[#1C241E] border border-[#E5E7EB] dark:border-[#2B362C] rounded-xl text-[#111827] dark:text-white placeholder:text-[#9CA3AF] focus:outline-none focus:border-[#1E4631] dark:focus:border-[#74B88B] focus:ring-2 focus:ring-[#1E4631]/15 transition-all"
               />
               <div className="absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center gap-1">
                 {(autocomplete.isLoading || fetchingPlace) && (
-                  <Loader2 className="w-4 h-4 text-[#0C831F] animate-spin" aria-hidden="true" />
+                  <Loader2 className="w-4 h-4 text-[#1E4631] animate-spin" aria-hidden="true" />
                 )}
                 {searchQuery && (
                   <button
@@ -604,7 +605,7 @@ export function DeliveryLocationPicker({
 
             {/* Autocomplete Suggestions Dropdown */}
             {dropdownOpen && searchQuery.trim().length >= 2 && GOOGLE_MAPS_API_KEY && (
-              <div className="absolute left-0 right-0 mt-1.5 z-30 rounded-xl bg-white dark:bg-[#131C17] border border-[#E5E7EB] dark:border-[#2C3E33] shadow-xl overflow-hidden max-h-64 overflow-y-auto">
+              <div className="absolute left-0 right-0 mt-1.5 z-30 rounded-xl bg-white dark:bg-[#171E18] border border-[#E5E7EB] dark:border-[#2B362C] shadow-xl overflow-hidden max-h-64 overflow-y-auto">
                 {autocomplete.error && (
                   <div className="px-3.5 py-2.5 text-xs text-[#92400E] dark:text-[#FCD34D] bg-[#FFFBEB] dark:bg-[#451A03]/50 flex items-center justify-between gap-2">
                     <span>{autocomplete.error}</span>
@@ -631,7 +632,7 @@ export function DeliveryLocationPicker({
                           setDropdownOpen(false);
                           setMode('map');
                         }}
-                        className="font-semibold text-[#0C831F] dark:text-[#4ADE80] underline cursor-pointer"
+                        className="font-semibold text-[#1E4631] dark:text-[#74B88B] underline cursor-pointer"
                       >
                         Choose on Map
                       </button>{' '}
@@ -640,16 +641,16 @@ export function DeliveryLocationPicker({
                   )}
 
                 {autocomplete.suggestions.length > 0 && (
-                  <ul className="divide-y divide-[#F3F4F6] dark:divide-[#26352C]">
+                  <ul className="divide-y divide-[#F3F4F6] dark:divide-[#2B362C]">
                     {autocomplete.suggestions.map((item) => (
                       <li key={item.id}>
                         <button
                           type="button"
                           onClick={() => void handleSelectSuggestion(item)}
-                          className="w-full text-left px-3.5 py-2.5 hover:bg-[#F0FDF4] dark:hover:bg-[#14301E] transition-colors flex items-start gap-2.5 cursor-pointer"
+                          className="w-full text-left px-3.5 py-2.5 hover:bg-[#ECE6D8] dark:hover:bg-[#19261D] transition-colors flex items-start gap-2.5 cursor-pointer"
                         >
                           <MapPin
-                            className="w-4 h-4 text-[#0C831F] dark:text-[#4ADE80] shrink-0 mt-0.5"
+                            className="w-4 h-4 text-[#1E4631] dark:text-[#74B88B] shrink-0 mt-0.5"
                             aria-hidden="true"
                           />
                           <div className="min-w-0">
@@ -680,7 +681,7 @@ export function DeliveryLocationPicker({
 
         {mode === 'map' && (
           <p className="text-xs text-[#4B5563] dark:text-[#9CA3AF] flex items-center gap-1.5">
-            <MapPin className="w-3.5 h-3.5 text-[#0C831F] dark:text-[#4ADE80] shrink-0" aria-hidden="true" />
+            <MapPin className="w-3.5 h-3.5 text-[#1E4631] dark:text-[#74B88B] shrink-0" aria-hidden="true" />
             <span>Tap anywhere on the map or drag the green pin to set your exact delivery doorstep.</span>
           </p>
         )}
@@ -748,7 +749,7 @@ export function DeliveryLocationPicker({
                   title="Your approximate current location (GPS)"
                 >
                   <div className="relative flex items-center justify-center">
-                    <span className="absolute w-7 h-7 rounded-full bg-[#3B82F6]/25 animate-ping" />
+                    <span className="absolute w-7 h-7 rounded-full bg-[#3B82F6]/25 motion-safe:animate-ping" />
                     <span className="w-4 h-4 rounded-full bg-[#2563EB] border-2 border-white shadow-md" />
                   </div>
                 </AdvancedMarker>
@@ -763,10 +764,10 @@ export function DeliveryLocationPicker({
                   title="Delivery location pin — drag to adjust"
                 >
                   <div className="flex flex-col items-center -translate-y-1 cursor-grab active:cursor-grabbing">
-                    <div className="px-2 py-0.5 mb-1 rounded-full bg-[#111827] text-white text-[10px] font-bold shadow-lg whitespace-nowrap">
+                    <div className="px-2 py-0.5 mb-1 rounded-full bg-[#1C241E] text-white text-[10px] font-bold shadow-lg whitespace-nowrap">
                       Delivery here
                     </div>
-                    <div className="w-9 h-9 rounded-full bg-[#0C831F] border-[3px] border-white shadow-xl flex items-center justify-center text-white">
+                    <div className="w-9 h-9 rounded-full bg-[#1E4631] border-[3px] border-white shadow-xl flex items-center justify-center text-white">
                       <MapPin className="w-5 h-5" aria-hidden="true" />
                     </div>
                     <span className="w-2.5 h-1 rounded-full bg-black/30 blur-[1px] -mt-0.5" />
@@ -786,12 +787,12 @@ export function DeliveryLocationPicker({
 
             {/* Subtle top helper badge on map */}
             <div className="absolute top-3 left-3 z-10 pointer-events-none flex flex-col gap-1.5">
-              <div className="px-2.5 py-1 rounded-full bg-white/95 dark:bg-[#131C17]/95 border border-[#E5E7EB] dark:border-[#2C3E33] shadow-sm text-[11px] font-semibold text-[#111827] dark:text-[#F3F4F6] inline-flex items-center gap-1.5 w-fit">
-                <span className="w-2 h-2 rounded-full bg-[#0C831F]" />
+              <div className="px-2.5 py-1 rounded-full bg-white/95 dark:bg-[#171E18]/95 border border-[#DDD5C4] dark:border-[#2B362C] shadow-sm text-[11px] font-semibold text-[#1C241E] dark:text-[#F1F5F2] inline-flex items-center gap-1.5 w-fit">
+                <span className="w-2 h-2 rounded-full bg-[#2B5C3F]" />
                 <span>{hasPin ? 'Drag pin or tap map to adjust' : 'Tap map to place delivery pin'}</span>
               </div>
               {reverseBusy && (
-                <div className="px-2.5 py-1 rounded-full bg-[#111827]/90 text-white text-[11px] font-medium inline-flex items-center gap-1.5 w-fit shadow">
+                <div className="px-2.5 py-1 rounded-full bg-[#1C241E]/90 text-white text-[11px] font-medium inline-flex items-center gap-1.5 w-fit shadow">
                   <Loader2 className="w-3 h-3 animate-spin" aria-hidden="true" />
                   <span>Fetching address...</span>
                 </div>
@@ -799,20 +800,22 @@ export function DeliveryLocationPicker({
             </div>
           </>
         ) : (
-          <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center gap-2 text-[#4B5563] dark:text-[#9CA3AF]">
-            <MapIcon className="w-10 h-10 text-[#9CA3AF]" aria-hidden="true" />
-            <p className="text-sm font-bold text-[#111827] dark:text-white">
-              Interactive map requires Google Maps API key
+          <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center gap-2.5 bg-[#F4F1EA] dark:bg-[#111814] text-[#4F5D55] dark:text-[#98A89E]">
+            <div className="w-11 h-11 rounded-full bg-[#1E4631]/10 dark:bg-[#2B5C3F]/20 flex items-center justify-center">
+              <MapIcon className="w-5 h-5 text-[#1E4631] dark:text-[#74B88B]" aria-hidden="true" />
+            </div>
+            <p className="text-sm font-bold text-[#1C241E] dark:text-white">
+              Live map pinning is currently unavailable
             </p>
-            <p className="text-xs max-w-sm">
-              Set <code className="font-mono">VITE_GOOGLE_MAPS_API_KEY</code> to enable map pinning and live address search.
+            <p className="text-xs max-w-sm leading-relaxed">
+              You can still complete your order normally by selecting one of AHAAR&apos;s 9 active Visakhapatnam neighborhoods and typing your flat and street address below.
             </p>
           </div>
         )}
       </div>
 
       {/* Selected Location Summary, Coordinates & Service Area Validation */}
-      <div className="p-3.5 sm:p-4 bg-white dark:bg-[#131C17] border-t border-[#E5E7EB] dark:border-[#26352C] space-y-3">
+      <div className="p-3.5 sm:p-4 bg-white dark:bg-[#171E18] border-t border-[#E5E7EB] dark:border-[#2B362C] space-y-3">
         {pickerError && (
           <div className="p-2.5 rounded-lg bg-[#FFFBEB] dark:bg-[#451A03]/40 border border-[#FDE68A] dark:border-[#92400E] text-xs text-[#92400E] dark:text-[#FCD34D] flex items-start gap-2">
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
@@ -821,7 +824,7 @@ export function DeliveryLocationPicker({
         )}
 
         {pickerSuccess && !pickerError && (
-          <div className="p-2.5 rounded-lg bg-[#F0FDF4] dark:bg-[#14301E] border border-[#BBF7D0] dark:border-[#1E5631] text-xs text-[#166534] dark:text-[#86EFAC] flex items-center gap-2">
+          <div className="p-2.5 rounded-lg bg-[#ECE6D8] dark:bg-[#19261D] border border-[#BBF7D0] dark:border-[#1E5631] text-xs text-[#166534] dark:text-[#86EFAC] flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>{pickerSuccess}</span>
           </div>
@@ -853,7 +856,7 @@ export function DeliveryLocationPicker({
                 <div
                   className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1.5 border shrink-0 max-w-full ${
                     serviceEval.status === 'exact'
-                      ? 'bg-[#F0FDF4] dark:bg-[#14301E] border-[#BBF7D0] dark:border-[#1E5631] text-[#166534] dark:text-[#4ADE80]'
+                      ? 'bg-[#ECE6D8] dark:bg-[#19261D] border-[#BBF7D0] dark:border-[#1E5631] text-[#166534] dark:text-[#74B88B]'
                       : 'bg-[#FEF2F2] dark:bg-[#2C1616] border-[#FECACA] dark:border-[#7F1D1D] text-[#991B1B] dark:text-[#FCA5A5]'
                   }`}
                 >
@@ -884,13 +887,13 @@ export function DeliveryLocationPicker({
                 disabled={serviceEval?.status !== 'exact' && serviceEval !== null}
                 className={`w-full h-11 rounded-xl text-xs sm:text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
                   isLocationConfirmed
-                    ? 'bg-[#14301E] dark:bg-[#14532D] text-[#4ADE80] border border-[#0C831F]'
-                    : 'bg-[#0C831F] hover:bg-[#0A6E1A] text-white shadow-sm'
+                    ? 'bg-[#1E4631]/12 dark:bg-[#2B5C3F]/25 text-[#1E4631] dark:text-[#74B88B] border border-[#2B5C3F]'
+                    : 'bg-[#1E4631] hover:bg-[#153323] dark:bg-[#2B5C3F] dark:hover:bg-[#214931] text-white shadow-sm'
                 }`}
               >
                 <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
                 <span>
-                  {isLocationConfirmed ? 'Delivery Location Confirmed' : confirmButtonLabel}
+                  {isLocationConfirmed ? 'Exact Pin Confirmed' : confirmButtonLabel}
                 </span>
               </button>
             )}

@@ -37,8 +37,8 @@ const STATUS_LABELS: Record<string, string> = {
 const STATUS_STYLE: Record<string, string> = {
   confirmed: 'bg-[#EFF6FF] dark:bg-[#172554]/50 text-[#1D4ED8] dark:text-[#93C5FD] border-[#BFDBFE] dark:border-[#1E40AF]',
   packing: 'bg-[#FFFBEB] dark:bg-[#451A03]/50 text-[#B45309] dark:text-[#FCD34D] border-[#FDE68A] dark:border-[#92400E]',
-  out_for_delivery: 'bg-[#F0FDF4] dark:bg-[#14301E] text-[#0C831F] dark:text-[#4ADE80] border-[#BBF7D0] dark:border-[#1E5631]',
-  delivered: 'bg-[#F0FDF4] dark:bg-[#14301E] text-[#166534] dark:text-[#86EFAC] border-[#BBF7D0] dark:border-[#1E5631]',
+  out_for_delivery: 'bg-[#ECE6D8] dark:bg-[#19261D] text-[#1E4631] dark:text-[#74B88B] border-[#B6DEC0] dark:border-[#245335]',
+  delivered: 'bg-[#ECE6D8] dark:bg-[#19261D] text-[#1E4631] dark:text-[#86EFAC] border-[#B6DEC0] dark:border-[#245335]',
   cancelled: 'bg-[#FEF2F2] dark:bg-[#2C1616] text-[#991B1B] dark:text-[#FCA5A5] border-[#FECACA] dark:border-[#7F1D1D]',
 };
 
@@ -221,7 +221,7 @@ export function MyOrdersView({ onBackToShop }: { onBackToShop: () => void }) {
   if (!user) {
     return (
       <div className="max-w-lg mx-auto px-4 sm:px-6 py-16 text-center space-y-5">
-        <div className="w-14 h-14 rounded-2xl bg-[#E6F4E8] dark:bg-[#14301E] text-[#0C831F] dark:text-[#4ADE80] mx-auto flex items-center justify-center">
+        <div className="w-14 h-14 rounded-2xl bg-[#ECE6D8] dark:bg-[#19261D] text-[#1E4631] dark:text-[#74B88B] mx-auto flex items-center justify-center">
           <Package className="w-7 h-7" aria-hidden="true" />
         </div>
         <div>
@@ -237,7 +237,7 @@ export function MyOrdersView({ onBackToShop }: { onBackToShop: () => void }) {
           type="button"
           disabled={signingIn}
           onClick={signIn}
-          className="inline-flex items-center justify-center gap-3 px-6 h-11 bg-[#111827] dark:bg-[#0C831F] hover:bg-[#0C831F] dark:hover:bg-[#0A6E1A] text-white text-sm font-semibold rounded-xl transition-colors cursor-pointer disabled:opacity-60"
+          className="inline-flex items-center justify-center gap-3 px-6 h-11 bg-[#111827] dark:bg-[#1E4631] hover:bg-[#1E4631] dark:hover:bg-[#153323] text-white text-sm font-semibold rounded-xl transition-colors cursor-pointer disabled:opacity-60"
         >
           <span className="w-5 h-5 rounded-full bg-white flex items-center justify-center shrink-0">
             <GoogleMark />
@@ -253,7 +253,7 @@ export function MyOrdersView({ onBackToShop }: { onBackToShop: () => void }) {
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-2xl sm:text-3xl font-bold text-[#111827] dark:text-white tracking-tight">
+          <h1 className="font-display text-3xl sm:text-4xl font-medium text-[#1C241E] dark:text-[#F3EFE6] tracking-[-0.02em]">
             My Orders
           </h1>
           <p className="text-xs sm:text-sm text-[#6B7280] dark:text-[#9CA3AF] mt-0.5">
@@ -265,7 +265,7 @@ export function MyOrdersView({ onBackToShop }: { onBackToShop: () => void }) {
             type="button"
             disabled={refreshing}
             onClick={handleManualRefresh}
-            className="inline-flex items-center gap-1.5 px-3.5 h-10 bg-white dark:bg-[#131C17] border border-[#E5E7EB] dark:border-[#26352C] hover:border-[#0C831F] dark:hover:border-[#22C55E] text-xs font-semibold text-[#111827] dark:text-[#F3F4F6] rounded-lg transition-colors cursor-pointer disabled:opacity-60"
+            className="inline-flex items-center gap-1.5 px-3.5 h-10 bg-white dark:bg-[#171E18] border border-[#E5E7EB] dark:border-[#2B362C] hover:border-[#1E4631] dark:hover:border-[#74B88B] text-xs font-semibold text-[#111827] dark:text-[#F3F4F6] rounded-lg transition-colors cursor-pointer disabled:opacity-60"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} aria-hidden="true" />
             <span>Refresh</span>
@@ -273,7 +273,7 @@ export function MyOrdersView({ onBackToShop }: { onBackToShop: () => void }) {
           <button
             type="button"
             onClick={onBackToShop}
-            className="px-4 h-10 bg-[#0C831F] hover:bg-[#0A6E1A] text-white text-xs sm:text-sm font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+            className="px-4 h-10 bg-[#1E4631] hover:bg-[#153323] text-white text-xs sm:text-sm font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap"
           >
             Shop Vegetables
           </button>
@@ -299,8 +299,8 @@ export function MyOrdersView({ onBackToShop }: { onBackToShop: () => void }) {
                 onClick={() => setActiveTab(tab.id)}
                 className={`px-3.5 h-9 rounded-full text-xs font-semibold border whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                   active
-                    ? 'bg-[#111827] dark:bg-[#0C831F] text-white border-[#111827] dark:border-[#0C831F]'
-                    : 'bg-white dark:bg-[#131C17] text-[#4B5563] dark:text-[#D1D5DB] border-[#E5E7EB] dark:border-[#26352C] hover:border-[#0C831F] dark:hover:border-[#22C55E]'
+                    ? 'bg-[#111827] dark:bg-[#1E4631] text-white border-[#111827] dark:border-[#1E4631]'
+                    : 'bg-white dark:bg-[#171E18] text-[#4B5563] dark:text-[#D1D5DB] border-[#E5E7EB] dark:border-[#2B362C] hover:border-[#1E4631] dark:hover:border-[#74B88B]'
                 }`}
               >
                 {tab.label}
@@ -311,7 +311,7 @@ export function MyOrdersView({ onBackToShop }: { onBackToShop: () => void }) {
       )}
 
       {reorderNotice && (
-        <div className="p-3.5 bg-[#F0FDF4] dark:bg-[#14301E] border border-[#BBF7D0] dark:border-[#1E5631] rounded-xl text-xs sm:text-sm font-medium text-[#166534] dark:text-[#86EFAC]">
+        <div className="p-3.5 bg-[#ECE6D8] dark:bg-[#19261D] border border-[#BBF7D0] dark:border-[#1E5631] rounded-xl text-xs sm:text-sm font-medium text-[#166534] dark:text-[#86EFAC]">
           {reorderNotice}
         </div>
       )}
@@ -322,7 +322,7 @@ export function MyOrdersView({ onBackToShop }: { onBackToShop: () => void }) {
           <button
             type="button"
             onClick={handleManualRefresh}
-            className="px-3 h-8 bg-white dark:bg-[#1A251F] border border-[#FCA5A5] dark:border-[#7F1D1D] text-xs font-semibold text-[#991B1B] dark:text-[#FCA5A5] rounded-lg cursor-pointer shrink-0"
+            className="px-3 h-8 bg-white dark:bg-[#1C241E] border border-[#FCA5A5] dark:border-[#7F1D1D] text-xs font-semibold text-[#991B1B] dark:text-[#FCA5A5] rounded-lg cursor-pointer shrink-0"
           >
             Retry
           </button>
@@ -334,12 +334,12 @@ export function MyOrdersView({ onBackToShop }: { onBackToShop: () => void }) {
           {[1, 2].map((n) => (
             <div
               key={n}
-              className="h-44 bg-white dark:bg-[#131C17] border border-[#E5E7EB] dark:border-[#26352C] rounded-2xl animate-pulse"
+              className="h-44 bg-white dark:bg-[#171E18] border border-[#E5E7EB] dark:border-[#2B362C] rounded-2xl animate-pulse"
             />
           ))}
         </div>
       ) : orders.length === 0 ? (
-        <div className="bg-white dark:bg-[#131C17] border border-[#E5E7EB] dark:border-[#26352C] rounded-2xl p-10 sm:p-12 text-center space-y-3">
+        <div className="bg-white dark:bg-[#171E18] border border-[#E5E7EB] dark:border-[#2B362C] rounded-2xl p-10 sm:p-12 text-center space-y-3">
           <Package className="w-10 h-10 text-[#9CA3AF] dark:text-[#6B7280] mx-auto" aria-hidden="true" />
           <h2 className="text-lg font-bold text-[#111827] dark:text-white">No orders placed yet</h2>
           <p className="text-sm text-[#6B7280] dark:text-[#9CA3AF] max-w-sm mx-auto">
@@ -349,21 +349,21 @@ export function MyOrdersView({ onBackToShop }: { onBackToShop: () => void }) {
             <button
               type="button"
               onClick={onBackToShop}
-              className="px-5 h-10 bg-[#0C831F] hover:bg-[#0A6E1A] text-white text-sm font-semibold rounded-lg cursor-pointer"
+              className="px-5 h-10 bg-[#1E4631] hover:bg-[#153323] text-white text-sm font-semibold rounded-lg cursor-pointer"
             >
               Browse Vegetables
             </button>
           </div>
         </div>
       ) : filteredOrders.length === 0 ? (
-        <div className="bg-white dark:bg-[#131C17] border border-[#E5E7EB] dark:border-[#26352C] rounded-2xl p-8 text-center">
+        <div className="bg-white dark:bg-[#171E18] border border-[#E5E7EB] dark:border-[#2B362C] rounded-2xl p-8 text-center">
           <p className="text-sm font-semibold text-[#111827] dark:text-white mb-1">
             No {activeTab} orders right now
           </p>
           <button
             type="button"
             onClick={() => setActiveTab('all')}
-            className="text-xs font-semibold text-[#0C831F] dark:text-[#4ADE80] hover:underline cursor-pointer"
+            className="text-xs font-semibold text-[#1E4631] dark:text-[#74B88B] hover:underline cursor-pointer"
           >
             Show all orders
           </button>
@@ -375,12 +375,12 @@ export function MyOrdersView({ onBackToShop }: { onBackToShop: () => void }) {
             const isLoadingItems = Boolean(loadingItemsFor[ord.id]);
             const statusClass =
               STATUS_STYLE[ord.orderStatus] ||
-              'bg-[#F3F4F6] dark:bg-[#1A251F] text-[#374151] dark:text-[#D1D5DB] border-[#E5E7EB] dark:border-[#26352C]';
+              'bg-[#F3F4F6] dark:bg-[#1C241E] text-[#374151] dark:text-[#D1D5DB] border-[#E5E7EB] dark:border-[#2B362C]';
 
             return (
               <article
                 key={ord.id}
-                className="bg-white dark:bg-[#131C17] border border-[#E5E7EB] dark:border-[#26352C] rounded-2xl p-4 sm:p-5 space-y-4 retail-card-shadow"
+                className="bg-white dark:bg-[#171E18] border border-[#DDD5C4] dark:border-[#2B362C] rounded-2xl p-4 sm:p-5 space-y-4 retail-card-shadow"
               >
                 {/* Top Row: Order Number, Status, Timestamp, Total */}
                 <div className="flex flex-wrap items-start justify-between gap-3">
@@ -418,31 +418,31 @@ export function MyOrdersView({ onBackToShop }: { onBackToShop: () => void }) {
                       return (
                         <div className="space-y-1">
                           <p className="inline-flex items-start gap-1 text-xs text-[#6B7280] dark:text-[#9CA3AF]">
-                            <MapPin className="w-3.5 h-3.5 text-[#0C831F] dark:text-[#4ADE80] shrink-0 mt-0.5" aria-hidden="true" />
+                            <MapPin className="w-3.5 h-3.5 text-[#2B5C3F] dark:text-[#74B88B] shrink-0 mt-0.5" aria-hidden="true" />
                             <span>
-                              <strong className="text-[#111827] dark:text-[#E5E7EB]">{typeLabel}:</strong>{' '}
+                              <strong className="text-[#1C241E] dark:text-[#E5EBE7]">{typeLabel}:</strong>{' '}
                               {snap.fullFormattedAddress ||
                                 `${ord.flatNumber}${snap.buildingName ? `, ${snap.buildingName}` : ''}, ${ord.deliveryArea}${ord.landmark ? ` (Near ${ord.landmark})` : ''}`}{' '}
-                              · {ord.deliveryTiming}
+                              · <span className="font-mono text-[#2B5C3F] dark:text-[#E8C97E]">{ord.deliveryTiming}</span>
                             </span>
                           </p>
                           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
                             {showReceiver && (
-                              <span className="text-[#4B5563] dark:text-[#D1D5DB]">
+                              <span className="text-[#4F5D55] dark:text-[#C5D4CA]">
                                 Receiver: <strong>{snap.receiverName}</strong> ({snap.receiverMobile})
                                 {snap.alternateMobile ? ` · Alt: ${snap.alternateMobile}` : ''}
                               </span>
                             )}
                             {(snap.deliveryInstructions || ord.deliveryInstructions) && (
-                              <span className="text-[#4B5563] dark:text-[#9CA3AF]">
+                              <span className="text-[#5C6961] dark:text-[#98A89E]">
                                 Note: {snap.deliveryInstructions || ord.deliveryInstructions}
                               </span>
                             )}
                             {hasCoords && (
-                              <span className="inline-flex items-center gap-1 font-mono tabular-nums text-[10.5px] text-[#0C831F] dark:text-[#4ADE80]">
+                              <span className="inline-flex items-center gap-1 font-mono tabular-nums text-[10.5px] text-[#2B5C3F] dark:text-[#74B88B]">
                                 <ShieldCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                                 <span>
-                                  {(snap.latitude as number).toFixed(5)}, {(snap.longitude as number).toFixed(5)}
+                                  {snap.locationConfirmed ? 'Pinned' : 'Coords'}: {(snap.latitude as number).toFixed(5)}, {(snap.longitude as number).toFixed(5)}
                                 </span>
                               </span>
                             )}
@@ -466,14 +466,14 @@ export function MyOrdersView({ onBackToShop }: { onBackToShop: () => void }) {
                 <OrderProgressStepper status={ord.orderStatus} />
 
                 {/* Price Breakdown Bar */}
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] sm:text-xs text-[#4B5563] dark:text-[#9CA3AF] bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#F3F4F6] dark:border-[#26352C] rounded-lg px-3 py-2 tabular-nums">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] sm:text-xs text-[#4B5563] dark:text-[#9CA3AF] bg-[#F9FAFB] dark:bg-[#1C241E] border border-[#F3F4F6] dark:border-[#2B362C] rounded-lg px-3 py-2 tabular-nums">
                   <span>
                     Items: <strong className="text-[#111827] dark:text-white">{formatINR(ord.subtotal)}</strong>
                   </span>
                   <span>
                     Delivery:{' '}
                     {ord.deliveryCharge === 0 ? (
-                      <strong className="text-[#0C831F] dark:text-[#4ADE80]">FREE</strong>
+                      <strong className="text-[#1E4631] dark:text-[#74B88B]">FREE</strong>
                     ) : (
                       <strong className="text-[#111827] dark:text-white">{formatINR(ord.deliveryCharge)}</strong>
                     )}
@@ -487,22 +487,22 @@ export function MyOrdersView({ onBackToShop }: { onBackToShop: () => void }) {
                 </div>
 
                 {/* Actions Row */}
-                <div className="pt-2 border-t border-[#F3F4F6] dark:border-[#26352C] flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="pt-2 border-t border-[#F3F4F6] dark:border-[#2B362C] flex flex-wrap items-center justify-between gap-2 text-xs">
                   <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
                       disabled={reorderingId === ord.id}
                       onClick={() => handleReorder(ord)}
-                      className="inline-flex items-center gap-1.5 px-3 h-8 rounded-lg bg-[#0C831F] hover:bg-[#0A6E1A] text-white font-semibold transition-colors cursor-pointer disabled:opacity-60"
+                      className="inline-flex items-center gap-1.5 px-3 h-8 rounded-lg bg-[#1E4631] hover:bg-[#153323] text-white font-semibold transition-colors cursor-pointer disabled:opacity-60"
                     >
                       <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
                       <span>{reorderingId === ord.id ? 'Adding...' : 'Reorder'}</span>
                     </button>
                     <a
                       href={`tel:${(settings.supportPhone || '+91 891 255 0140').replace(/\s+/g, '')}`}
-                      className="inline-flex items-center gap-1 px-3 h-8 rounded-lg border border-[#E5E7EB] dark:border-[#26352C] hover:border-[#0C831F] dark:hover:border-[#22C55E] text-[#374151] dark:text-[#D1D5DB] font-semibold transition-colors"
+                      className="inline-flex items-center gap-1 px-3 h-8 rounded-lg border border-[#E5E7EB] dark:border-[#2B362C] hover:border-[#1E4631] dark:hover:border-[#74B88B] text-[#374151] dark:text-[#D1D5DB] font-semibold transition-colors"
                     >
-                      <Phone className="w-3 h-3 text-[#0C831F] dark:text-[#4ADE80]" aria-hidden="true" />
+                      <Phone className="w-3 h-3 text-[#1E4631] dark:text-[#74B88B]" aria-hidden="true" />
                       <span>Help</span>
                     </a>
                   </div>
@@ -510,7 +510,7 @@ export function MyOrdersView({ onBackToShop }: { onBackToShop: () => void }) {
                   <button
                     type="button"
                     onClick={() => toggleExpand(ord.id)}
-                    className="inline-flex items-center gap-1 font-semibold text-[#0C831F] dark:text-[#4ADE80] hover:underline cursor-pointer h-8 px-2"
+                    className="inline-flex items-center gap-1 font-semibold text-[#1E4631] dark:text-[#74B88B] hover:underline cursor-pointer h-8 px-2"
                   >
                     <span>
                       {isLoadingItems
@@ -529,7 +529,7 @@ export function MyOrdersView({ onBackToShop }: { onBackToShop: () => void }) {
 
                 {/* Expanded Line Items with Real Matched Studio Photos */}
                 {lineItems && (
-                  <ul className="bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#26352C] rounded-xl divide-y divide-[#E5E7EB] dark:divide-[#26352C] overflow-hidden">
+                  <ul className="bg-[#F9FAFB] dark:bg-[#1C241E] border border-[#E5E7EB] dark:border-[#2B362C] rounded-xl divide-y divide-[#E5E7EB] dark:divide-[#2B362C] overflow-hidden">
                     {lineItems.map((it) => {
                       const prod = products.find((p) => p.id === it.productId);
                       const thumbUrl = resolveFreshProductImage(
@@ -542,7 +542,7 @@ export function MyOrdersView({ onBackToShop }: { onBackToShop: () => void }) {
                           className="px-3 py-2.5 flex items-center justify-between gap-3 text-xs"
                         >
                           <div className="flex items-center gap-2.5 min-w-0">
-                            <div className="w-9 h-9 rounded-lg overflow-hidden bg-[#F6F4EE] dark:bg-[#EDE9DE] border border-[#E5E7EB] dark:border-[#26352C] shrink-0">
+                            <div className="w-9 h-9 rounded-lg overflow-hidden bg-[#F6F4EE] dark:bg-[#EDE9DE] border border-[#E5E7EB] dark:border-[#2B362C] shrink-0">
                               <ProductImage
                                 src={thumbUrl}
                                 alt={it.productName}

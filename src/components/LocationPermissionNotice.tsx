@@ -111,7 +111,7 @@ export function LocationPermissionNotice({
                   ? 'This embedded view restricts browser GPS. Open AHAAR in a new browser tab to enable location, or continue entering your delivery address manually.'
                   : 'To let AHAAR capture your delivery pin automatically, click the lock or site-settings icon in your browser address bar, set Location to Allow, and tap Enable Location.')}
             </p>
-            <p className="inline-flex items-center gap-1.5 text-[11px] text-[#0C831F] dark:text-[#86EFAC] font-medium pt-0.5">
+            <p className="inline-flex items-center gap-1.5 text-[11px] text-[#1E4631] dark:text-[#86EFAC] font-medium pt-0.5">
               <ShieldCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span>
                 GPS is optional — your current location never automatically replaces the delivery pin you select on the map.
@@ -136,7 +136,7 @@ export function LocationPermissionNotice({
           type="button"
           disabled={busy}
           onClick={onEnable}
-          className="inline-flex items-center gap-1.5 px-3 h-8 rounded-lg bg-[#0C831F] hover:bg-[#0A6E1A] text-white text-xs font-semibold cursor-pointer disabled:opacity-60 transition-colors"
+          className="inline-flex items-center gap-1.5 px-3 h-8 rounded-lg bg-[#1E4631] hover:bg-[#153323] text-white text-xs font-semibold cursor-pointer disabled:opacity-60 transition-colors"
         >
           <LocateFixed className="w-3.5 h-3.5" aria-hidden="true" />
           <span>{busy ? 'Requesting...' : enableLabel}</span>
@@ -147,7 +147,7 @@ export function LocationPermissionNotice({
             href={currentUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 px-3 h-8 rounded-lg bg-white dark:bg-[#131C17] border border-[#F59E0B] dark:border-[#B45309] text-xs font-semibold text-[#92400E] dark:text-[#FCD34D] hover:bg-[#FEF3C7]/60 dark:hover:bg-[#451A03]/60 transition-colors"
+            className="inline-flex items-center gap-1.5 px-3 h-8 rounded-lg bg-white dark:bg-[#171E18] border border-[#F59E0B] dark:border-[#B45309] text-xs font-semibold text-[#92400E] dark:text-[#FCD34D] hover:bg-[#FEF3C7]/60 dark:hover:bg-[#451A03]/60 transition-colors"
           >
             <span>Open in New Tab to Enable</span>
             <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />

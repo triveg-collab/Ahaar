@@ -59,7 +59,10 @@ import {
 import {
   computeDeliveryCharge,
   computeUnitPrice,
+  formatDeliveryTiming,
+  normalizeDeliverySlot,
   parseWeightGrams,
+  resolveDeliverySlots,
 } from './pricing.ts';
 
 export async function loadStorefrontCatalog(): Promise<{
@@ -384,7 +387,8 @@ export async function saveDeliverySettingsDoc(
       baseWeightLimitKg: Math.min(100, Math.max(0.5, Number(settings.baseWeightLimitKg) || 5)),
       extraChargePerKg: Math.round(Math.min(1000, Math.max(0, Number(settings.extraChargePerKg) || 0)) * 100) / 100,
       deliveryTimingLabel: String(settings.deliveryTimingLabel || 'Tomorrow Evening').trim().slice(0, 80),
-      deliveryWindow: String(settings.deliveryWindow || '5:30 PM – 10:00 PM').trim().slice(0, 80),
+      deliveryWindow: String(settings.deliveryWindow || '5:00 PM – 10:00 PM').trim().slice(0, 80),
+      deliverySlots: resolveDeliverySlots(settings),
       supportPhone: String(settings.supportPhone || '').trim().slice(0, 30),
       supportWhatsApp: String(settings.supportWhatsApp || '').trim().slice(0, 30),
       supportEmail: String(settings.supportEmail || '').trim().slice(0, 120),
@@ -751,33 +755,21 @@ export async function saveUserAddress(
     googleMapsUrl,
     addressType,
     isDefault: shouldBeDefault,
-    locationConfirmed: Boolean(input.locationConfirmed),
+    locationConfirmed: hasValidCoords && Boolean(input.locationConfirmed),
     locationMismatchWarning: consistency.mismatch,
   };
 
   const path = `users/${uid}/addresses/${addressId}`;
   try {
-    const batch = writeBatch(db);
-    if (shouldBeDefault) {
-      for (const item of existingList) {
-        if (item.id !== addressId && item.isDefault) {
-          batch.update(doc(db, 'users', uid, 'addresses', item.id), {
-            isDefault: false,
-            updatedAt: serverTimestamp(),
-          });
-        }
-      }
-    }
-
     const ref = doc(db, 'users', uid, 'addresses', addressId);
     if (isNew) {
-      batch.set(ref, {
+      await setDoc(ref, {
         ...payload,
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
     } else {
-      batch.update(ref, {
+      await updateDoc(ref, {
         receiverName: payload.receiverName,
         receiverMobile: payload.receiverMobile,
         alternateMobile: payload.alternateMobile,
@@ -801,7 +793,20 @@ export async function saveUserAddress(
         updatedAt: serverTimestamp(),
       });
     }
-    await batch.commit();
+
+    // Clear previous defaults independently so a legacy doc never aborts saving the new address
+    if (shouldBeDefault) {
+      await Promise.allSettled(
+        existingList
+          .filter((item) => item.id !== addressId && item.isDefault)
+          .map((item) =>
+            updateDoc(doc(db, 'users', uid, 'addresses', item.id), {
+              isDefault: false,
+              updatedAt: serverTimestamp(),
+            }),
+          ),
+      );
+    }
     return payload;
   } catch (error) {
     handleFirestoreError(error, isNew ? OperationType.CREATE : OperationType.UPDATE, path);
@@ -1068,11 +1073,14 @@ export async function placeVerifiedDirectOrder(params: {
   const orderRand = Math.random().toString(36).slice(2, 10);
   const orderId = `ord_${Date.now()}_${orderRand}`;
   const orderNumber = generateClientOrderNumber();
-  const deliveryTiming =
-    `${catalog.settings.deliveryTimingLabel || 'Tomorrow Evening'} (${catalog.settings.deliveryWindow || '5:30 PM – 10:00 PM'})`.slice(
-      0,
-      60,
-    );
+  const preferredDeliverySlot = normalizeDeliverySlot(
+    customer.preferredDeliverySlot,
+    catalog.settings,
+  );
+  const deliveryTiming = formatDeliveryTiming(
+    catalog.settings.deliveryTimingLabel,
+    preferredDeliverySlot,
+  );
   const itemsSummary = verifiedItems
     .map((i) => `${i.productName} (${i.quantityLabel} x${i.units})`)
     .join(', ')
@@ -1084,7 +1092,16 @@ export async function placeVerifiedDirectOrder(params: {
     .replace(/\s+/g, ' ')
     .trim()
     .slice(0, 15);
-  const receiverMobile = rawReceiverMobile.length >= 10 ? rawReceiverMobile : sanitizedMobile;
+  const receiverDigits = rawReceiverMobile.replace(/\D/g, '');
+  if (
+    rawReceiverMobile &&
+    (receiverDigits.length < 10 ||
+      receiverDigits.length > 13 ||
+      !/^[0-9+\-\s]{10,15}$/.test(rawReceiverMobile))
+  ) {
+    throw new Error('Please enter a valid 10-digit receiver mobile number.');
+  }
+  const receiverMobile = receiverDigits.length >= 10 ? rawReceiverMobile : sanitizedMobile;
   const rawAlternateMobile = String(customer.alternateMobile || '')
     .replace(/[^0-9+\-\s]/g, '')
     .replace(/\s+/g, ' ')
@@ -1120,11 +1137,12 @@ export async function placeVerifiedDirectOrder(params: {
     latitude: lat,
     longitude: lng,
   });
+  const pinConfirmed = hasValidCoords && Boolean(customer.locationConfirmed);
 
   const snapshotCreatedAt = new Date().toISOString();
   const deliveryAddressSnapshot: OrderAddressSnapshot = {
     addressId: String(customer.selectedAddressId || '').slice(0, 128),
-    receiverName,
+    receiverName: receiverName.length >= 2 ? receiverName : customerName,
     receiverMobile,
     ...(alternateMobile ? { alternateMobile } : {}),
     houseFlatNumber: flatNumber,
@@ -1150,7 +1168,7 @@ export async function placeVerifiedDirectOrder(params: {
     latitude: lat,
     longitude: lng,
     googleMapsUrl,
-    locationConfirmed: Boolean(customer.locationConfirmed ?? true),
+    locationConfirmed: pinConfirmed,
     locationMismatchWarning: Boolean(customer.locationMismatchWarning || consistency.mismatch),
     snapshotCreatedAt,
   };
@@ -1160,7 +1178,7 @@ export async function placeVerifiedDirectOrder(params: {
         latitude: lat as number,
         longitude: lng as number,
         source: customer.locationSource || (customer.selectedAddressId ? 'saved_address' : 'manual'),
-        confirmed: Boolean(customer.locationConfirmed ?? true),
+        confirmed: pinConfirmed,
       }
     : null;
 
@@ -1179,6 +1197,7 @@ export async function placeVerifiedDirectOrder(params: {
     landmark,
     deliveryInstructions,
     deliveryTiming,
+    preferredDeliverySlot,
     itemCount: verifiedItems.length,
     itemsSummary,
     totalWeightKg,
@@ -1246,6 +1265,7 @@ export async function placeVerifiedDirectOrder(params: {
     landmark,
     deliveryInstructions,
     deliveryTiming,
+    preferredDeliverySlot,
     itemCount: verifiedItems.length,
     itemsSummary,
     totalWeightKg,

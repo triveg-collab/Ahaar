@@ -167,11 +167,15 @@ export function useIdleState({ timeoutMs = 4000, active = true }: UseIdleStateOp
 
     let timerId: number | null = null;
     let lastReset = 0;
+    let idleOriginX: number | null = null;
+    let idleOriginY: number | null = null;
 
     const scheduleIdle = () => {
       if (timerId !== null) window.clearTimeout(timerId);
       timerId = window.setTimeout(() => {
         if (!document.hidden && !isIdleRef.current) {
+          idleOriginX = null;
+          idleOriginY = null;
           enterIdle();
         }
       }, timeoutMs);
@@ -194,13 +198,28 @@ export function useIdleState({ timeoutMs = 4000, active = true }: UseIdleStateOp
       const now = Date.now();
       if (
         previewStampRef.current > 0 &&
-        now - previewStampRef.current < 1600 &&
+        now - previewStampRef.current < 2200 &&
         (evt.type === 'pointermove' || evt.type === 'pointerdown' || evt.type === 'touchstart')
       ) {
         return;
       }
 
+      // Ignore tiny cursor/trackpad jitter while watching the 3D idle story
+      if (isIdleRef.current && evt.type === 'pointermove' && evt instanceof PointerEvent) {
+        if (idleOriginX === null || idleOriginY === null) {
+          idleOriginX = evt.clientX;
+          idleOriginY = evt.clientY;
+          return;
+        }
+        const dist = Math.hypot(evt.clientX - idleOriginX, evt.clientY - idleOriginY);
+        if (dist < 22) {
+          return;
+        }
+      }
+
       if (isIdleRef.current) {
+        idleOriginX = null;
+        idleOriginY = null;
         exitIdle();
       }
 

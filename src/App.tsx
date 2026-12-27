@@ -56,7 +56,7 @@ function BackToTopButton() {
       onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
       aria-label="Scroll back to top"
       title="Back to top"
-      className="animate-toast-pop fixed bottom-20 md:bottom-5 left-4 z-30 w-10 h-10 rounded-full bg-white dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#2C3E33] text-[#111827] dark:text-[#E5E7EB] hover:border-[#0C831F] dark:hover:border-[#22C55E] hover:text-[#0C831F] dark:hover:text-[#4ADE80] shadow-md flex items-center justify-center transition-colors cursor-pointer"
+      className="animate-toast-pop fixed bottom-20 md:bottom-5 left-4 z-30 w-10 h-10 rounded-full bg-[#FFFEFA] dark:bg-[#171E18] border border-[#DDD5C4] dark:border-[#2B362C] text-[#1C241E] dark:text-[#F3EFE6] hover:border-[#1E4631] dark:hover:border-[#74B88B] hover:text-[#1E4631] dark:hover:text-[#74B88B] shadow-md flex items-center justify-center transition-colors cursor-pointer"
     >
       <ArrowUp className="w-4 h-4" aria-hidden="true" />
     </button>
@@ -74,7 +74,7 @@ function AhaarAppShell() {
   } = useStore();
 
   const idleState = useIdleState({
-    timeoutMs: 4000,
+    timeoutMs: 6500,
     active: activeView === 'store' && !isAuthModalOpen && !isCartOpen,
   });
 
@@ -125,7 +125,7 @@ function AhaarAppShell() {
     activeView !== 'checkout' && activeView !== 'confirmation';
 
   return (
-    <div className="min-h-screen bg-[#F5F6F7] dark:bg-[#0B110E] text-[#111827] dark:text-[#F3F4F6] flex flex-col transition-colors duration-200">
+    <div className="min-h-screen bg-[#F6F2E9] dark:bg-[#0F1410] text-[#1C241E] dark:text-[#F3EFE6] flex flex-col transition-colors duration-200">
       <Navbar
         activeView={activeView}
         onNavigate={handleNavigate}
