@@ -114,7 +114,7 @@ export function LocationPermissionNotice({
             <p className="inline-flex items-center gap-1.5 text-[11px] text-[#0C831F] dark:text-[#86EFAC] font-medium pt-0.5">
               <ShieldCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span>
-                Exact location coordinates are never shown on the website — they are stored privately in our database and delivery sheet.
+                GPS is optional — your current location never automatically replaces the delivery pin you select on the map.
               </span>
             </p>
           </div>

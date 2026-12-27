@@ -48,16 +48,17 @@ import { db, handleFirestoreError, OperationType } from './firebase.ts';
 import {
   buildGoogleMapsUrl,
   checkAddressGpsConsistency,
+  evaluateServiceLocation,
   formatAddressSummary,
   isDuplicateAddress,
   isValidCoordinates,
   orderStatusToDeliveryStatus,
   roundCoord,
+  UNAVAILABLE_LOCATION_MESSAGE,
 } from './location.ts';
 import {
   computeDeliveryCharge,
   computeUnitPrice,
-  findApprovedDeliveryArea,
   parseWeightGrams,
 } from './pricing.ts';
 
@@ -661,12 +662,14 @@ export async function saveUserAddress(
     .slice(0, 15);
   const altDigits = alternateMobile.replace(/\D/g, '');
   const houseFlatNumber = String(input.houseFlatNumber || '').trim().slice(0, 80);
+  const buildingName = String(input.buildingName || '').trim().slice(0, 120);
   const streetRoad = String(input.streetRoad || '').trim().slice(0, 220);
   const area = String(input.area || '').trim().slice(0, 100);
   const city = String(input.city || 'Visakhapatnam').trim().slice(0, 80);
   const state = String(input.state || 'Andhra Pradesh').trim().slice(0, 80);
   const pincode = String(input.pincode || '').replace(/\D/g, '').slice(0, 6);
   const landmark = String(input.landmark || '').trim().slice(0, 120);
+  const deliveryInstructions = String(input.deliveryInstructions || '').trim().slice(0, 300);
   const addressType: AddressType =
     input.addressType === 'office' || input.addressType === 'other' ? input.addressType : 'home';
 
@@ -683,10 +686,11 @@ export async function saveUserAddress(
   if (!houseFlatNumber) throw new Error('Please enter House / Flat number.');
   if (streetRoad.length < 3) throw new Error('Please enter Street / Road name.');
   if (area.length < 2) throw new Error('Please enter Area / Locality.');
-  if (city.length < 2) throw new Error('Please enter City.');
+  if (city.length < 2) throw new Error('Please enter City / Town.');
   if (state.length < 2) throw new Error('Please enter State.');
-  if (!/^[0-9]{6}$/.test(pincode)) throw new Error('Please enter a valid 6-digit pincode.');
-  if (!landmark) throw new Error('Please enter a nearby landmark.');
+  if (pincode && !/^[0-9]{6}$/.test(pincode)) {
+    throw new Error('Please enter a valid 6-digit pincode, or leave it blank.');
+  }
 
   if (
     isDuplicateAddress(
@@ -703,6 +707,21 @@ export async function saveUserAddress(
   const longitude = hasValidCoords ? roundCoord(input.longitude as number) : null;
   const googleMapsUrl = hasValidCoords ? buildGoogleMapsUrl(latitude, longitude) : '';
   const consistency = checkAddressGpsConsistency({ area, city, latitude, longitude });
+  const formattedAddress = String(
+    input.formattedAddress ||
+      formatAddressSummary({
+        houseFlatNumber,
+        buildingName,
+        streetRoad,
+        landmark,
+        area,
+        city,
+        state,
+        pincode,
+      }),
+  )
+    .trim()
+    .slice(0, 580);
 
   const shouldBeDefault =
     Boolean(input.isDefault) || (isNew && existingList.length === 0);
@@ -718,12 +737,15 @@ export async function saveUserAddress(
     receiverMobile,
     alternateMobile,
     houseFlatNumber,
+    buildingName,
     streetRoad,
     area,
     city,
     state,
     pincode,
     landmark,
+    deliveryInstructions,
+    formattedAddress,
     latitude,
     longitude,
     googleMapsUrl,
@@ -760,12 +782,15 @@ export async function saveUserAddress(
         receiverMobile: payload.receiverMobile,
         alternateMobile: payload.alternateMobile,
         houseFlatNumber: payload.houseFlatNumber,
+        buildingName: payload.buildingName,
         streetRoad: payload.streetRoad,
         area: payload.area,
         city: payload.city,
         state: payload.state,
         pincode: payload.pincode,
         landmark: payload.landmark,
+        deliveryInstructions: payload.deliveryInstructions,
+        formattedAddress: payload.formattedAddress,
         latitude: payload.latitude,
         longitude: payload.longitude,
         googleMapsUrl: payload.googleMapsUrl,
@@ -968,17 +993,23 @@ export async function placeVerifiedDirectOrder(params: {
   const fullAddress = String(customer.fullAddress || '').trim().slice(0, 300);
   const flatNumber = String(customer.flatNumber || '').trim().slice(0, 80);
   const landmark = String(customer.landmark || '').trim().slice(0, 120);
+  const buildingName = String(customer.buildingName || '').trim().slice(0, 120);
   const deliveryInstructions = String(customer.deliveryInstructions || '').trim().slice(0, 300);
-  if (fullAddress.length < 5 || !flatNumber || !landmark) {
-    throw new Error('Please complete your flat/house number, full address, and landmark.');
+  if (fullAddress.length < 5 || !flatNumber) {
+    throw new Error('Please complete your house/flat number and street/road address.');
   }
 
   const catalog = await loadStorefrontCatalog();
-  const approvedArea = findApprovedDeliveryArea(customer.deliveryArea, catalog.deliveryAreas);
+  const serviceEval = evaluateServiceLocation({
+    inputArea: customer.deliveryArea,
+    inputPincode: customer.pincode,
+    latitude: customer.latitude,
+    longitude: customer.longitude,
+    areas: catalog.deliveryAreas,
+  });
+  const approvedArea = serviceEval.status === 'exact' ? serviceEval.matchedArea : undefined;
   if (!approvedArea) {
-    throw new Error(
-      `Sorry, we do not currently deliver to "${customer.deliveryArea || 'this location'}".`,
-    );
+    throw new Error(UNAVAILABLE_LOCATION_MESSAGE);
   }
 
   const productMap = new Map(catalog.products.map((p) => [p.id, p]));
@@ -1090,20 +1121,24 @@ export async function placeVerifiedDirectOrder(params: {
     longitude: lng,
   });
 
+  const snapshotCreatedAt = new Date().toISOString();
   const deliveryAddressSnapshot: OrderAddressSnapshot = {
     addressId: String(customer.selectedAddressId || '').slice(0, 128),
     receiverName,
     receiverMobile,
     ...(alternateMobile ? { alternateMobile } : {}),
     houseFlatNumber: flatNumber,
+    buildingName,
     streetRoad: fullAddress,
     area: approvedArea.name,
     city,
     state,
     pincode,
     landmark,
+    deliveryInstructions,
     fullFormattedAddress: formatAddressSummary({
       houseFlatNumber: flatNumber,
+      buildingName,
       streetRoad: fullAddress,
       landmark,
       area: approvedArea.name,
@@ -1117,6 +1152,7 @@ export async function placeVerifiedDirectOrder(params: {
     googleMapsUrl,
     locationConfirmed: Boolean(customer.locationConfirmed ?? true),
     locationMismatchWarning: Boolean(customer.locationMismatchWarning || consistency.mismatch),
+    snapshotCreatedAt,
   };
 
   const deliveryLocation: DeliveryLocation | null = hasValidCoords

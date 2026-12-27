@@ -20,9 +20,12 @@ import {
 import {
   buildGoogleMapsUrl,
   checkAddressGpsConsistency,
+  evaluateServiceLocation,
   formatAddressSummary,
   isValidCoordinates,
+  parseAddressComponents,
   roundCoord,
+  UNAVAILABLE_LOCATION_MESSAGE,
 } from '../src/lib/location.ts';
 import type {
   AddressType,
@@ -1089,6 +1092,111 @@ export function createApiApp(): express.Express {
     });
   });
 
+  // Server-side proxy for Google Maps Geocoding REST API (avoids browser CORS issues and deprecated JS Geocoder)
+  const reverseGeocodeCache = new Map<
+    string,
+    { expiresAt: number; payload: Record<string, unknown> }
+  >();
+  app.get('/api/location/reverse', async (req: Request, res: Response) => {
+    const lat = Number(req.query.lat);
+    const lng = Number(req.query.lng);
+    if (!isValidCoordinates(lat, lng)) {
+      res.status(400).json({ error: 'Valid latitude and longitude are required.' });
+      return;
+    }
+    const apiKey = (
+      process.env.GOOGLE_MAPS_SERVER_API_KEY ||
+      process.env.VITE_GOOGLE_MAPS_API_KEY ||
+      ''
+    ).trim();
+    if (!apiKey) {
+      res.status(503).json({
+        error: 'Google Maps Geocoding API key is not configured on the server.',
+        configured: false,
+      });
+      return;
+    }
+
+    const cacheKey = `${lat.toFixed(4)},${lng.toFixed(4)}`;
+    const cached = reverseGeocodeCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      res.json(cached.payload);
+      return;
+    }
+
+    try {
+      const url = new URL('https://maps.googleapis.com/maps/api/geocode/json');
+      url.searchParams.set('latlng', `${roundCoord(lat)},${roundCoord(lng)}`);
+      url.searchParams.set('language', 'en');
+      url.searchParams.set('region', 'IN');
+      url.searchParams.set('key', apiKey);
+
+      const upstream = await fetch(url.toString(), { signal: AbortSignal.timeout(8000) });
+      if (upstream.status === 429) {
+        res.status(429).json({
+          error: 'Location lookup quota reached. You can still edit the address manually.',
+          quotaExceeded: true,
+        });
+        return;
+      }
+      const data = (await upstream.json().catch(() => null)) as {
+        status?: string;
+        error_message?: string;
+        results?: Array<{
+          formatted_address?: string;
+          address_components?: Array<{
+            long_name?: string;
+            short_name?: string;
+            types?: string[];
+          }>;
+        }>;
+      } | null;
+
+      if (!data) {
+        res.status(502).json({ error: 'Invalid response from Geocoding service.' });
+        return;
+      }
+      if (data.status === 'OVER_QUERY_LIMIT') {
+        res.status(429).json({
+          error: 'Location lookup quota reached. You can still edit the address manually.',
+          quotaExceeded: true,
+        });
+        return;
+      }
+      if (data.status === 'REQUEST_DENIED') {
+        res.status(403).json({
+          error:
+            data.error_message ||
+            'Geocoding API is not enabled or restricted for this server key. You can edit the address manually.',
+          geocodingDenied: true,
+        });
+        return;
+      }
+      const top = data.results?.[0];
+      if (!top) {
+        res.json({ formattedAddress: '', fields: {} });
+        return;
+      }
+      const fields = parseAddressComponents(top.address_components || [], top.formatted_address);
+      const payload = {
+        formattedAddress: top.formatted_address || '',
+        fields,
+      };
+      if (reverseGeocodeCache.size >= 120) {
+        const oldestKey = reverseGeocodeCache.keys().next().value;
+        if (oldestKey) reverseGeocodeCache.delete(oldestKey);
+      }
+      reverseGeocodeCache.set(cacheKey, {
+        expiresAt: Date.now() + 10 * 60_000,
+        payload,
+      });
+      res.json(payload);
+    } catch (err) {
+      console.error('Reverse geocode proxy error:', err);
+      res.status(502).json({ error: 'Could not look up street address right now.' });
+    }
+  });
+
   // Private admin status check (never exposes admin email to non-admins)
   app.get('/api/admin/status', requireAuth, (req: AuthRequest, res: Response) => {
     const isAdmin = isCallerAdmin(req);
@@ -1832,6 +1940,7 @@ export function createApiApp(): express.Express {
         const deliveryAreaRaw = String(customerInput.deliveryArea || '').trim().slice(0, 100);
         const fullAddress = String(customerInput.fullAddress || '').trim().slice(0, 300);
         const flatNumber = String(customerInput.flatNumber || '').trim().slice(0, 80);
+        const buildingName = String(customerInput.buildingName || '').trim().slice(0, 120);
         const landmark = String(customerInput.landmark || '').trim().slice(0, 120);
         const deliveryInstructions = String(
           customerInput.deliveryInstructions || '',
@@ -1852,9 +1961,9 @@ export function createApiApp(): express.Express {
           });
           return;
         }
-        if (fullAddress.length < 5 || flatNumber.length < 1 || landmark.length < 1) {
+        if (fullAddress.length < 5 || flatNumber.length < 1) {
           res.status(400).json({
-            error: 'Please complete your flat/house number, full address, and landmark.',
+            error: 'Please complete your house/flat number and street/road address.',
           });
           return;
         }
@@ -1862,14 +1971,17 @@ export function createApiApp(): express.Express {
 
         const { products, areas, settings } = await loadAuthoritativeStoreData();
 
-        const approvedArea = findApprovedDeliveryArea(deliveryAreaRaw, areas);
+        const serviceEval = evaluateServiceLocation({
+          inputArea: deliveryAreaRaw,
+          inputPincode: customerInput.pincode,
+          latitude: customerInput.latitude,
+          longitude: customerInput.longitude,
+          areas,
+        });
+        const approvedArea = serviceEval.status === 'exact' ? serviceEval.matchedArea : undefined;
         if (!approvedArea) {
-          const activeNames = areas
-            .filter((a) => a.isActive)
-            .map((a) => a.name)
-            .join(', ');
           res.status(400).json({
-            error: `Sorry, we do not currently deliver to "${deliveryAreaRaw || 'this location'}". Approved AHAAR delivery areas are: ${activeNames}.`,
+            error: UNAVAILABLE_LOCATION_MESSAGE,
           });
           return;
         }
@@ -2024,20 +2136,24 @@ export function createApiApp(): express.Express {
           longitude: lng,
         });
 
+        const snapshotCreatedAt = new Date().toISOString();
         const deliveryAddressSnapshot: OrderAddressSnapshot = {
           addressId: String(customerInput.selectedAddressId || '').slice(0, 128),
           receiverName: receiverName.length >= 2 ? receiverName : customerName,
           receiverMobile: receiverMobile.length >= 10 ? receiverMobile : mobileNumber,
           ...(alternateMobile ? { alternateMobile } : {}),
           houseFlatNumber: flatNumber,
+          buildingName,
           streetRoad: fullAddress,
           area: approvedArea.name,
           city,
           state,
           pincode,
           landmark,
+          deliveryInstructions,
           fullFormattedAddress: formatAddressSummary({
             houseFlatNumber: flatNumber,
+            buildingName,
             streetRoad: fullAddress,
             landmark,
             area: approvedArea.name,
@@ -2053,6 +2169,7 @@ export function createApiApp(): express.Express {
           locationMismatchWarning: Boolean(
             customerInput.locationMismatchWarning || consistency.mismatch,
           ),
+          snapshotCreatedAt,
         };
 
         const deliveryLocation: DeliveryLocation | null = hasValidCoords

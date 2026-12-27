@@ -17,7 +17,7 @@ import {
   getOrderTimestampMs,
   subscribeCustomerOrders,
 } from '../lib/firestoreStore.ts';
-import { getOrderSnapshot, isSafeGoogleMapsUrl } from '../lib/location.ts';
+import { getOrderSnapshot, isValidCoordinates } from '../lib/location.ts';
 import { formatINR } from '../lib/pricing.ts';
 import type { Order, OrderItem } from '../types/ahar.ts';
 import { AuthErrorAlert, GoogleMark } from './AuthModal.tsx';
@@ -403,7 +403,13 @@ export function MyOrdersView({ onBackToShop }: { onBackToShop: () => void }) {
                     </p>
                     {(() => {
                       const snap = getOrderSnapshot(ord);
-                      const hasMaps = isSafeGoogleMapsUrl(snap.googleMapsUrl);
+                      const hasCoords = isValidCoordinates(snap.latitude, snap.longitude);
+                      const typeLabel =
+                        snap.addressType === 'office'
+                          ? 'Work'
+                          : snap.addressType === 'other'
+                            ? 'Other'
+                            : 'Home';
                       const showReceiver =
                         Boolean(snap.alternateMobile) ||
                         (snap.receiverName &&
@@ -414,22 +420,30 @@ export function MyOrdersView({ onBackToShop }: { onBackToShop: () => void }) {
                           <p className="inline-flex items-start gap-1 text-xs text-[#6B7280] dark:text-[#9CA3AF]">
                             <MapPin className="w-3.5 h-3.5 text-[#0C831F] dark:text-[#4ADE80] shrink-0 mt-0.5" aria-hidden="true" />
                             <span>
+                              <strong className="text-[#111827] dark:text-[#E5E7EB]">{typeLabel}:</strong>{' '}
                               {snap.fullFormattedAddress ||
-                                `${ord.flatNumber}, ${ord.deliveryArea}${ord.landmark ? ` (Near ${ord.landmark})` : ''}`}{' '}
+                                `${ord.flatNumber}${snap.buildingName ? `, ${snap.buildingName}` : ''}, ${ord.deliveryArea}${ord.landmark ? ` (Near ${ord.landmark})` : ''}`}{' '}
                               · {ord.deliveryTiming}
                             </span>
                           </p>
-                          <div className="flex flex-wrap items-center gap-3 text-[11px]">
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
                             {showReceiver && (
                               <span className="text-[#4B5563] dark:text-[#D1D5DB]">
                                 Receiver: <strong>{snap.receiverName}</strong> ({snap.receiverMobile})
                                 {snap.alternateMobile ? ` · Alt: ${snap.alternateMobile}` : ''}
                               </span>
                             )}
-                            {hasMaps && (
-                              <span className="inline-flex items-center gap-1 font-medium text-[#0C831F] dark:text-[#4ADE80]">
+                            {(snap.deliveryInstructions || ord.deliveryInstructions) && (
+                              <span className="text-[#4B5563] dark:text-[#9CA3AF]">
+                                Note: {snap.deliveryInstructions || ord.deliveryInstructions}
+                              </span>
+                            )}
+                            {hasCoords && (
+                              <span className="inline-flex items-center gap-1 font-mono tabular-nums text-[10.5px] text-[#0C831F] dark:text-[#4ADE80]">
                                 <ShieldCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                                <span>Delivery pin saved privately</span>
+                                <span>
+                                  {(snap.latitude as number).toFixed(5)}, {(snap.longitude as number).toFixed(5)}
+                                </span>
                               </span>
                             )}
                           </div>

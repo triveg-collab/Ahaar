@@ -108,12 +108,15 @@ export interface CustomerAddress {
   receiverMobile: string;
   alternateMobile?: string;
   houseFlatNumber: string;
+  buildingName?: string;
   streetRoad: string;
   area: string;
   city: string;
   state: string;
   pincode: string;
   landmark: string;
+  deliveryInstructions?: string;
+  formattedAddress?: string;
   latitude?: number | null;
   longitude?: number | null;
   googleMapsUrl?: string;
@@ -138,12 +141,14 @@ export interface OrderAddressSnapshot {
   receiverMobile: string;
   alternateMobile?: string;
   houseFlatNumber: string;
+  buildingName?: string;
   streetRoad: string;
   area: string;
   city: string;
   state: string;
   pincode: string;
   landmark: string;
+  deliveryInstructions?: string;
   fullFormattedAddress: string;
   addressType: AddressType;
   latitude?: number | null;
@@ -151,6 +156,7 @@ export interface OrderAddressSnapshot {
   googleMapsUrl?: string;
   locationConfirmed: boolean;
   locationMismatchWarning: boolean;
+  snapshotCreatedAt?: string;
 }
 
 export interface Order {
@@ -219,8 +225,10 @@ export interface CheckoutFormInput {
   pincode?: string;
   fullAddress: string;
   flatNumber: string;
+  buildingName?: string;
   landmark: string;
   deliveryInstructions?: string;
+  formattedAddress?: string;
   latitude?: number | null;
   longitude?: number | null;
   googleMapsUrl?: string;

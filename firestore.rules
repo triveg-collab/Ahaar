@@ -142,27 +142,30 @@ service cloud.firestore {
           'fullFormattedAddress', 'addressType', 'locationConfirmed', 'locationMismatchWarning'
         ])
         && snap.keys().hasOnly([
-          'addressId', 'receiverName', 'receiverMobile', 'alternateMobile', 'houseFlatNumber', 'streetRoad',
-          'area', 'city', 'state', 'pincode', 'landmark',
-          'fullFormattedAddress', 'addressType', 'latitude', 'longitude',
-          'googleMapsUrl', 'locationConfirmed', 'locationMismatchWarning'
+          'addressId', 'receiverName', 'receiverMobile', 'alternateMobile', 'houseFlatNumber',
+          'buildingName', 'streetRoad', 'area', 'city', 'state', 'pincode', 'landmark',
+          'deliveryInstructions', 'fullFormattedAddress', 'addressType', 'latitude', 'longitude',
+          'googleMapsUrl', 'locationConfirmed', 'locationMismatchWarning', 'snapshotCreatedAt'
         ])
         && snap.receiverName is string && snap.receiverName.size() >= 2 && snap.receiverName.size() <= 120
         && snap.receiverMobile is string && snap.receiverMobile.size() >= 10 && snap.receiverMobile.size() <= 15
         && (!snap.keys().hasAny(['alternateMobile']) || (snap.alternateMobile is string && (snap.alternateMobile.size() == 0 || (snap.alternateMobile.size() >= 10 && snap.alternateMobile.size() <= 15 && snap.alternateMobile.matches('^[0-9+\\-\\s]{10,15}$')))))
         && snap.houseFlatNumber is string && snap.houseFlatNumber.size() >= 1 && snap.houseFlatNumber.size() <= 80
+        && (!snap.keys().hasAny(['buildingName']) || (snap.buildingName is string && snap.buildingName.size() <= 120))
         && snap.streetRoad is string && snap.streetRoad.size() >= 3 && snap.streetRoad.size() <= 300
         && snap.area is string && snap.area.size() >= 2 && snap.area.size() <= 100
         && snap.city is string && snap.city.size() >= 2 && snap.city.size() <= 80
         && snap.state is string && snap.state.size() >= 2 && snap.state.size() <= 80
         && snap.pincode is string && snap.pincode.size() <= 10
-        && snap.landmark is string && snap.landmark.size() >= 1 && snap.landmark.size() <= 120
+        && snap.landmark is string && snap.landmark.size() <= 120
+        && (!snap.keys().hasAny(['deliveryInstructions']) || (snap.deliveryInstructions is string && snap.deliveryInstructions.size() <= 300))
         && snap.fullFormattedAddress is string && snap.fullFormattedAddress.size() >= 5 && snap.fullFormattedAddress.size() <= 600
         && snap.addressType in ['home', 'office', 'other']
         && (!snap.keys().hasAny(['addressId']) || (snap.addressId is string && snap.addressId.size() <= 128))
         && (!snap.keys().hasAny(['latitude']) || snap.latitude == null || (snap.latitude is number && snap.latitude >= -90 && snap.latitude <= 90))
         && (!snap.keys().hasAny(['longitude']) || snap.longitude == null || (snap.longitude is number && snap.longitude >= -180 && snap.longitude <= 180))
         && (!snap.keys().hasAny(['googleMapsUrl']) || isSafeMapsUrl(snap.googleMapsUrl))
+        && (!snap.keys().hasAny(['snapshotCreatedAt']) || (snap.snapshotCreatedAt is string && snap.snapshotCreatedAt.size() <= 40))
         && snap.locationConfirmed is bool
         && snap.locationMismatchWarning is bool;
     }
@@ -209,7 +212,7 @@ service cloud.firestore {
         && data.deliveryArea is string && data.deliveryArea.size() >= 2 && data.deliveryArea.size() <= 100
         && data.fullAddress is string && data.fullAddress.size() >= 5 && data.fullAddress.size() <= 300
         && data.flatNumber is string && data.flatNumber.size() >= 1 && data.flatNumber.size() <= 80
-        && data.landmark is string && data.landmark.size() >= 1 && data.landmark.size() <= 120
+        && data.landmark is string && data.landmark.size() <= 120
         && (!data.keys().hasAny(['deliveryInstructions']) || (data.deliveryInstructions is string && data.deliveryInstructions.size() <= 300))
         && data.deliveryTiming is string && data.deliveryTiming.size() >= 1 && data.deliveryTiming.size() <= 60
         && data.itemCount is number && data.itemCount >= 1 && data.itemCount <= 100
@@ -287,7 +290,8 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'id', 'userId', 'receiverName', 'receiverMobile', 'alternateMobile', 'houseFlatNumber',
-          'streetRoad', 'area', 'city', 'state', 'pincode', 'landmark',
+          'buildingName', 'streetRoad', 'area', 'city', 'state', 'pincode', 'landmark',
+          'deliveryInstructions', 'formattedAddress',
           'latitude', 'longitude', 'googleMapsUrl', 'addressType', 'isDefault',
           'locationConfirmed', 'locationMismatchWarning', 'createdAt', 'updatedAt'
         ])
@@ -299,12 +303,15 @@ service cloud.firestore {
         && data.receiverMobile is string && data.receiverMobile.size() >= 10 && data.receiverMobile.size() <= 15 && data.receiverMobile.matches('^[0-9+\\-\\s]{10,15}$')
         && (!data.keys().hasAny(['alternateMobile']) || (data.alternateMobile is string && (data.alternateMobile.size() == 0 || (data.alternateMobile.size() >= 10 && data.alternateMobile.size() <= 15 && data.alternateMobile.matches('^[0-9+\\-\\s]{10,15}$')))))
         && data.houseFlatNumber is string && data.houseFlatNumber.size() >= 1 && data.houseFlatNumber.size() <= 80
+        && (!data.keys().hasAny(['buildingName']) || (data.buildingName is string && data.buildingName.size() <= 120))
         && data.streetRoad is string && data.streetRoad.size() >= 3 && data.streetRoad.size() <= 220
         && data.area is string && data.area.size() >= 2 && data.area.size() <= 100
         && data.city is string && data.city.size() >= 2 && data.city.size() <= 80
         && data.state is string && data.state.size() >= 2 && data.state.size() <= 80
-        && data.pincode is string && data.pincode.size() == 6 && data.pincode.matches('^[0-9]{6}$')
-        && data.landmark is string && data.landmark.size() >= 1 && data.landmark.size() <= 120
+        && data.pincode is string && (data.pincode.size() == 0 || (data.pincode.size() == 6 && data.pincode.matches('^[0-9]{6}$')))
+        && data.landmark is string && data.landmark.size() <= 120
+        && (!data.keys().hasAny(['deliveryInstructions']) || (data.deliveryInstructions is string && data.deliveryInstructions.size() <= 300))
+        && (!data.keys().hasAny(['formattedAddress']) || (data.formattedAddress is string && data.formattedAddress.size() <= 600))
         && (!data.keys().hasAny(['latitude']) || data.latitude == null || (data.latitude is number && data.latitude >= -90 && data.latitude <= 90))
         && (!data.keys().hasAny(['longitude']) || data.longitude == null || (data.longitude is number && data.longitude >= -180 && data.longitude <= 180))
         && (!data.keys().hasAny(['googleMapsUrl']) || isSafeMapsUrl(data.googleMapsUrl))
@@ -506,8 +513,9 @@ service cloud.firestore {
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
           && incoming().diff(existing()).affectedKeys().hasOnly([
-            'receiverName', 'receiverMobile', 'alternateMobile', 'houseFlatNumber', 'streetRoad',
-            'area', 'city', 'state', 'pincode', 'landmark',
+            'receiverName', 'receiverMobile', 'alternateMobile', 'houseFlatNumber', 'buildingName',
+            'streetRoad', 'area', 'city', 'state', 'pincode', 'landmark',
+            'deliveryInstructions', 'formattedAddress',
             'latitude', 'longitude', 'googleMapsUrl', 'addressType', 'isDefault',
             'locationConfirmed', 'locationMismatchWarning', 'updatedAt'
           ]);

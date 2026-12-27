@@ -5,10 +5,8 @@ import {
   ArrowLeft,
   Briefcase,
   CheckCircle2,
-  Compass,
   Edit3,
   Home,
-  LocateFixed,
   MapPin,
   Plus,
   ShieldCheck,
@@ -26,17 +24,18 @@ import {
 import {
   buildGoogleMapsUrl,
   checkAddressGpsConsistency,
-  detectBrowserLocation,
-  evaluateServiceArea,
+  evaluateServiceLocation,
   formatAddressSummary,
   isValidCoordinates,
+  UNAVAILABLE_LOCATION_MESSAGE,
 } from '../lib/location.ts';
 import type { AddressType, CustomerAddress } from '../types/ahar.ts';
+import { AddressMapPreview } from './AddressMapPreview.tsx';
 import { AuthErrorAlert, GoogleMark } from './AuthModal.tsx';
 import {
-  LocationPermissionNotice,
-  useGeolocationPermissionStatus,
-} from './LocationPermissionNotice.tsx';
+  DeliveryLocationPicker,
+  type SelectedDeliveryLocation,
+} from './DeliveryLocationPicker.tsx';
 
 interface MyAddressesViewProps {
   onBackToShop: () => void;
@@ -49,14 +48,17 @@ interface AddressFormState {
   receiverMobile: string;
   alternateMobile: string;
   houseFlatNumber: string;
+  buildingName: string;
   streetRoad: string;
   area: string;
   city: string;
   state: string;
   pincode: string;
   landmark: string;
-  latInput: string;
-  lngInput: string;
+  deliveryInstructions: string;
+  formattedAddress: string;
+  latitude: number | null;
+  longitude: number | null;
   addressType: AddressType;
   isDefault: boolean;
   locationConfirmed: boolean;
@@ -68,24 +70,26 @@ const EMPTY_FORM: AddressFormState = {
   receiverMobile: '',
   alternateMobile: '',
   houseFlatNumber: '',
+  buildingName: '',
   streetRoad: '',
   area: '',
   city: 'Visakhapatnam',
   state: 'Andhra Pradesh',
   pincode: '',
   landmark: '',
-  latInput: '',
-  lngInput: '',
+  deliveryInstructions: '',
+  formattedAddress: '',
+  latitude: null,
+  longitude: null,
   addressType: 'home',
   isDefault: false,
   locationConfirmed: false,
 };
 
-function parseCoordInput(raw: string): number | null {
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-  const num = Number(trimmed);
-  return Number.isFinite(num) ? num : null;
+function addressLabelText(type: AddressType): string {
+  if (type === 'office') return 'Work';
+  if (type === 'other') return 'Other';
+  return 'Home';
 }
 
 function AddressTypeIcon({ type }: { type: AddressType }) {
@@ -104,26 +108,9 @@ export function MyAddressesView({
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  // Separate optional Customer Current Location (never auto-populates delivery address!)
-  const [currentLocBusy, setCurrentLocBusy] = useState(false);
-  const [currentLoc, setCurrentLoc] = useState<{
-    lat: number;
-    lng: number;
-    accuracyMeters?: number;
-  } | null>(null);
-  const [currentLocError, setCurrentLocError] = useState<string | null>(null);
-  const [currentLocErrorMeta, setCurrentLocErrorMeta] = useState<{ code?: string; embedded?: boolean }>({});
-  const [locNoticeDismissed, setLocNoticeDismissed] = useState(false);
-  const { status: geoPermissionStatus, isEmbedded: geoIsEmbedded } = useGeolocationPermissionStatus();
-
-  // Add / Edit form state
   const [formOpen, setFormOpen] = useState(false);
   const [isNew, setIsNew] = useState(true);
   const [form, setForm] = useState<AddressFormState>(EMPTY_FORM);
-  const [gpsBusy, setGpsBusy] = useState(false);
-  const [gpsError, setGpsError] = useState<string | null>(null);
-  const [gpsErrorMeta, setGpsErrorMeta] = useState<{ code?: string; embedded?: boolean }>({});
-  const [gpsInfo, setGpsInfo] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -156,14 +143,21 @@ export function MyAddressesView({
     [deliveryAreas],
   );
 
-  const formLat = parseCoordInput(form.latInput);
-  const formLng = parseCoordInput(form.lngInput);
-  const formHasValidCoords = isValidCoordinates(formLat, formLng);
-  const formMapsUrl = formHasValidCoords ? buildGoogleMapsUrl(formLat, formLng) : '';
+  const formHasValidCoords = isValidCoordinates(form.latitude, form.longitude);
+  const formMapsUrl = formHasValidCoords
+    ? buildGoogleMapsUrl(form.latitude, form.longitude)
+    : '';
 
-  const formAreaEval = useMemo(
-    () => evaluateServiceArea(form.area, deliveryAreas, form.pincode),
-    [form.area, deliveryAreas, form.pincode],
+  const formLocationEval = useMemo(
+    () =>
+      evaluateServiceLocation({
+        inputArea: form.area,
+        areas: deliveryAreas,
+        inputPincode: form.pincode,
+        latitude: formHasValidCoords ? form.latitude : null,
+        longitude: formHasValidCoords ? form.longitude : null,
+      }),
+    [form.area, deliveryAreas, form.pincode, formHasValidCoords, form.latitude, form.longitude],
   );
 
   const formConsistency = useMemo(
@@ -171,33 +165,29 @@ export function MyAddressesView({
       checkAddressGpsConsistency({
         area: form.area,
         city: form.city,
-        latitude: formHasValidCoords ? formLat : null,
-        longitude: formHasValidCoords ? formLng : null,
+        latitude: formHasValidCoords ? form.latitude : null,
+        longitude: formHasValidCoords ? form.longitude : null,
       }),
-    [form.area, form.city, formHasValidCoords, formLat, formLng],
+    [form.area, form.city, formHasValidCoords, form.latitude, form.longitude],
   );
+
+  const displayFormattedAddress = useMemo(() => {
+    const built = formatAddressSummary({
+      houseFlatNumber: form.houseFlatNumber,
+      buildingName: form.buildingName,
+      streetRoad: form.streetRoad,
+      landmark: form.landmark,
+      area: form.area,
+      city: form.city,
+      state: form.state,
+      pincode: form.pincode,
+    });
+    return built || form.formattedAddress || '';
+  }, [form]);
 
   const flashNotice = (msg: string) => {
     setNotice(msg);
     window.setTimeout(() => setNotice(null), 4000);
-  };
-
-  const handleCheckCurrentLocation = async () => {
-    setCurrentLocBusy(true);
-    setCurrentLocError(null);
-    setCurrentLocErrorMeta({});
-    const res = await detectBrowserLocation();
-    setCurrentLocBusy(false);
-    if (!res.ok || res.latitude === undefined || res.longitude === undefined) {
-      setCurrentLocError(res.errorMessage || 'Could not detect your current location.');
-      setCurrentLocErrorMeta({ code: res.errorCode, embedded: res.isEmbeddedFrame });
-      return;
-    }
-    setCurrentLoc({
-      lat: res.latitude,
-      lng: res.longitude,
-      accuracyMeters: res.accuracyMeters,
-    });
   };
 
   const openAddForm = () => {
@@ -207,82 +197,79 @@ export function MyAddressesView({
       receiverName: user?.displayName || '',
       isDefault: addresses.length === 0,
     });
-    setGpsError(null);
-    setGpsInfo(null);
     setFormError(null);
     setFormOpen(true);
   };
 
   const openEditForm = (addr: CustomerAddress) => {
     setIsNew(false);
+    const hasCoords = isValidCoordinates(addr.latitude, addr.longitude);
     setForm({
       id: addr.id,
       receiverName: addr.receiverName,
       receiverMobile: addr.receiverMobile,
       alternateMobile: addr.alternateMobile || '',
       houseFlatNumber: addr.houseFlatNumber,
+      buildingName: addr.buildingName || '',
       streetRoad: addr.streetRoad,
       area: addr.area,
       city: addr.city,
       state: addr.state,
-      pincode: addr.pincode,
-      landmark: addr.landmark,
-      latInput: isValidCoordinates(addr.latitude, addr.longitude) ? String(addr.latitude) : '',
-      lngInput: isValidCoordinates(addr.latitude, addr.longitude) ? String(addr.longitude) : '',
+      pincode: addr.pincode || '',
+      landmark: addr.landmark || '',
+      deliveryInstructions: addr.deliveryInstructions || '',
+      formattedAddress: addr.formattedAddress || '',
+      latitude: hasCoords ? (addr.latitude as number) : null,
+      longitude: hasCoords ? (addr.longitude as number) : null,
       addressType: addr.addressType || 'home',
       isDefault: Boolean(addr.isDefault),
       locationConfirmed: Boolean(addr.locationConfirmed),
     });
-    setGpsError(null);
-    setGpsInfo(null);
     setFormError(null);
     setFormOpen(true);
   };
 
-  const handleDetectDeliveryGps = async () => {
-    setGpsBusy(true);
-    setGpsError(null);
-    setGpsErrorMeta({});
-    setGpsInfo(null);
-    const res = await detectBrowserLocation();
-    setGpsBusy(false);
-    if (!res.ok || res.latitude === undefined || res.longitude === undefined) {
-      setGpsError(res.errorMessage || 'GPS location unavailable. Enter address manually.');
-      setGpsErrorMeta({ code: res.errorCode, embedded: res.isEmbeddedFrame });
-      return;
-    }
+  const handlePickerLocationChange = useCallback((loc: SelectedDeliveryLocation) => {
+    const parsed = loc.parsedFields;
     setForm((prev) => ({
       ...prev,
-      latInput: String(res.latitude),
-      lngInput: String(res.longitude),
-      locationConfirmed: false,
+      latitude: loc.latitude,
+      longitude: loc.longitude,
+      formattedAddress: loc.formattedAddress || prev.formattedAddress,
+      houseFlatNumber: parsed.houseFlatNumber || prev.houseFlatNumber,
+      buildingName: parsed.buildingName || prev.buildingName,
+      streetRoad: parsed.streetRoad || prev.streetRoad,
+      area: parsed.area || prev.area,
+      city: parsed.city || prev.city || 'Visakhapatnam',
+      state: parsed.state || prev.state || 'Andhra Pradesh',
+      pincode: parsed.pincode || prev.pincode,
+      locationConfirmed: true,
     }));
-    setGpsInfo(
-      'Delivery location captured securely and stored privately in our database and delivery sheet.',
-    );
-  };
+  }, []);
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user) return;
     setFormError(null);
 
-    const hasPartialCoords =
-      (form.latInput.trim() !== '' && form.lngInput.trim() === '') ||
-      (form.latInput.trim() === '' && form.lngInput.trim() !== '');
-    if (hasPartialCoords || (form.latInput.trim() !== '' && !formHasValidCoords)) {
-      setFormError(
-        'Captured location data looks incomplete. Please tap Clear Pin and detect your location again, or continue without GPS.',
-      );
-      return;
-    }
-    if (formHasValidCoords && !form.locationConfirmed) {
-      setFormError('Please check the box to confirm your GPS delivery pin before saving.');
+    if (form.pincode && form.pincode.replace(/\D/g, '').length !== 6) {
+      setFormError('Pincode must be 6 digits, or leave it blank.');
       return;
     }
 
     setSaving(true);
     try {
+      const formatted = formatAddressSummary({
+        houseFlatNumber: form.houseFlatNumber.trim(),
+        buildingName: form.buildingName.trim(),
+        streetRoad: form.streetRoad.trim(),
+        landmark: form.landmark.trim(),
+        area: form.area.trim(),
+        city: form.city.trim(),
+        state: form.state.trim(),
+        pincode: form.pincode.replace(/\D/g, '').slice(0, 6),
+      });
+
       await saveUserAddress(
         user.uid,
         {
@@ -291,25 +278,32 @@ export function MyAddressesView({
           receiverMobile: form.receiverMobile,
           alternateMobile: form.alternateMobile,
           houseFlatNumber: form.houseFlatNumber,
+          buildingName: form.buildingName,
           streetRoad: form.streetRoad,
           area: form.area,
           city: form.city,
           state: form.state,
           pincode: form.pincode,
           landmark: form.landmark,
-          latitude: formHasValidCoords ? formLat : null,
-          longitude: formHasValidCoords ? formLng : null,
+          deliveryInstructions: form.deliveryInstructions,
+          formattedAddress: formatted,
+          latitude: formHasValidCoords ? form.latitude : null,
+          longitude: formHasValidCoords ? form.longitude : null,
           googleMapsUrl: formMapsUrl,
           addressType: form.addressType,
           isDefault: form.isDefault,
-          locationConfirmed: form.locationConfirmed,
+          locationConfirmed: true,
         },
         isNew,
         addresses,
       );
       await loadAddresses();
       setFormOpen(false);
-      flashNotice(isNew ? 'New delivery address saved.' : 'Address updated successfully.');
+      flashNotice(
+        isNew
+          ? 'New delivery location saved.'
+          : 'Saved address updated. Past order snapshots remain unchanged.',
+      );
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Failed to save address.');
     } finally {
@@ -338,7 +332,7 @@ export function MyAddressesView({
       await deleteUserAddress(user.uid, addrId, addresses);
       setConfirmDeleteId(null);
       await loadAddresses();
-      flashNotice('Saved address deleted.');
+      flashNotice('Saved address deleted. Past order snapshots remain unchanged.');
     } catch (err) {
       setLoadError(err instanceof Error ? err.message : 'Could not delete address.');
     } finally {
@@ -357,7 +351,7 @@ export function MyAddressesView({
             Sign in to manage addresses
           </h1>
           <p className="text-sm text-[#4B5563] dark:text-[#9CA3AF] leading-relaxed">
-            Save Home, Office, or family delivery addresses with optional GPS pins for fast checkout.
+            Save Home, Work, or family delivery locations with interactive map pins for one-click checkout.
           </p>
         </div>
         <AuthErrorAlert error={authError} />
@@ -393,7 +387,7 @@ export function MyAddressesView({
             My Addresses
           </h1>
           <p className="text-xs sm:text-sm text-[#6B7280] dark:text-[#9CA3AF] mt-0.5">
-            Save multiple delivery locations for yourself or family in Visakhapatnam.
+            Search locations or drop exact map pins for yourself or family in Visakhapatnam.
           </p>
         </div>
 
@@ -418,69 +412,6 @@ export function MyAddressesView({
         </div>
       </div>
 
-      {/* Proactive Location Off / Denied Notification */}
-      {!locNoticeDismissed &&
-        (geoPermissionStatus === 'denied' ||
-          currentLocErrorMeta.code === 'denied' ||
-          gpsErrorMeta.code === 'denied') && (
-          <LocationPermissionNotice
-            blockedByPreview={
-              Boolean(currentLocErrorMeta.embedded || gpsErrorMeta.embedded || geoIsEmbedded)
-            }
-            message={gpsError || currentLocError || null}
-            busy={currentLocBusy || gpsBusy}
-            onEnable={formOpen ? handleDetectDeliveryGps : handleCheckCurrentLocation}
-            onDismiss={() => setLocNoticeDismissed(true)}
-            enableLabel="Enable Location"
-          />
-        )}
-
-      {/* Separate Optional Current Location Panel (never overwrites delivery address) */}
-      <div className="bg-white dark:bg-[#131C17] border border-[#E5E7EB] dark:border-[#26352C] rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 retail-card-shadow">
-        <div className="flex items-start gap-3 min-w-0">
-          <div className="w-9 h-9 rounded-xl bg-[#EFF6FF] dark:bg-[#172554]/50 text-[#1D4ED8] dark:text-[#93C5FD] flex items-center justify-center shrink-0">
-            <Compass className="w-4 h-4" aria-hidden="true" />
-          </div>
-          <div className="min-w-0 space-y-1">
-            <p className="text-sm font-bold text-[#111827] dark:text-white">
-              Your Current Physical Location (Optional)
-            </p>
-            <p className="text-xs text-[#6B7280] dark:text-[#9CA3AF] leading-relaxed">
-              Ordering from another city like Hyderabad for parents in Visakhapatnam? Checking your GPS here never changes your saved delivery addresses.
-            </p>
-            {currentLoc && (
-              <p className="inline-flex items-center gap-1.5 text-xs font-medium text-[#0C831F] dark:text-[#4ADE80] pt-0.5">
-                <ShieldCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                <span>Current location detected (kept private and never shown on the website).</span>
-              </p>
-            )}
-            {currentLocError && currentLocErrorMeta.code !== 'denied' && (
-              <p className="text-xs pt-0.5 text-[#B91C1C] dark:text-[#FCA5A5]">{currentLocError}</p>
-            )}
-          </div>
-        </div>
-        <button
-          type="button"
-          disabled={currentLocBusy}
-          onClick={() => {
-            setLocNoticeDismissed(false);
-            void handleCheckCurrentLocation();
-          }}
-          className="inline-flex items-center justify-center gap-1.5 px-3.5 h-9 rounded-lg border border-[#E5E7EB] dark:border-[#2C3E33] bg-[#F9FAFB] dark:bg-[#1A251F] hover:border-[#0C831F] dark:hover:border-[#22C55E] text-xs font-semibold text-[#111827] dark:text-[#F3F4F6] whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
-        >
-          <LocateFixed className="w-3.5 h-3.5 text-[#0C831F] dark:text-[#4ADE80]" aria-hidden="true" />
-          <span>
-            {currentLocBusy
-              ? 'Checking GPS...'
-              : currentLocErrorMeta.code === 'denied' || geoPermissionStatus === 'denied'
-                ? 'Enable Location'
-                : currentLocError
-                  ? 'Retry GPS'
-                  : 'Check My Location'}
-          </span>
-        </button>
-      </div>
-
       {notice && (
         <div className="p-3.5 bg-[#F0FDF4] dark:bg-[#14301E] border border-[#BBF7D0] dark:border-[#1E5631] rounded-xl text-sm text-[#166534] dark:text-[#86EFAC] flex items-center gap-2">
           <CheckCircle2 className="w-4 h-4 text-[#0C831F] dark:text-[#4ADE80] shrink-0" />
@@ -495,7 +426,7 @@ export function MyAddressesView({
         </div>
       )}
 
-      {/* Add / Edit Form */}
+      {/* Add / Edit Form with Rapido-style DeliveryLocationPicker */}
       {formOpen && (
         <form
           onSubmit={handleSave}
@@ -504,10 +435,10 @@ export function MyAddressesView({
           <div className="flex items-center justify-between border-b border-[#E5E7EB] dark:border-[#26352C] pb-3">
             <div>
               <h2 className="text-lg font-bold text-[#111827] dark:text-white">
-                {isNew ? 'Add New Delivery Address' : 'Edit Saved Address'}
+                {isNew ? 'Add New Delivery Location' : 'Edit Saved Address'}
               </h2>
               <p className="text-xs text-[#6B7280] dark:text-[#9CA3AF]">
-                You can save any address here, including out-of-area locations. Delivery orders require an active Visakhapatnam area.
+                Editing a saved address never modifies the delivery address of past orders.
               </p>
             </div>
             <button
@@ -530,7 +461,16 @@ export function MyAddressesView({
             </div>
           )}
 
-          {/* Label Selector */}
+          {/* Interactive Google Maps Search & Pin Picker */}
+          <DeliveryLocationPicker
+            deliveryAreas={deliveryAreas}
+            latitude={formHasValidCoords ? form.latitude : null}
+            longitude={formHasValidCoords ? form.longitude : null}
+            selectedAddressText={displayFormattedAddress}
+            onLocationChange={handlePickerLocationChange}
+          />
+
+          {/* Label Selector (Home / Work / Other) */}
           <div className="space-y-1.5">
             <span className="block text-xs font-semibold text-[#111827] dark:text-[#E5E7EB]">
               Address Label *
@@ -543,14 +483,14 @@ export function MyAddressesView({
                     key={type}
                     type="button"
                     onClick={() => setForm({ ...form, addressType: type })}
-                    className={`inline-flex items-center gap-1.5 px-3.5 h-9 rounded-lg text-xs font-semibold border capitalize transition-colors cursor-pointer ${
+                    className={`inline-flex items-center gap-1.5 px-3.5 h-9 rounded-lg text-xs font-semibold border transition-colors cursor-pointer ${
                       selected
                         ? 'bg-[#0C831F] text-white border-[#0C831F]'
                         : 'bg-[#F9FAFB] dark:bg-[#1A251F] text-[#374151] dark:text-[#D1D5DB] border-[#E5E7EB] dark:border-[#2C3E33] hover:border-[#0C831F]'
                     }`}
                   >
                     <AddressTypeIcon type={type} />
-                    <span>{type}</span>
+                    <span>{addressLabelText(type)}</span>
                   </button>
                 );
               })}
@@ -617,7 +557,7 @@ export function MyAddressesView({
             </div>
           </div>
 
-          {/* House / Street / Landmark */}
+          {/* House / Building */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label
@@ -633,26 +573,26 @@ export function MyAddressesView({
                 maxLength={80}
                 value={form.houseFlatNumber}
                 onChange={(e) => setForm({ ...form, houseFlatNumber: e.target.value })}
-                placeholder="e.g., Flat 302, Green Park Apts"
+                placeholder="e.g., Flat 302, D.No 12-4"
                 className="w-full px-3.5 py-2.5 text-sm bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#2C3E33] rounded-lg text-[#111827] dark:text-white focus:outline-none focus:border-[#0C831F] dark:focus:border-[#22C55E]"
               />
             </div>
 
             <div>
               <label
-                htmlFor="addr-landmark"
+                htmlFor="addr-building"
                 className="block text-xs font-semibold text-[#111827] dark:text-[#F3F4F6] mb-1.5"
               >
-                Landmark *
+                Building Name{' '}
+                <span className="font-normal text-[#6B7280] dark:text-[#9CA3AF]">(Optional)</span>
               </label>
               <input
-                id="addr-landmark"
+                id="addr-building"
                 type="text"
-                required
                 maxLength={120}
-                value={form.landmark}
-                onChange={(e) => setForm({ ...form, landmark: e.target.value })}
-                placeholder="e.g., Near Rythu Bazaar"
+                value={form.buildingName}
+                onChange={(e) => setForm({ ...form, buildingName: e.target.value })}
+                placeholder="e.g., Green Park Apartments"
                 className="w-full px-3.5 py-2.5 text-sm bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#2C3E33] rounded-lg text-[#111827] dark:text-white focus:outline-none focus:border-[#0C831F] dark:focus:border-[#22C55E]"
               />
             </div>
@@ -663,7 +603,7 @@ export function MyAddressesView({
               htmlFor="addr-street"
               className="block text-xs font-semibold text-[#111827] dark:text-[#F3F4F6] mb-1.5"
             >
-              Street / Road / Colony *
+              Street / Road *
             </label>
             <input
               id="addr-street"
@@ -696,31 +636,35 @@ export function MyAddressesView({
               className="w-full px-3.5 py-2.5 text-sm bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#2C3E33] rounded-lg text-[#111827] dark:text-white focus:outline-none focus:border-[#0C831F] dark:focus:border-[#22C55E]"
             />
 
-            {form.area.trim() !== '' && (
+            {(form.area.trim() !== '' || formHasValidCoords) && (
               <div
                 className={`p-2.5 rounded-lg text-xs flex flex-wrap items-center justify-between gap-2 border ${
-                  formAreaEval.status === 'exact'
+                  formLocationEval.status === 'exact'
                     ? 'bg-[#F0FDF4] dark:bg-[#14301E] border-[#BBF7D0] dark:border-[#1E5631] text-[#166534] dark:text-[#86EFAC]'
-                    : formAreaEval.status === 'fuzzy_suggestion'
+                    : formLocationEval.status === 'fuzzy_suggestion'
                       ? 'bg-[#FFFBEB] dark:bg-[#451A03]/40 border-[#FDE68A] dark:border-[#92400E] text-[#92400E] dark:text-[#FCD34D]'
-                      : 'bg-[#F9FAFB] dark:bg-[#1A251F] border-[#E5E7EB] dark:border-[#2C3E33] text-[#4B5563] dark:text-[#D1D5DB]'
+                      : 'bg-[#FEF2F2] dark:bg-[#2C1616] border-[#FECACA] dark:border-[#7F1D1D] text-[#991B1B] dark:text-[#FCA5A5]'
                 }`}
               >
-                <span className="leading-snug">{formAreaEval.message}</span>
-                {formAreaEval.status === 'fuzzy_suggestion' && formAreaEval.suggestedArea && (
+                <span className="leading-snug">
+                  {formLocationEval.status === 'exact' || formLocationEval.status === 'fuzzy_suggestion'
+                    ? formLocationEval.message
+                    : UNAVAILABLE_LOCATION_MESSAGE}
+                </span>
+                {formLocationEval.status === 'fuzzy_suggestion' && formLocationEval.suggestedArea && (
                   <button
                     type="button"
                     onClick={() =>
                       setForm((prev) => ({
                         ...prev,
-                        area: formAreaEval.suggestedArea!.name,
-                        city: formAreaEval.suggestedArea!.city || prev.city,
-                        pincode: prev.pincode || formAreaEval.suggestedArea!.pincode || '',
+                        area: formLocationEval.suggestedArea!.name,
+                        city: formLocationEval.suggestedArea!.city || prev.city,
+                        pincode: prev.pincode || formLocationEval.suggestedArea!.pincode || '',
                       }))
                     }
                     className="px-2.5 py-1 rounded-md bg-[#0C831F] text-white font-semibold cursor-pointer shrink-0"
                   >
-                    Use &ldquo;{formAreaEval.suggestedArea.name}&rdquo;
+                    Use &ldquo;{formLocationEval.suggestedArea.name}&rdquo;
                   </button>
                 )}
               </div>
@@ -740,7 +684,7 @@ export function MyAddressesView({
                     }))
                   }
                   className={`px-2.5 py-1 text-[11px] font-medium rounded-md border cursor-pointer transition-colors ${
-                    formAreaEval.matchedArea?.id === area.id && formAreaEval.status === 'exact'
+                    formLocationEval.matchedArea?.id === area.id && formLocationEval.status === 'exact'
                       ? 'bg-[#0C831F] text-white border-[#0C831F]'
                       : 'bg-[#F9FAFB] dark:bg-[#1A251F] text-[#4B5563] dark:text-[#D1D5DB] border-[#E5E7EB] dark:border-[#2C3E33] hover:border-[#0C831F]'
                   }`}
@@ -758,7 +702,7 @@ export function MyAddressesView({
                 htmlFor="addr-city"
                 className="block text-xs font-semibold text-[#111827] dark:text-[#F3F4F6] mb-1.5"
               >
-                City *
+                City / Town *
               </label>
               <input
                 id="addr-city"
@@ -792,13 +736,12 @@ export function MyAddressesView({
                 htmlFor="addr-pincode"
                 className="block text-xs font-semibold text-[#111827] dark:text-[#F3F4F6] mb-1.5"
               >
-                Pincode *
+                Pincode <span className="font-normal text-[#6B7280]">(Optional)</span>
               </label>
               <input
                 id="addr-pincode"
                 type="text"
                 inputMode="numeric"
-                required
                 maxLength={6}
                 value={form.pincode}
                 onChange={(e) =>
@@ -810,112 +753,83 @@ export function MyAddressesView({
             </div>
           </div>
 
-          {/* Delivery GPS Pin (Optional — coordinates hidden from website, stored privately in DB & Sheet) */}
-          <div className="p-4 bg-[#F9FAFB] dark:bg-[#18231D] border border-[#E5E7EB] dark:border-[#26352C] rounded-xl space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <p className="text-xs font-bold text-[#111827] dark:text-white">
-                  Delivery Location Pin (Optional)
-                </p>
-                <p className="text-[11px] text-[#6B7280] dark:text-[#9CA3AF]">
-                  Tap Detect My Location only if you are at this delivery address. Exact coordinates are never shown on the website — they are stored privately in our database and delivery sheet only.
-                </p>
-              </div>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  disabled={gpsBusy}
-                  onClick={() => {
-                    setLocNoticeDismissed(false);
-                    void handleDetectDeliveryGps();
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3 h-8 rounded-lg bg-[#0C831F] hover:bg-[#0A6E1A] text-white text-xs font-semibold cursor-pointer disabled:opacity-60"
-                >
-                  <LocateFixed className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>
-                    {gpsBusy
-                      ? 'Detecting...'
-                      : formHasValidCoords
-                        ? 'Update Location Pin'
-                        : gpsErrorMeta.code === 'denied' || geoPermissionStatus === 'denied'
-                          ? 'Enable Location'
-                          : 'Detect My Location'}
-                  </span>
-                </button>
-                {(form.latInput || form.lngInput) && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setForm((prev) => ({
-                        ...prev,
-                        latInput: '',
-                        lngInput: '',
-                        locationConfirmed: false,
-                      }));
-                      setGpsInfo(null);
-                      setGpsError(null);
-                      setGpsErrorMeta({});
-                    }}
-                    className="px-2.5 h-8 rounded-lg border border-[#E5E7EB] dark:border-[#2C3E33] text-xs font-medium text-[#4B5563] dark:text-[#D1D5DB] hover:text-[#DC2626] cursor-pointer"
-                  >
-                    Clear Pin
-                  </button>
-                )}
-              </div>
+          {/* Landmark & Delivery Instructions (Optional) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label
+                htmlFor="addr-landmark"
+                className="block text-xs font-semibold text-[#111827] dark:text-[#F3F4F6] mb-1.5"
+              >
+                Nearby Landmark{' '}
+                <span className="font-normal text-[#6B7280] dark:text-[#9CA3AF]">(Optional)</span>
+              </label>
+              <input
+                id="addr-landmark"
+                type="text"
+                maxLength={120}
+                value={form.landmark}
+                onChange={(e) => setForm({ ...form, landmark: e.target.value })}
+                placeholder="e.g., Near Rythu Bazaar"
+                className="w-full px-3.5 py-2.5 text-sm bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#2C3E33] rounded-lg text-[#111827] dark:text-white focus:outline-none focus:border-[#0C831F] dark:focus:border-[#22C55E]"
+              />
             </div>
 
-            {gpsInfo && !formHasValidCoords && (
-              <p className="text-xs text-[#0C831F] dark:text-[#4ADE80] font-medium">{gpsInfo}</p>
-            )}
-
-            {gpsError && gpsErrorMeta.code !== 'denied' && (
-              <p className="text-xs text-[#B91C1C] dark:text-[#FCA5A5]">{gpsError}</p>
-            )}
-
-            {gpsErrorMeta.code === 'denied' && locNoticeDismissed && (
-              <LocationPermissionNotice
-                blockedByPreview={Boolean(gpsErrorMeta.embedded || geoIsEmbedded)}
-                message={gpsError}
-                busy={gpsBusy}
-                onEnable={handleDetectDeliveryGps}
-                enableLabel="Enable Location"
-              />
-            )}
-
-            {formHasValidCoords && (
-              <div className="space-y-2.5 pt-0.5">
-                <div className="p-2.5 rounded-lg bg-[#F0FDF4] dark:bg-[#14301E] border border-[#BBF7D0] dark:border-[#1E5631] flex items-center gap-2 text-xs text-[#166534] dark:text-[#86EFAC] font-medium">
-                  <ShieldCheck className="w-4 h-4 shrink-0 text-[#0C831F] dark:text-[#4ADE80]" aria-hidden="true" />
-                  <span>
-                    Delivery location pin captured privately (hidden on website; saved directly to database &amp; delivery sheet).
-                  </span>
-                </div>
-                <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#111827] dark:text-[#F3F4F6] cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={form.locationConfirmed}
-                    onChange={(e) =>
-                      setForm({ ...form, locationConfirmed: e.target.checked })
-                    }
-                    className="accent-[#0C831F]"
-                  />
-                  <span>I confirm this captured location matches the delivery address</span>
-                </label>
-              </div>
-            )}
-
-            {formConsistency.mismatch && (
-              <div
-                role="alert"
-                className="p-3 bg-[#FFFBEB] dark:bg-[#451A03]/45 border border-[#FDE68A] dark:border-[#92400E] rounded-lg text-xs text-[#92400E] dark:text-[#FCD34D] flex items-start gap-2"
+            <div>
+              <label
+                htmlFor="addr-instructions"
+                className="block text-xs font-semibold text-[#111827] dark:text-[#F3F4F6] mb-1.5"
               >
-                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
-                <span>
-                  {formConsistency.message}
-                  {formConsistency.distanceKm ? ` (Pin is ~${formConsistency.distanceKm} km away.)` : ''}
-                </span>
-              </div>
-            )}
+                Additional Delivery Instructions{' '}
+                <span className="font-normal text-[#6B7280] dark:text-[#9CA3AF]">(Optional)</span>
+              </label>
+              <input
+                id="addr-instructions"
+                type="text"
+                maxLength={220}
+                value={form.deliveryInstructions}
+                onChange={(e) => setForm({ ...form, deliveryInstructions: e.target.value })}
+                placeholder="e.g., Leave at security gate or call on arrival"
+                className="w-full px-3.5 py-2.5 text-sm bg-[#F9FAFB] dark:bg-[#1A251F] border border-[#E5E7EB] dark:border-[#2C3E33] rounded-lg text-[#111827] dark:text-white focus:outline-none focus:border-[#0C831F] dark:focus:border-[#22C55E]"
+              />
+            </div>
+          </div>
+
+          {formConsistency.mismatch && (
+            <div
+              role="alert"
+              className="p-3 bg-[#FFFBEB] dark:bg-[#451A03]/45 border border-[#FDE68A] dark:border-[#92400E] rounded-lg text-xs text-[#92400E] dark:text-[#FCD34D] flex items-start gap-2"
+            >
+              <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+              <span>
+                {formConsistency.message}
+                {formConsistency.distanceKm ? ` (Pin is ~${formConsistency.distanceKm} km away.)` : ''}
+              </span>
+            </div>
+          )}
+
+          {/* Selected Address Summary & Coordinates Preview */}
+          <div className="p-3.5 rounded-xl bg-[#F9FAFB] dark:bg-[#18231D] border border-[#E5E7EB] dark:border-[#26352C] grid grid-cols-1 sm:grid-cols-12 gap-3 items-center">
+            <div className="sm:col-span-5">
+              <AddressMapPreview
+                latitude={formHasValidCoords ? form.latitude : null}
+                longitude={formHasValidCoords ? form.longitude : null}
+                area={form.area}
+                label={addressLabelText(form.addressType)}
+                heightClass="h-24"
+              />
+            </div>
+            <div className="sm:col-span-7 space-y-1 text-xs">
+              <p className="font-bold uppercase tracking-wider text-[10.5px] text-[#6B7280] dark:text-[#9CA3AF]">
+                Selected Address Preview
+              </p>
+              <p className="font-semibold text-[#111827] dark:text-white leading-snug">
+                {displayFormattedAddress || 'Select a location on the map or fill in the address above'}
+              </p>
+              <p className="font-mono tabular-nums text-[11px] text-[#4B5563] dark:text-[#9CA3AF]">
+                Lat: {formHasValidCoords ? form.latitude!.toFixed(6) : '—'} · Lng:{' '}
+                {formHasValidCoords ? form.longitude!.toFixed(6) : '—'}
+              </p>
+            </div>
           </div>
 
           <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#111827] dark:text-[#E5E7EB] cursor-pointer">
@@ -939,9 +853,16 @@ export function MyAddressesView({
             <button
               type="submit"
               disabled={saving}
-              className="px-5 h-10 rounded-lg bg-[#0C831F] hover:bg-[#0A6E1A] text-white text-xs sm:text-sm font-semibold cursor-pointer disabled:opacity-60"
+              className="px-6 h-10 rounded-lg bg-[#0C831F] hover:bg-[#0A6E1A] text-white text-xs sm:text-sm font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
             >
-              {saving ? 'Saving...' : isNew ? 'Save Address' : 'Update Address'}
+              <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
+              <span>
+                {saving
+                  ? 'Saving...'
+                  : isNew
+                    ? 'Confirm Delivery Location'
+                    : 'Update Saved Address'}
+              </span>
             </button>
           </div>
         </form>
@@ -953,7 +874,7 @@ export function MyAddressesView({
           {[1, 2].map((i) => (
             <div
               key={i}
-              className="h-44 bg-white dark:bg-[#131C17] border border-[#E5E7EB] dark:border-[#26352C] rounded-2xl animate-pulse"
+              className="h-56 bg-white dark:bg-[#131C17] border border-[#E5E7EB] dark:border-[#26352C] rounded-2xl animate-pulse"
             />
           ))}
         </div>
@@ -964,7 +885,7 @@ export function MyAddressesView({
             No saved addresses yet
           </h2>
           <p className="text-sm text-[#6B7280] dark:text-[#9CA3AF] max-w-md mx-auto">
-            Add your Home, Office, or family delivery location once for faster checkout and accurate delivery pinning.
+            Add your Home, Work, or family delivery location once for fast one-click checkout.
           </p>
           <button
             type="button"
@@ -978,57 +899,68 @@ export function MyAddressesView({
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {addresses.map((addr) => {
-            const areaEval = evaluateServiceArea(addr.area, deliveryAreas, addr.pincode);
-            const hasCoords = isValidCoordinates(addr.latitude, addr.longitude);
-            const fullText = formatAddressSummary({
-              houseFlatNumber: addr.houseFlatNumber,
-              streetRoad: addr.streetRoad,
-              landmark: addr.landmark,
-              area: addr.area,
-              city: addr.city,
-              state: addr.state,
-              pincode: addr.pincode,
+            const areaEval = evaluateServiceLocation({
+              inputArea: addr.area,
+              areas: deliveryAreas,
+              inputPincode: addr.pincode,
+              latitude: addr.latitude,
+              longitude: addr.longitude,
             });
+            const hasCoords = isValidCoordinates(addr.latitude, addr.longitude);
+            const fullText =
+              addr.formattedAddress ||
+              formatAddressSummary({
+                houseFlatNumber: addr.houseFlatNumber,
+                buildingName: addr.buildingName,
+                streetRoad: addr.streetRoad,
+                landmark: addr.landmark,
+                area: addr.area,
+                city: addr.city,
+                state: addr.state,
+                pincode: addr.pincode,
+              });
             const isDeleting = confirmDeleteId === addr.id;
             const isBusy = busyId === addr.id;
 
             return (
               <article
                 key={addr.id}
-                className={`bg-white dark:bg-[#131C17] border rounded-2xl p-5 flex flex-col justify-between gap-4 retail-card-shadow ${
+                className={`bg-white dark:bg-[#131C17] border rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-4 retail-card-shadow ${
                   addr.isDefault
                     ? 'border-[#0C831F] dark:border-[#22C55E]'
                     : 'border-[#E5E7EB] dark:border-[#26352C]'
                 }`}
               >
-                <div className="space-y-2.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-[11px] font-bold uppercase tracking-wide bg-[#F3F4F6] dark:bg-[#1A251F] text-[#111827] dark:text-[#F3F4F6]">
-                        <AddressTypeIcon type={addr.addressType} />
-                        <span>{addr.addressType}</span>
+                <div className="space-y-3">
+                  <AddressMapPreview
+                    latitude={addr.latitude}
+                    longitude={addr.longitude}
+                    area={addr.area}
+                    label={addressLabelText(addr.addressType)}
+                    heightClass="h-28"
+                  />
+
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-[11px] font-bold uppercase tracking-wide bg-[#F3F4F6] dark:bg-[#1A251F] text-[#111827] dark:text-[#F3F4F6]">
+                      <AddressTypeIcon type={addr.addressType} />
+                      <span>{addressLabelText(addr.addressType)}</span>
+                    </span>
+                    {addr.isDefault && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-[#DCFCE7] dark:bg-[#14301E] text-[#166534] dark:text-[#4ADE80]">
+                        <Star className="w-3 h-3 fill-current" aria-hidden="true" />
+                        <span>Default</span>
                       </span>
-                      {addr.isDefault && (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-[#DCFCE7] dark:bg-[#14301E] text-[#166534] dark:text-[#4ADE80]">
-                          <Star className="w-3 h-3 fill-current" aria-hidden="true" />
-                          <span>Default</span>
-                        </span>
-                      )}
-                      {areaEval.status === 'exact' ? (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-[#ECFDF3] dark:bg-[#13261B] text-[#0C831F] dark:text-[#4ADE80]">
-                          <ShieldCheck className="w-3 h-3" aria-hidden="true" />
-                          <span>Deliverable</span>
-                        </span>
-                      ) : areaEval.status === 'fuzzy_suggestion' ? (
-                        <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-[#FFFBEB] dark:bg-[#451A03]/50 text-[#B45309] dark:text-[#FCD34D]">
-                          Verify Area Spelling
-                        </span>
-                      ) : (
-                        <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-[#FEF2F2] dark:bg-[#2C1616] text-[#991B1B] dark:text-[#FCA5A5]">
-                          Outside Service Area
-                        </span>
-                      )}
-                    </div>
+                    )}
+                    {areaEval.status === 'exact' ? (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-[#ECFDF3] dark:bg-[#13261B] text-[#0C831F] dark:text-[#4ADE80]">
+                        <ShieldCheck className="w-3 h-3" aria-hidden="true" />
+                        <span>Deliverable</span>
+                      </span>
+                    ) : (
+                      <span className="px-2 py-0.5 rounded-md text-[11px] font-semibold bg-[#FEF2F2] dark:bg-[#2C1616] text-[#991B1B] dark:text-[#FCA5A5]">
+                        Outside Service Area
+                      </span>
+                    )}
                   </div>
 
                   <div>
@@ -1045,18 +977,17 @@ export function MyAddressesView({
                     {fullText}
                   </p>
 
-                  {addr.locationMismatchWarning && (
-                    <p className="text-[11px] font-medium text-[#B45309] dark:text-[#FCD34D] inline-flex items-start gap-1">
-                      <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" aria-hidden="true" />
-                      <span>Address and GPS pin may not match — review before ordering.</span>
+                  {addr.deliveryInstructions && (
+                    <p className="text-[11px] text-[#6B7280] dark:text-[#9CA3AF]">
+                      Instructions: {addr.deliveryInstructions}
                     </p>
                   )}
 
                   {hasCoords && (
-                    <div className="flex flex-wrap items-center gap-1.5 text-[11px] pt-0.5 text-[#0C831F] dark:text-[#4ADE80] font-medium">
-                      <ShieldCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                      <span>Location pin saved privately</span>
-                    </div>
+                    <p className="text-[11px] font-mono tabular-nums text-[#4B5563] dark:text-[#9CA3AF]">
+                      Lat: {(addr.latitude as number).toFixed(6)} · Lng:{' '}
+                      {(addr.longitude as number).toFixed(6)}
+                    </p>
                   )}
                 </div>
 

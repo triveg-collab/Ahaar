@@ -182,7 +182,7 @@ export function evaluateServiceArea(
 
   return {
     status: 'unavailable',
-    message: `Sorry, AHAAR does not currently deliver to "${inputArea}". You can still save this address in My Addresses, but delivery orders require an active Visakhapatnam service area.`,
+    message: 'Sorry! AHAAR delivery is currently unavailable at this location.',
   };
 }
 
@@ -248,10 +248,10 @@ export function haversineDistanceKm(
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
 
-// Reference centroids strictly for warning about possible GPS vs typed-address mismatch.
-// NEVER stored as customer coordinates!
-const VISAKHAPATNAM_CITY_CENTER = { lat: 17.7231, lng: 83.3013 };
-const NEIGHBORHOOD_REFERENCE_CENTROIDS: Record<string, { lat: number; lng: number }> = {
+// Reference centroids used for coordinate-based service-area geofencing and map display defaults.
+export const VISAKHAPATNAM_CITY_CENTER = { lat: 17.7385, lng: 83.3216 };
+export const SERVICE_AREA_MAX_RADIUS_KM = 4.5;
+export const NEIGHBORHOOD_REFERENCE_CENTROIDS: Record<string, { lat: number; lng: number }> = {
   maddilapalem: { lat: 17.7385, lng: 83.3216 },
   mvpcolony: { lat: 17.7445, lng: 83.3372 },
   shivajipalem: { lat: 17.7393, lng: 83.3304 },
@@ -262,6 +262,160 @@ const NEIGHBORHOOD_REFERENCE_CENTROIDS: Record<string, { lat: number; lng: numbe
   seethammadhara: { lat: 17.7438, lng: 83.3095 },
   kmrcolony: { lat: 17.7347, lng: 83.3198 },
 };
+
+export const UNAVAILABLE_LOCATION_MESSAGE =
+  'Sorry! AHAAR delivery is currently unavailable at this location.';
+
+export function getAreaReferenceCoords(areaName: string): { lat: number; lng: number } | null {
+  const key = compactLocationText(areaName);
+  return NEIGHBORHOOD_REFERENCE_CENTROIDS[key] || null;
+}
+
+/**
+ * Coordinate-first service area validation.
+ * Uses Haversine distance against active delivery area centroids when valid coordinates exist,
+ * falling back to normalized area-name matching when coordinates are absent.
+ */
+export function evaluateServiceLocation(params: {
+  inputArea: string;
+  areas: DeliveryArea[];
+  inputPincode?: string;
+  latitude?: number | null;
+  longitude?: number | null;
+}): ServiceAreaEvaluation & { distanceKm?: number; validatedBy: 'coordinates' | 'area_name' } {
+  const { inputArea, areas, inputPincode, latitude, longitude } = params;
+  const hasCoords = isValidCoordinates(latitude, longitude);
+
+  if (hasCoords) {
+    const lat = latitude as number;
+    const lng = longitude as number;
+
+    let nearestActive: { area: DeliveryArea; dist: number } | null = null;
+    let nearestInactive: { area: DeliveryArea; dist: number } | null = null;
+
+    for (const area of areas) {
+      const center = getAreaReferenceCoords(area.name);
+      if (!center) continue;
+      const dist = haversineDistanceKm(lat, lng, center.lat, center.lng);
+      if (area.isActive) {
+        if (!nearestActive || dist < nearestActive.dist) {
+          nearestActive = { area, dist };
+        }
+      } else if (!nearestInactive || dist < nearestInactive.dist) {
+        nearestInactive = { area, dist };
+      }
+    }
+
+    if (nearestActive && nearestActive.dist <= SERVICE_AREA_MAX_RADIUS_KM) {
+      // Prefer the user's typed area if it also resolves to an active area within the radius
+      const typedEval = evaluateServiceArea(inputArea, areas, inputPincode);
+      const preferred =
+        typedEval.status === 'exact' && typedEval.matchedArea
+          ? typedEval.matchedArea
+          : nearestActive.area;
+      return {
+        status: 'exact',
+        matchedArea: preferred,
+        distanceKm: Math.round(nearestActive.dist * 100) / 100,
+        validatedBy: 'coordinates',
+        message: `Delivery available near ${preferred.name} (${nearestActive.dist.toFixed(1)} km from hub).`,
+      };
+    }
+
+    if (nearestInactive && nearestInactive.dist <= 3.0) {
+      return {
+        status: 'inactive',
+        matchedArea: nearestInactive.area,
+        distanceKm: Math.round(nearestInactive.dist * 100) / 100,
+        validatedBy: 'coordinates',
+        message: UNAVAILABLE_LOCATION_MESSAGE,
+      };
+    }
+
+    // Also allow if active areas have no known centroids at all (custom admin areas)
+    const anyKnownCentroid = areas.some((a) => a.isActive && Boolean(getAreaReferenceCoords(a.name)));
+    if (anyKnownCentroid) {
+      return {
+        status: 'unavailable',
+        distanceKm: nearestActive ? Math.round(nearestActive.dist * 100) / 100 : undefined,
+        validatedBy: 'coordinates',
+        message: UNAVAILABLE_LOCATION_MESSAGE,
+      };
+    }
+  }
+
+  const nameEval = evaluateServiceArea(inputArea, areas, inputPincode);
+  return {
+    ...nameEval,
+    validatedBy: 'area_name',
+    message: nameEval.status === 'unavailable' ? UNAVAILABLE_LOCATION_MESSAGE : nameEval.message,
+  };
+}
+
+export interface ParsedAddressFields {
+  houseFlatNumber?: string;
+  buildingName?: string;
+  streetRoad?: string;
+  area?: string;
+  city?: string;
+  state?: string;
+  pincode?: string;
+  formattedAddress?: string;
+}
+
+/**
+ * Extracts structured address fields from Google Places (New) or Geocoding API address components.
+ */
+export function parseAddressComponents(
+  components: Array<{
+    longText?: string;
+    shortText?: string;
+    long_name?: string;
+    short_name?: string;
+    types?: string[];
+  }> = [],
+  formattedAddress?: string,
+): ParsedAddressFields {
+  const findFirst = (...targetTypes: string[]): string => {
+    for (const type of targetTypes) {
+      const match = components.find((c) => Array.isArray(c.types) && c.types.includes(type));
+      if (match) {
+        const val = match.longText || match.long_name || match.shortText || match.short_name || '';
+        if (val.trim()) return val.trim();
+      }
+    }
+    return '';
+  };
+
+  const subpremise = findFirst('subpremise');
+  const streetNumber = findFirst('street_number');
+  const premise = findFirst('premise');
+  const route = findFirst('route');
+  const sublocality = findFirst(
+    'sublocality_level_2',
+    'sublocality_level_1',
+    'neighborhood',
+    'sublocality',
+  );
+  const city = findFirst('locality', 'administrative_area_level_2', 'postal_town');
+  const state = findFirst('administrative_area_level_1');
+  const pincode = findFirst('postal_code').replace(/\D/g, '').slice(0, 6);
+
+  const houseFlatNumber = subpremise || streetNumber || '';
+  const buildingName = premise || '';
+  const streetRoad = [route, findFirst('sublocality_level_3')].filter(Boolean).join(', ');
+
+  return {
+    houseFlatNumber: houseFlatNumber || undefined,
+    buildingName: buildingName || undefined,
+    streetRoad: streetRoad || undefined,
+    area: sublocality || undefined,
+    city: city || undefined,
+    state: state || undefined,
+    pincode: pincode || undefined,
+    formattedAddress: formattedAddress?.trim() || undefined,
+  };
+}
 
 export const MISMATCH_WARNING_MESSAGE =
   'Your address and map location may not match. Please verify your delivery location.';
@@ -449,6 +603,7 @@ export function detectBrowserLocation(timeoutMs = 12000): Promise<GpsResult> {
 
 export function formatAddressSummary(parts: {
   houseFlatNumber: string;
+  buildingName?: string;
   streetRoad: string;
   landmark?: string;
   area: string;
@@ -458,6 +613,7 @@ export function formatAddressSummary(parts: {
 }): string {
   return [
     parts.houseFlatNumber,
+    parts.buildingName,
     parts.streetRoad,
     parts.landmark ? `Near ${parts.landmark}` : '',
     parts.area,

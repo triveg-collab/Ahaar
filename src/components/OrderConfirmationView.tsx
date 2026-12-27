@@ -10,9 +10,10 @@ import {
   Receipt,
   Share2,
 } from 'lucide-react';
-import { getOrderSnapshot, isSafeGoogleMapsUrl } from '../lib/location.ts';
+import { getOrderSnapshot, isSafeGoogleMapsUrl, isValidCoordinates } from '../lib/location.ts';
 import { formatINR } from '../lib/pricing.ts';
 import type { Order } from '../types/ahar.ts';
+import { AddressMapPreview } from './AddressMapPreview.tsx';
 import { OrderProgressStepper } from './OrderProgressStepper.tsx';
 
 interface OrderConfirmationViewProps {
@@ -100,13 +101,21 @@ export function OrderConfirmationView({
             {(() => {
               const snap = getOrderSnapshot(order);
               const hasMaps = isSafeGoogleMapsUrl(snap.googleMapsUrl);
+              const hasCoords = isValidCoordinates(snap.latitude, snap.longitude);
+              const typeLabel =
+                snap.addressType === 'office'
+                  ? 'Work'
+                  : snap.addressType === 'other'
+                    ? 'Other'
+                    : 'Home';
               return (
-                <div className="space-y-1.5">
+                <div className="space-y-2">
                   <div className="flex items-start gap-1.5 text-xs text-[#4B5563] dark:text-[#D1D5DB]">
                     <MapPin className="w-3.5 h-3.5 text-[#0C831F] dark:text-[#4ADE80] shrink-0 mt-0.5" aria-hidden="true" />
                     <span>
+                      <strong className="text-[#111827] dark:text-white">{typeLabel}:</strong>{' '}
                       {snap.fullFormattedAddress ||
-                        `${order.flatNumber}, ${order.fullAddress}, near ${order.landmark}, ${order.deliveryArea}`}
+                        `${order.flatNumber}${snap.buildingName ? `, ${snap.buildingName}` : ''}, ${order.fullAddress}${order.landmark ? `, near ${order.landmark}` : ''}, ${order.deliveryArea}`}
                     </span>
                   </div>
                   {(snap.receiverName !== order.customerName ||
@@ -116,6 +125,26 @@ export function OrderConfirmationView({
                       Receiver: <strong className="text-[#111827] dark:text-white">{snap.receiverName}</strong> ({snap.receiverMobile})
                       {snap.alternateMobile ? ` · Alt: ${snap.alternateMobile}` : ''}
                     </p>
+                  )}
+                  {(snap.deliveryInstructions || order.deliveryInstructions) && (
+                    <p className="text-[11px] text-[#4B5563] dark:text-[#D1D5DB]">
+                      Instructions: {snap.deliveryInstructions || order.deliveryInstructions}
+                    </p>
+                  )}
+                  {hasCoords && (
+                    <>
+                      <AddressMapPreview
+                        latitude={snap.latitude}
+                        longitude={snap.longitude}
+                        area={snap.area}
+                        label={typeLabel}
+                        heightClass="h-24"
+                      />
+                      <p className="font-mono tabular-nums text-[10.5px] text-[#4B5563] dark:text-[#9CA3AF]">
+                        Snapshot Lat: {(snap.latitude as number).toFixed(6)} · Lng:{' '}
+                        {(snap.longitude as number).toFixed(6)}
+                      </p>
+                    </>
                   )}
                   {hasMaps && (
                     <a
