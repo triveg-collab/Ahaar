@@ -1,6 +1,7 @@
-import { Leaf, Snowflake, Volume2, VolumeX } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { Leaf, Music2, Snowflake, Volume2, VolumeX } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTheme } from '../context/ThemeContext.tsx';
+import { getIdleTrackName } from '../lib/idleMusic.ts';
 
 interface WinterSnowCanvasProps {
   enabled: boolean;
@@ -9,8 +10,7 @@ interface WinterSnowCanvasProps {
 
 /**
  * Zero-lag GPU-composited CSS snowfall overlay.
- * Light-weight flake count on phones for smooth scrolling on every device.
- * Renders crisp icy-white snow in dark mode and black snow in light mode.
+ * Renders crisp icy-white snow in dark mode and subtle black snow in light/calm modes.
  */
 export function WinterSnowCanvas({ enabled, intensify = false }: WinterSnowCanvasProps) {
   const { theme } = useTheme();
@@ -35,7 +35,7 @@ export function WinterSnowCanvas({ enabled, intensify = false }: WinterSnowCanva
     <div
       aria-hidden="true"
       className={`fixed inset-0 z-[15] pointer-events-none overflow-hidden transition-opacity duration-500 ${
-        intensify ? (isDark ? 'opacity-70' : 'opacity-65') : isDark ? 'opacity-40' : 'opacity-45'
+        intensify ? (isDark ? 'opacity-55' : 'opacity-45') : isDark ? 'opacity-38' : 'opacity-42'
       }`}
     >
       {flakes.map((f) => (
@@ -54,7 +54,7 @@ export function WinterSnowCanvas({ enabled, intensify = false }: WinterSnowCanva
           {f.crystal ? (
             <span
               className={`block text-[10px] leading-none ${
-                isDark ? 'text-sky-100/85' : 'text-black/80'
+                isDark ? 'text-sky-100/85' : 'text-black/75'
               }`}
             >
               ❄
@@ -62,7 +62,7 @@ export function WinterSnowCanvas({ enabled, intensify = false }: WinterSnowCanva
           ) : (
             <span
               className={`block w-full h-full rounded-full ${
-                isDark ? 'bg-sky-50/80' : 'bg-black/75'
+                isDark ? 'bg-sky-50/80' : 'bg-black/70'
               }`}
             />
           )}
@@ -79,16 +79,13 @@ interface SearchBarIdleAnimationProps {
 
 const SEARCH_DEW_LABELS = [
   'Morning dew · Fresh harvest',
+  'Sunlit garden breeze',
   'Picked before sunrise',
   'Evening delivery 5–9 PM',
-  'Crisp greens, weighed live',
   'Direct from local Vizag farms',
   'Tap anywhere to search',
 ];
 
-/**
- * Clean, cozy search-bar idle indicator (zero WebGL overhead so phones stay buttery smooth).
- */
 export function SearchBarIdleAnimation({ visible, sceneIndex }: SearchBarIdleAnimationProps) {
   const { theme } = useTheme();
   const isDark = theme === 'dark';
@@ -101,7 +98,7 @@ export function SearchBarIdleAnimation({ visible, sceneIndex }: SearchBarIdleAni
     <div
       aria-hidden="true"
       className={`pointer-events-none absolute inset-0 pl-11 pr-4 rounded-2xl overflow-hidden flex items-center transition-colors duration-500 ${
-        isDark ? 'bg-[#17261C]/96' : 'bg-[#E8F1EA]/98'
+        isDark ? 'bg-[#17261C]/96' : 'bg-[#E3EFE4]/98'
       }`}
     >
       <span
@@ -128,62 +125,344 @@ interface ScreenIdleOverlayProps {
   onDisableAnimations?: () => void;
 }
 
-function BotanicalLeafSvg({ variant }: { variant: number }) {
-  if (variant === 0) {
-    return (
-      <svg viewBox="0 0 40 40" fill="none" className="w-full h-full">
-        <path
-          d="M7 33C7 17 16 7 33 7C32 23 22 33 7 33Z"
-          fill="currentColor"
-        />
-        <path
-          d="M10 30C16 22 22 16 29 11"
-          stroke="rgba(255,255,255,0.42)"
-          strokeWidth="1.3"
-          strokeLinecap="round"
-        />
-      </svg>
-    );
+interface LeafParticle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  size: number;
+  depth: number;
+  angle: number;
+  spin: number;
+  flutterPhase: number;
+  flutterFreq: number;
+  pitchPhase: number;
+  pitchFreq: number;
+  rollPhase: number;
+  rollFreq: number;
+  swayAmp: number;
+  species: 0 | 1 | 2; // 0 = serrated mint/pudina, 1 = curved curry leaf, 2 = organic basil/tulsi
+  hue: number;
+  sat: number;
+  light: number;
+  tipHueShift: number;
+  hasDew: boolean;
+  dewOffsetX: number;
+  dewOffsetY: number;
+}
+
+interface DappledLightPatch {
+  xFrac: number;
+  yFrac: number;
+  rxFrac: number;
+  ryFrac: number;
+  phase: number;
+  speed: number;
+  driftX: number;
+  driftY: number;
+  strength: number;
+}
+
+interface PollenMote {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  r: number;
+  phase: number;
+  speed: number;
+  depth: number;
+}
+
+// Broad, soft canopy light patches (replaces harsh narrow "torch light" cones!)
+const CANOPY_PATCHES: DappledLightPatch[] = [
+  { xFrac: 0.16, yFrac: 0.14, rxFrac: 0.34, ryFrac: 0.28, phase: 0.4, speed: 0.2, driftX: 0.04, driftY: 0.02, strength: 0.9 },
+  { xFrac: 0.56, yFrac: 0.09, rxFrac: 0.36, ryFrac: 0.26, phase: 1.9, speed: 0.16, driftX: 0.05, driftY: 0.025, strength: 0.72 },
+  { xFrac: 0.86, yFrac: 0.26, rxFrac: 0.28, ryFrac: 0.3, phase: 3.1, speed: 0.22, driftX: 0.035, driftY: 0.03, strength: 0.6 },
+  { xFrac: 0.34, yFrac: 0.52, rxFrac: 0.32, ryFrac: 0.26, phase: 4.5, speed: 0.18, driftX: 0.045, driftY: 0.02, strength: 0.52 },
+  { xFrac: 0.74, yFrac: 0.66, rxFrac: 0.3, ryFrac: 0.25, phase: 5.6, speed: 0.21, driftX: 0.03, driftY: 0.025, strength: 0.45 },
+];
+
+/**
+ * Evaluates gentle ambient dappled sunlight [0..1] at (x, y) — soft natural outdoor glow,
+ * never a sharp spotlight cone.
+ */
+function sampleDappledLight(x: number, y: number, w: number, h: number, t: number): number {
+  let sum = 0;
+  for (let i = 0; i < CANOPY_PATCHES.length; i++) {
+    const p = CANOPY_PATCHES[i];
+    const cx = (p.xFrac + Math.sin(t * p.speed + p.phase) * p.driftX) * w;
+    const cy = (p.yFrac + Math.cos(t * p.speed * 0.85 + p.phase) * p.driftY) * h;
+    const rx = p.rxFrac * w;
+    const ry = p.ryFrac * h;
+    const dx = (x - cx) / rx;
+    const dy = (y - cy) / ry;
+    const distSq = dx * dx + dy * dy;
+    if (distSq < 1) {
+      const f = 1 - distSq;
+      sum += f * f * p.strength;
+    }
   }
-  if (variant === 1) {
-    return (
-      <svg viewBox="0 0 40 40" fill="none" className="w-full h-full">
-        <path
-          d="M20 4C11 11 9 23 20 36C31 23 29 11 20 4Z"
-          fill="currentColor"
-        />
-        <path
-          d="M20 8V32"
-          stroke="rgba(255,255,255,0.4)"
-          strokeWidth="1.2"
-          strokeLinecap="round"
-        />
-      </svg>
-    );
-  }
-  return (
-    <svg viewBox="0 0 40 40" fill="none" className="w-full h-full">
-      <path
-        d="M5 24C12 10 26 8 35 16C28 29 15 32 5 24Z"
-        fill="currentColor"
-      />
-      <path
-        d="M9 22C16 18 24 16 31 17"
-        stroke="rgba(255,255,255,0.38)"
-        strokeWidth="1.2"
-        strokeLinecap="round"
-      />
-    </svg>
-  );
+  return Math.min(1, sum * 0.85);
 }
 
 /**
- * Ultra-smooth, zero-lag Morning Dew & Drifting Leaves ambient idle layer.
- * Uses pure GPU-composited transforms and opacity — no WebGL or heavy canvas loops.
+ * Realistic botanical leaf contour paths (gentle serrated mint, slender curry leaf, organic basil).
+ */
+function traceRealisticLeaf(ctx: CanvasRenderingContext2D, s: number, species: 0 | 1 | 2) {
+  ctx.beginPath();
+  if (species === 0) {
+    // Realistic mint/pudina leaf with soft scalloped serrations
+    ctx.moveTo(0, s * 0.48);
+    ctx.quadraticCurveTo(-s * 0.24, s * 0.42, -s * 0.3, s * 0.27);
+    ctx.quadraticCurveTo(-s * 0.42, s * 0.2, -s * 0.38, s * 0.06);
+    ctx.quadraticCurveTo(-s * 0.45, -s * 0.06, -s * 0.34, -s * 0.18);
+    ctx.quadraticCurveTo(-s * 0.34, -s * 0.32, -s * 0.18, -s * 0.4);
+    ctx.quadraticCurveTo(-s * 0.1, -s * 0.5, 0, -s * 0.56);
+    ctx.quadraticCurveTo(s * 0.1, -s * 0.49, s * 0.19, -s * 0.38);
+    ctx.quadraticCurveTo(s * 0.35, -s * 0.3, s * 0.34, -s * 0.15);
+    ctx.quadraticCurveTo(s * 0.44, -s * 0.03, s * 0.37, s * 0.09);
+    ctx.quadraticCurveTo(s * 0.41, s * 0.22, s * 0.28, s * 0.29);
+    ctx.quadraticCurveTo(s * 0.22, s * 0.43, 0, s * 0.48);
+  } else if (species === 1) {
+    // Asymmetric natural curved curry / neem leaf
+    ctx.moveTo(0, s * 0.54);
+    ctx.bezierCurveTo(-s * 0.22, s * 0.34, -s * 0.3, s * 0.02, -s * 0.22, -s * 0.28);
+    ctx.quadraticCurveTo(-s * 0.12, -s * 0.48, s * 0.06, -s * 0.6);
+    ctx.quadraticCurveTo(s * 0.24, -s * 0.36, s * 0.29, -s * 0.08);
+    ctx.bezierCurveTo(s * 0.33, s * 0.22, s * 0.18, s * 0.42, 0, s * 0.54);
+  } else {
+    // Gently cupped organic basil / garden leaf
+    ctx.moveTo(0, s * 0.46);
+    ctx.bezierCurveTo(-s * 0.38, s * 0.34, -s * 0.48, -s * 0.04, -s * 0.28, -s * 0.34);
+    ctx.quadraticCurveTo(-s * 0.14, -s * 0.49, 0, -s * 0.54);
+    ctx.quadraticCurveTo(s * 0.16, -s * 0.48, s * 0.3, -s * 0.3);
+    ctx.bezierCurveTo(s * 0.48, -s * 0.02, s * 0.38, s * 0.32, 0, s * 0.46);
+  }
+  ctx.closePath();
+}
+
+/**
+ * Renders one photorealistic botanical leaf with:
+ * - Natural curved petiole stem
+ * - Rich cupped chlorophyll gradient + warm sun-kissed tip
+ * - Distinct upper glossy face vs cooler matte underside when flipping in 3D
+ * - Slightly asymmetric organic midrib & alternate lateral veins
+ * - Subtle edge translucency & optional crystal dew bead
+ */
+function drawRealisticLeaf(
+  ctx: CanvasRenderingContext2D,
+  leaf: LeafParticle,
+  lightLevel: number,
+  isDark: boolean,
+) {
+  const pitchCos = Math.cos(leaf.pitchPhase);
+  const rollCos = Math.cos(leaf.rollPhase);
+  const isUnderside = pitchCos < 0;
+
+  const scaleX = Math.max(0.15, Math.abs(rollCos)) * (0.9 + 0.1 * Math.sin(leaf.flutterPhase));
+  const scaleY = Math.max(0.2, Math.abs(pitchCos));
+
+  const s = leaf.size;
+  const alpha = Math.min(0.95, 0.5 + leaf.depth * 0.44);
+
+  const lAdjust = (isUnderside ? -4 : 2) + lightLevel * (isDark ? 14 : 11);
+  const sat = Math.max(22, leaf.sat + (isUnderside ? -18 : 4) + lightLevel * 6);
+  const baseL = Math.max(15, Math.min(72, leaf.light + lAdjust));
+  const darkL = Math.max(9, baseL - 13);
+  const tipL = Math.min(82, baseL + 12 + lightLevel * 6);
+
+  ctx.save();
+  ctx.translate(leaf.x, leaf.y);
+
+  // Soft natural drop shadow (offset downward-right as if lit gently from upper-left sky)
+  if (leaf.depth > 0.55) {
+    ctx.save();
+    ctx.translate(4 + leaf.depth * 7, 8 + leaf.depth * 9);
+    ctx.rotate(leaf.angle);
+    ctx.scale(scaleX * 0.94, scaleY * 0.94);
+    ctx.fillStyle = isDark ? 'rgba(0,0,0,0.24)' : 'rgba(18,44,24,0.11)';
+    traceRealisticLeaf(ctx, s, leaf.species);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  ctx.rotate(leaf.angle);
+  ctx.scale(scaleX, scaleY);
+  ctx.globalAlpha = alpha;
+
+  // Curved natural petiole stem
+  ctx.beginPath();
+  ctx.moveTo(0, s * 0.46);
+  ctx.quadraticCurveTo(s * 0.04, s * 0.63, s * 0.11, s * 0.74);
+  ctx.strokeStyle = `hsl(${leaf.hue - 10}, ${Math.max(18, sat - 12)}%, ${Math.max(12, darkL - 4)}%)`;
+  ctx.lineWidth = Math.max(0.85, s * 0.042);
+  ctx.lineCap = 'round';
+  ctx.stroke();
+
+  // Clip interior for realistic multi-tone chlorophyll & cupping shading
+  traceRealisticLeaf(ctx, s, leaf.species);
+  ctx.save();
+  ctx.clip();
+
+  // Base longitudinal leaf gradient (darker base -> lush mid -> slightly sun-warmed tip)
+  const mainGrad = ctx.createLinearGradient(0, s * 0.48, 0, -s * 0.56);
+  mainGrad.addColorStop(0, `hsl(${leaf.hue - 5}, ${Math.max(20, sat - 4)}%, ${darkL}%)`);
+  mainGrad.addColorStop(0.55, `hsl(${leaf.hue}, ${sat}%, ${baseL}%)`);
+  mainGrad.addColorStop(1, `hsl(${leaf.hue + leaf.tipHueShift}, ${Math.min(72, sat + 4)}%, ${tipL}%)`);
+  ctx.fillStyle = mainGrad;
+  ctx.fillRect(-s, -s, s * 2, s * 2);
+
+  // Realistic cupped half-blade shading (one side faces sky, opposite slightly shaded)
+  const sideGrad = ctx.createLinearGradient(-s * 0.45, 0, s * 0.45, 0);
+  if (isUnderside) {
+    sideGrad.addColorStop(0, 'rgba(218, 232, 214, 0.24)');
+    sideGrad.addColorStop(0.49, 'rgba(22, 48, 28, 0.08)');
+    sideGrad.addColorStop(1, 'rgba(20, 44, 24, 0.2)');
+  } else {
+    sideGrad.addColorStop(0, `rgba(252, 250, 224, ${0.14 + lightLevel * 0.16})`);
+    sideGrad.addColorStop(0.46, 'rgba(255, 255, 255, 0)');
+    sideGrad.addColorStop(0.52, 'rgba(10, 34, 18, 0.14)');
+    sideGrad.addColorStop(1, 'rgba(12, 38, 20, 0.24)');
+  }
+  ctx.fillStyle = sideGrad;
+  ctx.fillRect(-s, -s, s * 2, s * 2);
+
+  // Soft organic chlorophyll mottling patch for real botanical texture
+  const mottleGrad = ctx.createRadialGradient(-s * 0.14, -s * 0.12, 1, -s * 0.14, -s * 0.12, s * 0.36);
+  mottleGrad.addColorStop(0, `hsla(${leaf.hue - 12}, 52%, ${Math.min(84, tipL + 8)}%, ${0.14 + lightLevel * 0.14})`);
+  mottleGrad.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = mottleGrad;
+  ctx.fillRect(-s, -s, s * 2, s * 2);
+
+  // Asymmetric curved central midrib
+  const tipX = leaf.species === 1 ? s * 0.06 : 0;
+  ctx.beginPath();
+  ctx.moveTo(0, s * 0.48);
+  ctx.quadraticCurveTo(s * 0.035, 0, tipX, -s * 0.54);
+  ctx.strokeStyle = isUnderside
+    ? `hsla(${leaf.hue - 6}, ${Math.max(18, sat - 12)}%, ${Math.min(86, baseL + 22)}%, 0.62)`
+    : `hsla(${leaf.hue - 10}, ${Math.max(24, sat - 4)}%, ${Math.min(86, baseL + 16)}%, 0.46)`;
+  ctx.lineWidth = Math.max(0.7, s * 0.032);
+  ctx.lineCap = 'round';
+  ctx.stroke();
+
+  // Alternate offset lateral veins (much more realistic than symmetrical robot lines)
+  const veins = leaf.species === 1 ? 6 : 5;
+  ctx.lineWidth = Math.max(0.45, s * 0.015);
+  ctx.strokeStyle = isUnderside
+    ? `hsla(${leaf.hue - 4}, ${Math.max(18, sat - 10)}%, ${Math.min(88, baseL + 20)}%, 0.42)`
+    : `hsla(${leaf.hue - 6}, ${Math.max(22, sat - 2)}%, ${Math.min(88, baseL + 14)}%, 0.28)`;
+
+  for (let v = 1; v <= veins; v++) {
+    const f = v / (veins + 1);
+    const vyL = s * (0.38 - f * 0.72);
+    const vyR = vyL - s * 0.045; // staggered natural venation
+    const midX = s * 0.025 * Math.sin(f * Math.PI);
+    const reachL = s * (leaf.species === 1 ? 0.22 : 0.34) * Math.sin(f * Math.PI * 0.96);
+    const reachR = s * (leaf.species === 1 ? 0.2 : 0.32) * Math.sin(f * Math.PI * 0.96);
+
+    ctx.beginPath();
+    ctx.moveTo(midX, vyL);
+    ctx.quadraticCurveTo(midX - reachL * 0.55, vyL - s * 0.04, midX - reachL, vyL - s * 0.14);
+    ctx.moveTo(midX, vyR);
+    ctx.quadraticCurveTo(midX + reachR * 0.55, vyR - s * 0.05, midX + reachR, vyR - s * 0.15);
+    ctx.stroke();
+  }
+
+  // Optional tiny crystal morning dew drop on upper leaf surface
+  if (leaf.hasDew && !isUnderside && leaf.depth > 0.52) {
+    const dx = leaf.dewOffsetX * s;
+    const dy = leaf.dewOffsetY * s;
+    const dr = Math.max(1.1, s * 0.062);
+
+    ctx.beginPath();
+    ctx.ellipse(dx + 0.6, dy + 0.8, dr * 1.05, dr * 0.92, 0, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(12, 36, 20, 0.22)';
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.arc(dx, dy, dr, 0, Math.PI * 2);
+    const dg = ctx.createRadialGradient(dx - dr * 0.32, dy - dr * 0.32, dr * 0.08, dx, dy, dr);
+    dg.addColorStop(0, 'rgba(255,255,255,0.96)');
+    dg.addColorStop(0.55, 'rgba(220,248,230,0.42)');
+    dg.addColorStop(1, 'rgba(26,72,40,0.22)');
+    ctx.fillStyle = dg;
+    ctx.fill();
+  }
+
+  ctx.restore(); // end clip
+
+  // Subtle realistic translucent edge border catching daylight
+  traceRealisticLeaf(ctx, s, leaf.species);
+  ctx.strokeStyle = isDark
+    ? `rgba(176, 238, 198, ${0.18 + lightLevel * 0.32})`
+    : `rgba(25, 62, 34, ${0.16 + lightLevel * 0.06})`;
+  ctx.lineWidth = Math.max(0.55, s * 0.02);
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+function createLeaf(w: number, h: number, randomY: boolean): LeafParticle {
+  const depth = 0.38 + Math.random() * 0.66;
+  const isSmall = w < 640;
+  const baseSize = isSmall ? 18 + Math.random() * 14 : 22 + Math.random() * 22;
+  const species = Math.floor(Math.random() * 3) as 0 | 1 | 2;
+  // Natural botanical greens with subtle olive/sage variation
+  const hueOptions = [118, 128, 134, 140, 108, 98];
+  const hue = hueOptions[Math.floor(Math.random() * hueOptions.length)] + (Math.random() * 8 - 4);
+  return {
+    x: Math.random() * (w + 160) - 80,
+    y: randomY ? Math.random() * (h + 120) - 80 : -50 - Math.random() * 140,
+    vx: 0,
+    vy: 22 + depth * 22 + Math.random() * 14,
+    size: baseSize * (0.68 + depth * 0.5),
+    depth,
+    angle: Math.random() * Math.PI * 2,
+    spin: (Math.random() - 0.5) * 0.48,
+    flutterPhase: Math.random() * Math.PI * 2,
+    flutterFreq: 0.95 + Math.random() * 0.75,
+    pitchPhase: Math.random() * Math.PI * 2,
+    pitchFreq: 0.65 + Math.random() * 0.75,
+    rollPhase: Math.random() * Math.PI * 2,
+    rollFreq: 0.55 + Math.random() * 0.68,
+    swayAmp: 20 + depth * 26 + Math.random() * 16,
+    species,
+    hue,
+    sat: 34 + Math.random() * 22,
+    light: 25 + Math.random() * 18,
+    tipHueShift: Math.random() > 0.5 ? -8 : 6,
+    hasDew: Math.random() > 0.45,
+    dewOffsetX: -0.14 + Math.random() * 0.24,
+    dewOffsetY: -0.18 + Math.random() * 0.28,
+  };
+}
+
+function createMote(w: number, h: number): PollenMote {
+  const depth = 0.25 + Math.random() * 0.75;
+  return {
+    x: Math.random() * w,
+    y: Math.random() * h,
+    vx: 4 + Math.random() * 10,
+    vy: -3 - Math.random() * 8,
+    r: (0.8 + Math.random() * 1.9) * (0.6 + depth * 0.6),
+    phase: Math.random() * Math.PI * 2,
+    speed: 0.7 + Math.random() * 1.2,
+    depth,
+  };
+}
+
+/**
+ * Natural Dappled Canopy Sunlight & Realistic Aerodynamic Falling Leaves Overlay.
+ * Soft outdoor daylight (zero harsh torch/flashlight cones!) directly over Light,
+ * Calm Green, and Dark themes — buttery smooth 60fps on every phone.
  */
 export function ScreenIdleOverlay({
   visible,
+  sceneIndex,
   onDismiss,
+  onSceneComplete,
   musicEnabled = true,
   onToggleMusic,
   snowEnabled = true,
@@ -192,54 +471,19 @@ export function ScreenIdleOverlay({
 }: ScreenIdleOverlayProps) {
   const { theme } = useTheme();
   const isDark = theme === 'dark';
+  const isCalm = theme === 'calm';
+  const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [showBanner, setShowBanner] = useState(false);
 
-  const leaves = useMemo(() => {
-    const isSmall = typeof window !== 'undefined' && window.innerWidth < 640;
-    const count = isSmall ? 10 : 18;
-    const lightColors = ['#1E6B3B', '#2E7D4F', '#4A9666', '#134A28', '#5CA876'];
-    const darkColors = ['#6EC990', '#8CE0AA', '#4DA870', '#A4E8BC', '#3C8A5A'];
-    return Array.from({ length: count }, (_, i) => {
-      const left = ((i * 29 + 7) % 96) + 2;
-      const size = isSmall ? 18 + (i % 4) * 7 : 22 + (i % 5) * 8;
-      const duration = 11 + (i % 6) * 2.2;
-      const delay = -(i * 1.45);
-      const sway = (i % 2 === 0 ? 1 : -1) * (24 + (i % 4) * 14);
-      const opacity = isSmall ? 0.36 + (i % 3) * 0.1 : 0.32 + (i % 4) * 0.1;
-      const rotStart = -28 + (i % 5) * 14;
-      const rotMid = rotStart + (i % 2 === 0 ? 48 : -44);
-      const rotEnd = rotStart + (i % 2 === 0 ? 14 : -18);
-      return {
-        id: i,
-        left,
-        size,
-        duration,
-        delay,
-        sway,
-        opacity,
-        rotStart,
-        rotMid,
-        rotEnd,
-        variant: i % 3,
-        lightColor: lightColors[i % lightColors.length],
-        darkColor: darkColors[i % darkColors.length],
-      };
-    });
-  }, []);
+  const trackName = getIdleTrackName(sceneIndex);
 
-  const droplets = useMemo(() => {
-    const isSmall = typeof window !== 'undefined' && window.innerWidth < 640;
-    const count = isSmall ? 10 : 16;
-    return Array.from({ length: count }, (_, i) => ({
-      id: i,
-      left: ((i * 43 + 13) % 94) + 3,
-      top: ((i * 31 + 19) % 86) + 7,
-      size: 4 + (i % 4) * 2.5,
-      duration: 5.5 + (i % 4) * 1.4,
-      delay: -(i * 0.7),
-      driftX: (i % 2 === 0 ? 1 : -1) * (8 + (i % 3) * 6),
-    }));
-  }, []);
+  useEffect(() => {
+    if (!visible || !onSceneComplete) return;
+    const timer = window.setInterval(() => {
+      onSceneComplete();
+    }, 16000);
+    return () => window.clearInterval(timer);
+  }, [visible, onSceneComplete]);
 
   useEffect(() => {
     if (!visible) {
@@ -249,113 +493,206 @@ export function ScreenIdleOverlay({
     setShowBanner(true);
     const hideTimer = window.setTimeout(() => {
       setShowBanner(false);
-    }, 2600);
+    }, 3000);
     return () => window.clearTimeout(hideTimer);
   }, [visible]);
+
+  useEffect(() => {
+    if (!visible) return;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+
+    const prefersReduced =
+      typeof window !== 'undefined' &&
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    let width = window.innerWidth;
+    let height = window.innerHeight;
+    let rafId = 0;
+    let lastTime = performance.now();
+    let elapsed = 0;
+
+    const resize = () => {
+      width = window.innerWidth;
+      height = window.innerHeight;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(height * dpr);
+      canvas.style.width = `${width}px`;
+      canvas.style.height = `${height}px`;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+
+    resize();
+    window.addEventListener('resize', resize, { passive: true });
+
+    const isMobile = width < 640;
+    const leaves: LeafParticle[] = Array.from({ length: isMobile ? 15 : 24 }, () =>
+      createLeaf(width, height, true),
+    );
+    leaves.sort((a, b) => a.depth - b.depth);
+
+    const motes: PollenMote[] = Array.from({ length: isMobile ? 22 : 38 }, () =>
+      createMote(width, height),
+    );
+
+    const renderFrame = (now: number) => {
+      if (document.hidden) {
+        lastTime = now;
+        rafId = window.requestAnimationFrame(renderFrame);
+        return;
+      }
+
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+      lastTime = now;
+      if (!prefersReduced) elapsed += dt;
+
+      ctx.clearRect(0, 0, width, height);
+
+      // 1. Soft diffuse outdoor daylight wash (wide & natural — NO torch/flashlight cone!)
+      const topWash = ctx.createLinearGradient(0, 0, width * 0.25, height * 0.9);
+      if (isDark) {
+        topWash.addColorStop(0, 'rgba(148, 224, 174, 0.08)');
+        topWash.addColorStop(0.5, 'rgba(64, 128, 86, 0.03)');
+        topWash.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      } else if (isCalm) {
+        topWash.addColorStop(0, 'rgba(255, 250, 226, 0.18)');
+        topWash.addColorStop(0.5, 'rgba(196, 228, 200, 0.08)');
+        topWash.addColorStop(1, 'rgba(220, 233, 221, 0)');
+      } else {
+        topWash.addColorStop(0, 'rgba(255, 248, 214, 0.22)');
+        topWash.addColorStop(0.5, 'rgba(244, 248, 242, 0.06)');
+        topWash.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      }
+      ctx.fillStyle = topWash;
+      ctx.fillRect(0, 0, width, height);
+
+      // 2. Soft dappled canopy sunlight patches drifting slowly overhead
+      for (let i = 0; i < CANOPY_PATCHES.length; i++) {
+        const p = CANOPY_PATCHES[i];
+        const cx = (p.xFrac + Math.sin(elapsed * p.speed + p.phase) * p.driftX) * width;
+        const cy = (p.yFrac + Math.cos(elapsed * p.speed * 0.85 + p.phase) * p.driftY) * height;
+        const r = Math.max(p.rxFrac * width, p.ryFrac * height);
+
+        const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+        const alpha = p.strength * (isDark ? 0.08 : isCalm ? 0.14 : 0.16);
+        if (isDark) {
+          g.addColorStop(0, `rgba(190, 244, 208, ${alpha})`);
+          g.addColorStop(0.55, `rgba(120, 202, 150, ${alpha * 0.42})`);
+          g.addColorStop(1, 'rgba(120, 202, 150, 0)');
+        } else {
+          g.addColorStop(0, `rgba(255, 251, 228, ${alpha})`);
+          g.addColorStop(0.52, `rgba(255, 246, 206, ${alpha * 0.45})`);
+          g.addColorStop(1, 'rgba(255, 246, 206, 0)');
+        }
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, width, height);
+      }
+
+      // 3. Shared gentle breeze field
+      const wind =
+        Math.sin(elapsed * 0.31) * 15 +
+        Math.sin(elapsed * 0.81 + 1.1) * 9 +
+        Math.cos(elapsed * 0.17 + 2.2) * 6;
+
+      // 4. Subtle sunlit floating dew & pollen specks
+      for (let i = 0; i < motes.length; i++) {
+        const m = motes[i];
+        if (!prefersReduced) {
+          m.phase += dt * m.speed;
+          m.x += (m.vx * 0.35 + wind * 0.28 * m.depth + Math.sin(m.phase * 0.7) * 5) * dt;
+          m.y += (m.vy * 0.55 + Math.cos(m.phase * 0.55) * 3.5) * dt;
+          if (m.y < -14) {
+            m.y = height + 12;
+            m.x = Math.random() * width;
+          }
+          if (m.x > width + 16) m.x = -12;
+          if (m.x < -16) m.x = width + 12;
+        }
+        const light = sampleDappledLight(m.x, m.y, width, height, elapsed);
+        const twinkle = 0.45 + 0.55 * Math.sin(m.phase);
+        const a = Math.min(0.68, (0.08 + light * 0.42) * twinkle * (0.55 + m.depth * 0.45));
+        if (a < 0.03) continue;
+
+        ctx.beginPath();
+        ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
+        ctx.fillStyle = isDark
+          ? `rgba(218, 250, 228, ${a})`
+          : `rgba(52, 118, 72, ${a * 0.48})`;
+        ctx.fill();
+      }
+
+      // 5. Realistic botanical falling leaves with aerodynamic drag, lift & 3D flip
+      for (let i = 0; i < leaves.length; i++) {
+        const leaf = leaves[i];
+        if (!prefersReduced) {
+          leaf.flutterPhase += dt * leaf.flutterFreq;
+          leaf.pitchPhase += dt * leaf.pitchFreq;
+          leaf.rollPhase += dt * leaf.rollFreq;
+
+          const flutter = Math.sin(leaf.flutterPhase) * leaf.swayAmp;
+          const targetVx = flutter + wind * (0.5 + leaf.depth * 0.65);
+          leaf.vx += (targetVx - leaf.vx) * Math.min(1, dt * 2.2);
+
+          // Real air-cushion deceleration when broad leaf blade faces downward
+          const flatArea = Math.abs(Math.cos(leaf.pitchPhase)) * Math.abs(Math.cos(leaf.rollPhase));
+          const fallSpeed = leaf.vy * (0.68 + (1 - flatArea) * 0.52);
+
+          leaf.x += leaf.vx * dt;
+          leaf.y += fallSpeed * dt;
+          leaf.angle += (leaf.spin * 0.32 + Math.sin(leaf.flutterPhase) * 0.46) * dt;
+
+          if (leaf.y > height + leaf.size * 1.6) {
+            leaf.y = -leaf.size * 1.5 - Math.random() * 80;
+            leaf.x = Math.random() * (width + 160) - 80;
+            leaf.vx = 0;
+          }
+          if (leaf.x > width + 110) leaf.x = -90;
+          if (leaf.x < -110) leaf.x = width + 90;
+        }
+
+        const lightLevel = sampleDappledLight(leaf.x, leaf.y, width, height, elapsed);
+        drawRealisticLeaf(ctx, leaf, lightLevel, isDark);
+      }
+
+      rafId = window.requestAnimationFrame(renderFrame);
+    };
+
+    rafId = window.requestAnimationFrame(renderFrame);
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      window.removeEventListener('resize', resize);
+    };
+  }, [visible, isDark, isCalm]);
 
   if (!visible) return null;
 
   return (
     <div className="fixed inset-0 z-20 pointer-events-none overflow-hidden">
-      {/* Gentle atmospheric tint so morning light rays & leaves pop softly */}
-      <div
+      <canvas
+        ref={canvasRef}
         aria-hidden="true"
-        className="fixed inset-0 pointer-events-none transition-opacity duration-700"
-        style={{
-          background: isDark
-            ? 'radial-gradient(ellipse at 25% 15%, rgba(47,141,84,0.22) 0%, rgba(11,18,13,0.45) 55%, rgba(10,16,12,0.28) 100%)'
-            : 'radial-gradient(ellipse at 22% 12%, rgba(190,235,204,0.34) 0%, rgba(246,248,245,0.24) 55%, rgba(246,248,245,0.08) 100%)',
-        }}
+        className="fixed inset-0 w-full h-full pointer-events-none"
       />
 
-      {/* Subtle diagonal morning sunlight rays */}
-      <div aria-hidden="true" className="fixed inset-0 pointer-events-none overflow-hidden">
-        <div
-          className="animate-dew-ray absolute -top-[25%] left-[6%] w-[26vw] min-w-[160px] h-[155vh]"
-          style={{
-            animationDuration: '9s',
-            background: isDark
-              ? 'linear-gradient(180deg, rgba(140,224,170,0.24) 0%, rgba(110,201,144,0.08) 50%, rgba(110,201,144,0) 100%)'
-              : 'linear-gradient(180deg, rgba(255,255,244,0.72) 0%, rgba(162,218,179,0.24) 48%, rgba(162,218,179,0) 100%)',
-          }}
-        />
-        <div
-          className="animate-dew-ray absolute -top-[28%] left-[38%] w-[22vw] min-w-[130px] h-[160vh]"
-          style={{
-            animationDuration: '11.5s',
-            animationDelay: '-3.5s',
-            background: isDark
-              ? 'linear-gradient(180deg, rgba(110,201,144,0.18) 0%, rgba(110,201,144,0.05) 55%, rgba(110,201,144,0) 100%)'
-              : 'linear-gradient(180deg, rgba(255,255,248,0.62) 0%, rgba(140,206,162,0.18) 52%, rgba(140,206,162,0) 100%)',
-          }}
-        />
-        <div
-          className="animate-dew-ray absolute -top-[22%] left-[68%] w-[20vw] min-w-[120px] h-[150vh]"
-          style={{
-            animationDuration: '10.2s',
-            animationDelay: '-6s',
-            background: isDark
-              ? 'linear-gradient(180deg, rgba(140,224,170,0.16) 0%, rgba(110,201,144,0.04) 55%, rgba(110,201,144,0) 100%)'
-              : 'linear-gradient(180deg, rgba(255,255,242,0.52) 0%, rgba(162,218,179,0.16) 50%, rgba(162,218,179,0) 100%)',
-          }}
-        />
-      </div>
-
-      {/* Glistening morning dew droplets */}
-      <div aria-hidden="true" className="fixed inset-0 pointer-events-none">
-        {droplets.map((d) => (
-          <span
-            key={d.id}
-            className="animate-dew-droplet absolute rounded-full"
-            style={{
-              left: `${d.left}%`,
-              top: `${d.top}%`,
-              width: `${d.size}px`,
-              height: `${d.size}px`,
-              animationDuration: `${d.duration}s`,
-              animationDelay: `${d.delay}s`,
-              ['--dew-x' as string]: `${d.driftX}px`,
-              background: isDark
-                ? 'radial-gradient(circle at 30% 30%, rgba(235,255,242,0.92), rgba(110,201,144,0.28) 70%, rgba(110,201,144,0) 100%)'
-                : 'radial-gradient(circle at 30% 30%, rgba(255,255,255,0.95), rgba(46,125,79,0.25) 70%, rgba(46,125,79,0) 100%)',
-              boxShadow: isDark
-                ? '0 0 8px rgba(140,224,170,0.45)'
-                : '0 0 6px rgba(46,125,79,0.22)',
-            }}
-          />
-        ))}
-      </div>
-
-      {/* Gently drifting botanical leaves */}
-      <div aria-hidden="true" className="fixed inset-0 pointer-events-none">
-        {leaves.map((leaf) => (
-          <span
-            key={leaf.id}
-            className="animate-dew-leaf absolute -top-12"
-            style={{
-              left: `${leaf.left}%`,
-              width: `${leaf.size}px`,
-              height: `${leaf.size}px`,
-              color: isDark ? leaf.darkColor : leaf.lightColor,
-              animationDuration: `${leaf.duration}s`,
-              animationDelay: `${leaf.delay}s`,
-              ['--leaf-sway' as string]: `${leaf.sway}px`,
-              ['--leaf-opacity' as string]: String(leaf.opacity),
-              ['--leaf-rot-start' as string]: `${leaf.rotStart}deg`,
-              ['--leaf-rot-mid' as string]: `${leaf.rotMid}deg`,
-              ['--leaf-rot-end' as string]: `${leaf.rotEnd}deg`,
-            }}
-          >
-            <BotanicalLeafSvg variant={leaf.variant} />
+      {/* Quiet music caption badge */}
+      <div className="fixed top-[74px] left-1/2 -translate-x-1/2 md:translate-x-0 md:left-6 z-30 pointer-events-none">
+        <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#0C2114]/76 backdrop-blur-md border border-white/15 text-[#F2F8F3] shadow-lg max-w-[90vw]">
+          <Music2 className="w-3.5 h-3.5 text-[#8CE0AA] shrink-0" aria-hidden="true" />
+          <span className="text-[11px] font-medium truncate">
+            Morning Dew · {musicEnabled ? trackName : 'Muted'}
           </span>
-        ))}
+        </div>
       </div>
 
-      {/* Thumb-friendly control dock: right above floating dock on mobile, top-right on desktop */}
+      {/* Thumb-friendly control dock */}
       {(onToggleMusic || onToggleSnow || onDisableAnimations) && (
         <div
           data-idle-control="true"
-          className="fixed bottom-[78px] left-1/2 -translate-x-1/2 md:translate-x-0 md:left-auto md:bottom-auto md:top-[76px] md:right-5 z-30 pointer-events-auto flex items-center gap-1.5 px-2 py-1.5 rounded-full bg-[#102E1C]/94 dark:bg-[#132118]/94 backdrop-blur-md border border-[#6EC990]/25 shadow-lg"
+          className="fixed bottom-[78px] left-1/2 -translate-x-1/2 md:translate-x-0 md:left-auto md:bottom-auto md:top-[74px] md:right-6 z-30 pointer-events-auto flex items-center gap-1.5 px-2 py-1.5 rounded-full bg-[#0C2114]/88 backdrop-blur-md border border-[#6EC990]/30 shadow-xl"
         >
           {onToggleSnow && (
             <button
@@ -368,9 +705,7 @@ export function ScreenIdleOverlay({
                 onToggleSnow();
               }}
               className={`inline-flex items-center gap-1 px-2.5 h-8 rounded-full text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                snowEnabled
-                  ? 'bg-white/15 text-[#8CE0AA]'
-                  : 'text-[#C7D9CC] hover:text-white'
+                snowEnabled ? 'bg-white/16 text-[#8CE0AA]' : 'text-[#C7D9CC] hover:text-white'
               }`}
             >
               <Snowflake className="w-3.5 h-3.5" aria-hidden="true" />
@@ -389,9 +724,7 @@ export function ScreenIdleOverlay({
                 onToggleMusic();
               }}
               className={`inline-flex items-center gap-1 px-2.5 h-8 rounded-full text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                musicEnabled
-                  ? 'bg-white/15 text-[#8CE0AA]'
-                  : 'text-[#C7D9CC] hover:text-white'
+                musicEnabled ? 'bg-white/16 text-[#8CE0AA]' : 'text-[#C7D9CC] hover:text-white'
               }`}
             >
               {musicEnabled ? (
@@ -399,7 +732,7 @@ export function ScreenIdleOverlay({
               ) : (
                 <VolumeX className="w-3.5 h-3.5" aria-hidden="true" />
               )}
-              <span>Sound</span>
+              <span>Music</span>
             </button>
           )}
 
@@ -432,7 +765,7 @@ export function ScreenIdleOverlay({
         <button
           type="button"
           onClick={onDismiss}
-          className={`px-3.5 py-1.5 rounded-full bg-[#122619]/92 text-[#F1F6F2] border border-[#6EC990]/30 text-[11px] font-medium shadow-md whitespace-nowrap cursor-pointer ${
+          className={`px-4 py-1.5 rounded-full bg-[#0C2114]/88 backdrop-blur-md text-[#F1F6F2] border border-[#6EC990]/35 text-[11px] font-medium shadow-lg whitespace-nowrap cursor-pointer ${
             showBanner ? 'pointer-events-auto' : 'pointer-events-none'
           }`}
         >

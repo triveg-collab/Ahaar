@@ -1,5 +1,6 @@
 import {
   ChevronDown,
+  Leaf,
   LogOut,
   Menu,
   Moon,
@@ -20,6 +21,9 @@ import { GoogleMark } from './AuthModal.tsx';
 
 export type AppView =
   | 'store'
+  | 'fresh'
+  | 'combos'
+  | 'recipes'
   | 'checkout'
   | 'confirmation'
   | 'orders'
@@ -51,7 +55,7 @@ export function Navbar({
   onPreviewIdle,
 }: NavbarProps) {
   const { user, setIsAuthModalOpen, isAdmin, signOutUser } = useStore();
-  const { isDark, toggleTheme } = useTheme();
+  const { theme, isDark, isCalm, setTheme, toggleTheme } = useTheme();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [effectsMenuOpen, setEffectsMenuOpen] = useState(false);
@@ -129,16 +133,19 @@ export function Navbar({
           aria-label="Primary navigation"
           className="hidden md:flex items-center gap-6 lg:gap-7"
         >
-          <button type="button" onClick={() => handleNav('store', 'catalog')} className={navItemClass(activeView === 'store')}>
+          <button type="button" onClick={() => handleNav('store')} className={navItemClass(activeView === 'store')}>
+            Today
+          </button>
+          <button type="button" onClick={() => handleNav('fresh')} className={navItemClass(activeView === 'fresh')}>
             Fresh
           </button>
-          <button type="button" onClick={() => handleNav('store', 'baskets')} className={navItemClass(false)}>
+          <button type="button" onClick={() => handleNav('combos')} className={navItemClass(activeView === 'combos')}>
             Combos
           </button>
           <button type="button" onClick={() => handleNav('basket')} className={navItemClass(activeView === 'basket')}>
             My List
           </button>
-          <button type="button" onClick={() => handleNav('store', 'recipes')} className={navItemClass(false)}>
+          <button type="button" onClick={() => handleNav('recipes')} className={navItemClass(activeView === 'recipes')}>
             Recipes
           </button>
           <button type="button" onClick={() => handleNav('orders')} className={navItemClass(activeView === 'orders')}>
@@ -246,8 +253,8 @@ export function Navbar({
                             <VolumeX className="w-4 h-4 text-[#4B6152] dark:text-[#9CB2A2] shrink-0" aria-hidden="true" />
                           )}
                           <span>
-                            <span className="block font-semibold">Story Sound</span>
-                            <span className="block text-[10.5px] text-[#4B6152] dark:text-[#9CB2A2]">Gentle chimes</span>
+                            <span className="block font-semibold">Morning Audio</span>
+                            <span className="block text-[10.5px] text-[#4B6152] dark:text-[#9CB2A2]">Breeze, flute &amp; birdsong</span>
                           </span>
                         </span>
                         <span className="text-[11px] font-mono font-semibold text-[#134A28] dark:text-[#6EC990]">
@@ -277,15 +284,37 @@ export function Navbar({
             </div>
           )}
 
-          {/* Theme Toggle */}
+          {/* 3-Mode Theme Switcher: Light -> Calm Green -> Dark */}
           <button
             type="button"
             onClick={toggleTheme}
-            aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-            title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
-            className="inline-flex items-center justify-center w-9 h-9 rounded-full border border-[#D9E4DA] dark:border-[#24382A] text-[#134A28] dark:text-[#6EC990] hover:border-[#134A28] dark:hover:border-[#6EC990] transition-colors cursor-pointer shrink-0"
+            aria-label={
+              theme === 'light'
+                ? 'Switch to Calm Green mode'
+                : theme === 'calm'
+                  ? 'Switch to Dark mode'
+                  : 'Switch to Light mode'
+            }
+            title={
+              theme === 'light'
+                ? 'Theme: Light (tap for Calm Green)'
+                : theme === 'calm'
+                  ? 'Theme: Calm Green (tap for Dark)'
+                  : 'Theme: Dark (tap for Light)'
+            }
+            className={`inline-flex items-center justify-center w-9 h-9 rounded-full border transition-colors cursor-pointer shrink-0 ${
+              isCalm
+                ? 'border-[#195830]/50 bg-[#CFE0D0] text-[#134A28]'
+                : 'border-[#D9E4DA] dark:border-[#24382A] text-[#134A28] dark:text-[#6EC990] hover:border-[#134A28] dark:hover:border-[#6EC990]'
+            }`}
           >
-            {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            {isDark ? (
+              <Moon className="w-4 h-4" />
+            ) : isCalm ? (
+              <Leaf className="w-4 h-4" />
+            ) : (
+              <Sun className="w-4 h-4" />
+            )}
           </button>
 
           {/* Account */}
@@ -396,7 +425,7 @@ export function Navbar({
             <button type="button" onClick={() => handleNav('basket')} className="w-full text-left px-3 py-3 text-sm font-medium text-[#132218] dark:text-[#F1F6F2] rounded-xl hover:bg-[#F3F7F4] dark:hover:bg-[#1A291F]">
               Write My Own List
             </button>
-            <button type="button" onClick={() => handleNav('store', 'recipes')} className="w-full text-left px-3 py-3 text-sm font-medium text-[#132218] dark:text-[#F1F6F2] rounded-xl hover:bg-[#F3F7F4] dark:hover:bg-[#1A291F]">
+            <button type="button" onClick={() => handleNav('recipes')} className="w-full text-left px-3 py-3 text-sm font-medium text-[#132218] dark:text-[#F1F6F2] rounded-xl hover:bg-[#F3F7F4] dark:hover:bg-[#1A291F]">
               Home Recipes
             </button>
             <button type="button" onClick={() => handleNav('store', 'delivery')} className="w-full text-left px-3 py-3 text-sm font-medium text-[#132218] dark:text-[#F1F6F2] rounded-xl hover:bg-[#F3F7F4] dark:hover:bg-[#1A291F]">
@@ -410,6 +439,39 @@ export function Navbar({
                 Admin Console
               </button>
             )}
+          </div>
+
+          <div className="pt-3 border-t border-[#E8EFE9] dark:border-[#24382A] space-y-2">
+            <p className="px-3 text-xs font-semibold text-[#4B6152] dark:text-[#9CB2A2]">
+              Display Mode
+            </p>
+            <div className="grid grid-cols-3 gap-2 px-1">
+              {(
+                [
+                  { id: 'light', label: 'Light', icon: <Sun className="w-4 h-4" /> },
+                  { id: 'calm', label: 'Calm Green', icon: <Leaf className="w-4 h-4" /> },
+                  { id: 'dark', label: 'Dark', icon: <Moon className="w-4 h-4" /> },
+                ] as const
+              ).map((m) => {
+                const active = theme === m.id;
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => setTheme(m.id)}
+                    aria-pressed={active}
+                    className={`min-h-[48px] px-2 rounded-xl border text-[11px] font-semibold flex flex-col items-center justify-center gap-1 cursor-pointer transition-colors ${
+                      active
+                        ? 'bg-[#134A28] dark:bg-[#1F6039] text-white border-[#134A28] dark:border-[#1F6039]'
+                        : 'bg-[#F6F8F5] dark:bg-[#16221A] text-[#4B6152] dark:text-[#9CB2A2] border-[#D9E4DA] dark:border-[#24382A]'
+                    }`}
+                  >
+                    {m.icon}
+                    <span>{m.label}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           {hasEffectsControls && (

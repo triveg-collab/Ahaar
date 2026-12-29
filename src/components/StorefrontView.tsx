@@ -40,7 +40,11 @@ import { RecipeModal } from './RecipeModal.tsx';
 type SortOption = 'popular' | 'price-asc' | 'price-desc' | 'name-asc';
 type MealMood = 'all' | 'pappu' | 'sambar' | 'fry' | 'tadka';
 
+export type StorefrontPage = 'home' | 'fresh' | 'combos' | 'recipes';
+
 interface StorefrontViewProps {
+  page?: StorefrontPage;
+  onNavigatePage?: (page: StorefrontPage) => void;
   onOpenAdmin?: () => void;
   onOpenOrders: () => void;
   onOpenBasket?: () => void;
@@ -111,6 +115,8 @@ const AISLE_META: Record<
 };
 
 export function StorefrontView({
+  page = 'home',
+  onNavigatePage,
   onOpenAdmin,
   onOpenOrders,
   onOpenBasket,
@@ -254,6 +260,24 @@ export function StorefrontView({
   }, [selectedCategoryId, selectedMood, activeCategories]);
 
   const scrollToSection = (id: string) => {
+    if (onNavigatePage) {
+      if (id === 'catalog' && page !== 'fresh') {
+        onNavigatePage('fresh');
+        return;
+      }
+      if (id === 'baskets' && page !== 'combos') {
+        onNavigatePage('combos');
+        return;
+      }
+      if (id === 'recipes' && page !== 'recipes') {
+        onNavigatePage('recipes');
+        return;
+      }
+      if (id === 'top' && page !== 'home') {
+        onNavigatePage('home');
+        return;
+      }
+    }
     const el = document.getElementById(id);
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
@@ -265,10 +289,13 @@ export function StorefrontView({
     setSearchQuery('');
     setSearchOpen(false);
     setHighlightedProductId(product.id);
+    if (onNavigatePage && page !== 'fresh') {
+      onNavigatePage('fresh');
+    }
     window.setTimeout(() => {
       const el = document.getElementById(`product-${product.id}`);
       if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    }, 80);
+    }, 120);
     window.setTimeout(() => {
       setHighlightedProductId((curr) => (curr === product.id ? null : curr));
     }, 2600);
@@ -436,7 +463,8 @@ export function StorefrontView({
         </div>
       </section>
 
-      {/* 2. Pure Botanical-Green AHAAR Welcome Card */}
+      {/* 2. Pure Botanical-Green AHAAR Welcome Card (Home only) */}
+      {page === 'home' && (
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-6 sm:pb-8">
         <div className="relative rounded-[28px] overflow-hidden bg-white dark:bg-[#141E17] border border-[#D9E4DA] dark:border-[#24382A] grid grid-cols-1 lg:grid-cols-12 items-stretch">
           <div className="lg:col-span-7 p-5 sm:p-8 lg:p-11 flex flex-col justify-center gap-4">
@@ -484,12 +512,14 @@ export function StorefrontView({
           </div>
         </div>
       </section>
+      )}
 
-      {/* 3. Signature Courtyard-Arch Aisle Strip (All Green + Telugu subtitles) */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-8 sm:pb-10">
+      {/* 3. Signature Courtyard-Arch Aisle Strip (Home & Fresh pages) */}
+      {(page === 'home' || page === 'fresh') && (
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-6 sm:pb-8">
         <div className="flex items-center justify-between gap-3 mb-4">
           <h2 className="font-display text-xl sm:text-2xl font-medium text-[#132218] dark:text-[#F1F6F2]">
-            Walk the Aisles
+            {page === 'home' ? 'Shop by Category' : 'Fresh Categories'}
           </h2>
           {(selectedCategoryId !== 'all' || selectedMood !== 'all') && (
             <button
@@ -564,6 +594,47 @@ export function StorefrontView({
           </button>
         </div>
       </section>
+      )}
+
+      {/* Home Quick Picks Preview (keeps Home airy & uncluttered) */}
+      {page === 'home' && !loadingCatalog && products.length > 0 && (
+        <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-10 sm:pb-12">
+          <div className="flex items-center justify-between gap-3 mb-4">
+            <div>
+              <h2 className="font-display text-xl sm:text-2xl font-medium text-[#132218] dark:text-[#F1F6F2]">
+                Fresh Picks Today
+              </h2>
+              <p className="text-xs sm:text-sm text-[#5B7262] dark:text-[#8CA894] mt-0.5">
+                Start with a few everyday favorites.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => scrollToSection('catalog')}
+              className="inline-flex items-center gap-1 text-xs sm:text-sm font-semibold text-[#134A28] dark:text-[#6EC990] whitespace-nowrap cursor-pointer"
+            >
+              <span>See all</span>
+              <ArrowRight className="w-4 h-4" aria-hidden="true" />
+            </button>
+          </div>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-5">
+            {products
+              .filter((p) => p.isAvailable && p.stockKg > 0)
+              .slice(0, 4)
+              .map((product) => (
+                <div key={product.id} className="h-full">
+                  <ProductCard
+                    product={product}
+                    onOpenRecipe={(productId) => {
+                      const recipe = ANDHRA_RECIPES_BY_PRODUCT_ID[productId];
+                      if (recipe) setActiveRecipe(recipe);
+                    }}
+                  />
+                </div>
+              ))}
+          </div>
+        </section>
+      )}
 
       {/* Error Banner */}
       {catalogError && (
@@ -581,7 +652,8 @@ export function StorefrontView({
         </div>
       )}
 
-      {/* 4. What's Cooking Tonight Filter + Arched Produce Shelf */}
+      {/* 4. What's Cooking Tonight Filter + Arched Produce Shelf (Fresh page only) */}
+      {page === 'fresh' && (
       <section
         id="catalog"
         className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-1 pb-12 sm:pb-16 scroll-mt-16"
@@ -717,8 +789,10 @@ export function StorefrontView({
           </div>
         )}
       </section>
+      )}
 
-      {/* 5. Simple Combo Packs */}
+      {/* 5. Simple Combo Packs (Combos page only) */}
+      {page === 'combos' && (
       <CuratedBasketsSection
         onOpenBasket={onOpenBasket}
         onJumpToCategory={(categoryId) => {
@@ -729,10 +803,12 @@ export function StorefrontView({
           scrollToSection('catalog');
         }}
       />
+      )}
 
-      {/* 6. Shop the Way You Like */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-14">
-        <h2 className="font-display text-2xl sm:text-3xl font-medium text-[#132218] dark:text-[#F1F6F2] mb-5">
+      {/* 6. Shop the Way You Like (Home page only) */}
+      {page === 'home' && (
+      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-10 sm:pb-12">
+        <h2 className="font-display text-xl sm:text-2xl font-medium text-[#132218] dark:text-[#F1F6F2] mb-4">
           Shop the Way You Like
         </h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -775,9 +851,11 @@ export function StorefrontView({
           </button>
         </div>
       </section>
+      )}
 
-      {/* 7. Morning-to-Dusk Journey */}
-      <section className="border-t border-b border-[#D9E4DA] dark:border-[#24382A] bg-[#EDF3EE]/70 dark:bg-[#101913] py-10 sm:py-16">
+      {/* 7. Morning-to-Dusk Journey (Combos & Recipes pages) */}
+      {(page === 'combos' || page === 'recipes') && (
+      <section className="border-t border-b border-[#D9E4DA] dark:border-[#24382A] bg-[#EDF3EE]/70 dark:bg-[#101913] py-10 sm:py-14">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <h2 className="font-display text-2xl sm:text-3xl font-medium text-[#132218] dark:text-[#F1F6F2] mb-2">
             From Sunrise Harvest to Dusk Drop-Off
@@ -792,11 +870,13 @@ export function StorefrontView({
           />
         </div>
       </section>
+      )}
 
-      {/* 8. Kitchen Notebook Recipes */}
+      {/* 8. Kitchen Notebook Recipes (Recipes page only) */}
+      {page === 'recipes' && (
       <section
         id="recipes"
-        className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10 sm:py-16 scroll-mt-16"
+        className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-12 scroll-mt-16"
       >
         <div className="flex items-end justify-between gap-4 mb-6">
           <div>
@@ -848,11 +928,13 @@ export function StorefrontView({
           })}
         </div>
       </section>
+      )}
 
-      {/* 9. Vizag Neighborhood Directory */}
+      {/* 9. Vizag Neighborhood Directory (Home page only) */}
+      {page === 'home' && (
       <section
         id="delivery"
-        className="border-t border-[#D9E4DA] dark:border-[#24382A] bg-white dark:bg-[#101913] py-10 sm:py-14 scroll-mt-16"
+        className="border-t border-[#D9E4DA] dark:border-[#24382A] bg-white dark:bg-[#101913] py-10 sm:py-12 scroll-mt-16"
       >
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <h2 className="font-display text-2xl sm:text-3xl font-medium text-[#132218] dark:text-[#F1F6F2] mb-1.5">
@@ -889,6 +971,7 @@ export function StorefrontView({
           </div>
         </div>
       </section>
+      )}
 
       {/* 10. Deep Forest-Green Support Footer with Official Logo */}
       <footer id="support" className="bg-[#0F2F1C] dark:bg-[#09120C] text-[#F1F6F2] border-t border-[#1F4A30] scroll-mt-16">

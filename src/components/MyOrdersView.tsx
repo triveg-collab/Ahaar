@@ -2,12 +2,12 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ChevronDown,
   ChevronUp,
+  Clock,
   MapPin,
   Package,
   Phone,
   RefreshCw,
   RotateCcw,
-  ShieldCheck,
 } from 'lucide-react';
 import { useStore } from '../context/StoreContext.tsx';
 import { resolveFreshProductImage } from '../data/seedCatalog.ts';
@@ -17,29 +17,34 @@ import {
   getOrderTimestampMs,
   subscribeCustomerOrders,
 } from '../lib/firestoreStore.ts';
-import { getOrderSnapshot, isValidCoordinates } from '../lib/location.ts';
+import { getOrderSnapshot } from '../lib/location.ts';
 import { formatINR } from '../lib/pricing.ts';
 import type { Order, OrderItem } from '../types/ahar.ts';
 import { AuthErrorAlert, GoogleMark } from './AuthModal.tsx';
 import { OrderProgressStepper } from './OrderProgressStepper.tsx';
 import { ProductImage } from './ProductImage.tsx';
 
-type OrderFilterTab = 'all' | 'active' | 'delivered' | 'cancelled';
+type OrderFilterTab = 'all' | 'active' | 'delivered';
 
 const STATUS_LABELS: Record<string, string> = {
-  confirmed: 'Confirmed',
-  packing: 'Packing Harvest',
-  out_for_delivery: 'Out for Delivery',
+  confirmed: 'Order Confirmed',
+  packing: 'Packing Fresh',
+  out_for_delivery: 'On the Way',
   delivered: 'Delivered',
   cancelled: 'Cancelled',
 };
 
 const STATUS_STYLE: Record<string, string> = {
-  confirmed: 'bg-[#EFF6FF] dark:bg-[#172554]/50 text-[#1D4ED8] dark:text-[#93C5FD] border-[#BFDBFE] dark:border-[#1E40AF]',
-  packing: 'bg-[#FFFBEB] dark:bg-[#451A03]/50 text-[#B45309] dark:text-[#FCD34D] border-[#FDE68A] dark:border-[#92400E]',
-  out_for_delivery: 'bg-[#ECE6D8] dark:bg-[#19261D] text-[#1E4631] dark:text-[#74B88B] border-[#B6DEC0] dark:border-[#245335]',
-  delivered: 'bg-[#ECE6D8] dark:bg-[#19261D] text-[#1E4631] dark:text-[#86EFAC] border-[#B6DEC0] dark:border-[#245335]',
-  cancelled: 'bg-[#FEF2F2] dark:bg-[#2C1616] text-[#991B1B] dark:text-[#FCA5A5] border-[#FECACA] dark:border-[#7F1D1D]',
+  confirmed:
+    'bg-[#E8F1EA] dark:bg-[#193022] text-[#134A28] dark:text-[#8CE0AA] border-[#BDD6C3] dark:border-[#2C5A3C]',
+  packing:
+    'bg-[#E8F1EA] dark:bg-[#193022] text-[#134A28] dark:text-[#8CE0AA] border-[#BDD6C3] dark:border-[#2C5A3C]',
+  out_for_delivery:
+    'bg-[#134A28] dark:bg-[#1F6039] text-white border-[#134A28] dark:border-[#2E7D4F]',
+  delivered:
+    'bg-[#EDF5EE] dark:bg-[#16291D] text-[#134A28] dark:text-[#8CE0AA] border-[#C5DEC9] dark:border-[#295138]',
+  cancelled:
+    'bg-[#FEF2F2] dark:bg-[#2C1616] text-[#991B1B] dark:text-[#FCA5A5] border-[#FECACA] dark:border-[#7F1D1D]',
 };
 
 function formatPlacedDate(order: Order): string {
@@ -49,7 +54,6 @@ function formatPlacedDate(order: Order): string {
     return new Intl.DateTimeFormat('en-IN', {
       day: 'numeric',
       month: 'short',
-      year: 'numeric',
       hour: 'numeric',
       minute: '2-digit',
     }).format(new Date(ms));
@@ -80,7 +84,6 @@ export function MyOrdersView({ onBackToShop }: { onBackToShop: () => void }) {
   const [reorderingId, setReorderingId] = useState<string | null>(null);
   const [reorderNotice, setReorderNotice] = useState<string | null>(null);
 
-  // Real-time Firestore listener so Admin updates reflect immediately without refreshing
   useEffect(() => {
     if (!user) {
       setOrders([]);
@@ -100,14 +103,13 @@ export function MyOrdersView({ onBackToShop }: { onBackToShop: () => void }) {
         setError(null);
       },
       () => {
-        // Graceful one-shot fallback if real-time stream is briefly blocked
         fetchCustomerOrders(user.uid)
           .then((rows) => {
             setOrders(rows);
             setError(null);
           })
           .catch(() => {
-            setError('Unable to load your orders right now. Please tap Refresh.');
+            setError('Could not load your orders right now. Please tap Refresh.');
           })
           .finally(() => setLoading(false));
       },
@@ -144,7 +146,7 @@ export function MyOrdersView({ onBackToShop }: { onBackToShop: () => void }) {
       const items = await fetchOrderLineItems(orderId);
       setExpandedItems((prev) => ({ ...prev, [orderId]: items }));
     } catch {
-      setError('Unable to fetch item details for this order.');
+      setError('Unable to load item details right now.');
     } finally {
       setLoadingItemsFor((prev) => ({ ...prev, [orderId]: false }));
     }
@@ -156,14 +158,10 @@ export function MyOrdersView({ onBackToShop }: { onBackToShop: () => void }) {
     try {
       const items = expandedItems[order.id] || (await fetchOrderLineItems(order.id));
       let addedCount = 0;
-      let skippedCount = 0;
 
       for (const it of items) {
         const liveProduct = products.find((p) => p.id === it.productId);
-        if (!liveProduct || !liveProduct.isAvailable || liveProduct.stockKg <= 0) {
-          skippedCount += 1;
-          continue;
-        }
+        if (!liveProduct || !liveProduct.isAvailable || liveProduct.stockKg <= 0) continue;
         const unitCount = Math.max(1, Math.min(20, Number(it.units) || 1));
         for (let i = 0; i < unitCount; i += 1) {
           addToCart(liveProduct, it.quantityLabel, it.weightGrams);
@@ -172,17 +170,13 @@ export function MyOrdersView({ onBackToShop }: { onBackToShop: () => void }) {
       }
 
       if (addedCount > 0) {
-        setReorderNotice(
-          skippedCount > 0
-            ? `Added ${addedCount} available item${addedCount === 1 ? '' : 's'} to your basket (${skippedCount} currently out of stock).`
-            : `Added ${addedCount} item${addedCount === 1 ? '' : 's'} from ${order.orderNumber} to your basket.`,
-        );
+        setReorderNotice(`Added ${addedCount} item${addedCount === 1 ? '' : 's'} to your bag.`);
         setIsCartOpen(true);
       } else {
-        setReorderNotice('None of the items from this order are currently in stock.');
+        setReorderNotice('Items from this order are currently restocking.');
       }
     } catch {
-      setError('Unable to reorder this basket right now.');
+      setError('Unable to reorder right now.');
     } finally {
       setReorderingId(null);
     }
@@ -196,8 +190,7 @@ export function MyOrdersView({ onBackToShop }: { onBackToShop: () => void }) {
         o.orderStatus === 'out_for_delivery',
     ).length;
     const delivered = orders.filter((o) => o.orderStatus === 'delivered').length;
-    const cancelled = orders.filter((o) => o.orderStatus === 'cancelled').length;
-    return { all: orders.length, active, delivered, cancelled };
+    return { all: orders.length, active, delivered };
   }, [orders]);
 
   const filteredOrders = useMemo(() => {
@@ -212,24 +205,21 @@ export function MyOrdersView({ onBackToShop }: { onBackToShop: () => void }) {
     if (activeTab === 'delivered') {
       return orders.filter((o) => o.orderStatus === 'delivered');
     }
-    if (activeTab === 'cancelled') {
-      return orders.filter((o) => o.orderStatus === 'cancelled');
-    }
     return orders;
   }, [orders, activeTab]);
 
   if (!user) {
     return (
-      <div className="max-w-lg mx-auto px-4 sm:px-6 py-16 text-center space-y-5">
-        <div className="w-14 h-14 rounded-2xl bg-[#ECE6D8] dark:bg-[#19261D] text-[#1E4631] dark:text-[#74B88B] mx-auto flex items-center justify-center">
-          <Package className="w-7 h-7" aria-hidden="true" />
+      <div className="max-w-md mx-auto px-4 sm:px-6 py-16 text-center space-y-5">
+        <div className="w-16 h-16 rounded-2xl bg-[#E8F1EA] dark:bg-[#192D1F] text-[#134A28] dark:text-[#6EC990] mx-auto flex items-center justify-center">
+          <Package className="w-8 h-8" aria-hidden="true" />
         </div>
-        <div>
-          <h1 className="text-2xl sm:text-3xl font-bold text-[#111827] dark:text-white mb-2">
-            Sign in to view your orders
+        <div className="space-y-2">
+          <h1 className="font-display text-3xl font-medium text-[#132218] dark:text-[#F1F6F2]">
+            Your Orders
           </h1>
-          <p className="text-sm text-[#4B5563] dark:text-[#9CA3AF] leading-relaxed">
-            Track live delivery progress, check receipts, and reorder past baskets tied to your Google account.
+          <p className="text-sm text-[#4B6152] dark:text-[#9CB2A2] leading-relaxed">
+            Sign in to check live delivery updates, view bills, or reorder in one tap.
           </p>
         </div>
         <AuthErrorAlert error={authError} />
@@ -237,58 +227,50 @@ export function MyOrdersView({ onBackToShop }: { onBackToShop: () => void }) {
           type="button"
           disabled={signingIn}
           onClick={signIn}
-          className="inline-flex items-center justify-center gap-3 px-6 h-11 bg-[#111827] dark:bg-[#1E4631] hover:bg-[#1E4631] dark:hover:bg-[#153323] text-white text-sm font-semibold rounded-xl transition-colors cursor-pointer disabled:opacity-60"
+          className="btn-ahaar-glow inline-flex items-center justify-center gap-3 px-6 h-12 text-white text-sm font-semibold rounded-2xl cursor-pointer disabled:opacity-60"
         >
           <span className="w-5 h-5 rounded-full bg-white flex items-center justify-center shrink-0">
             <GoogleMark />
           </span>
-          <span>{signingIn ? 'Opening Google Sign-In...' : 'Continue with Google'}</span>
+          <span>{signingIn ? 'Opening Google Sign-In...' : 'Sign in with Google'}</span>
         </button>
       </div>
     );
   }
 
   return (
-    <div className="max-w-4xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-5 pb-24">
-      {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+    <div className="max-w-3xl mx-auto px-4 sm:px-6 py-6 sm:py-10 space-y-6 pb-28">
+      {/* Clean Simple Header */}
+      <div className="flex items-end justify-between gap-4">
         <div>
-          <h1 className="font-display text-3xl sm:text-4xl font-medium text-[#1C241E] dark:text-[#F3EFE6] tracking-[-0.02em]">
+          <h1 className="font-display text-3xl sm:text-4xl font-medium text-[#132218] dark:text-[#F1F6F2]">
             My Orders
           </h1>
-          <p className="text-xs sm:text-sm text-[#6B7280] dark:text-[#9CA3AF] mt-0.5">
-            Signed in as {user.email} · Live status updates automatically
+          <p className="text-sm text-[#4B6152] dark:text-[#9CB2A2] mt-1">
+            Simple live tracking from packing to your door.
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            disabled={refreshing}
-            onClick={handleManualRefresh}
-            className="inline-flex items-center gap-1.5 px-3.5 h-10 bg-white dark:bg-[#171E18] border border-[#E5E7EB] dark:border-[#2B362C] hover:border-[#1E4631] dark:hover:border-[#74B88B] text-xs font-semibold text-[#111827] dark:text-[#F3F4F6] rounded-lg transition-colors cursor-pointer disabled:opacity-60"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} aria-hidden="true" />
-            <span>Refresh</span>
-          </button>
-          <button
-            type="button"
-            onClick={onBackToShop}
-            className="px-4 h-10 bg-[#1E4631] hover:bg-[#153323] text-white text-xs sm:text-sm font-semibold rounded-lg transition-colors cursor-pointer whitespace-nowrap"
-          >
-            Shop Vegetables
-          </button>
-        </div>
+
+        <button
+          type="button"
+          disabled={refreshing}
+          onClick={handleManualRefresh}
+          aria-label="Refresh orders"
+          className="inline-flex items-center gap-1.5 px-3.5 h-10 bg-white dark:bg-[#141E17] border border-[#D9E4DA] dark:border-[#24382A] text-xs font-semibold text-[#134A28] dark:text-[#6EC990] rounded-xl cursor-pointer shrink-0 disabled:opacity-60"
+        >
+          <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`} aria-hidden="true" />
+          <span className="hidden sm:inline">Refresh</span>
+        </button>
       </div>
 
-      {/* Filter Tabs */}
+      {/* Simple 3-Tab Filter */}
       {orders.length > 0 && (
-        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
+        <div className="flex items-center gap-2 overflow-x-auto no-scrollbar">
           {(
             [
               { id: 'all', label: `All (${counts.all})` },
-              { id: 'active', label: `Active (${counts.active})` },
+              { id: 'active', label: `On the Way (${counts.active})` },
               { id: 'delivered', label: `Delivered (${counts.delivered})` },
-              { id: 'cancelled', label: `Cancelled (${counts.cancelled})` },
             ] as { id: OrderFilterTab; label: string }[]
           ).map((tab) => {
             const active = activeTab === tab.id;
@@ -297,10 +279,10 @@ export function MyOrdersView({ onBackToShop }: { onBackToShop: () => void }) {
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
-                className={`px-3.5 h-9 rounded-full text-xs font-semibold border whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                className={`px-4 h-10 rounded-full text-xs sm:text-sm font-semibold border whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
                   active
-                    ? 'bg-[#111827] dark:bg-[#1E4631] text-white border-[#111827] dark:border-[#1E4631]'
-                    : 'bg-white dark:bg-[#171E18] text-[#4B5563] dark:text-[#D1D5DB] border-[#E5E7EB] dark:border-[#2B362C] hover:border-[#1E4631] dark:hover:border-[#74B88B]'
+                    ? 'bg-[#134A28] dark:bg-[#1F6039] text-white border-[#134A28] dark:border-[#2E7D4F]'
+                    : 'bg-white dark:bg-[#141E17] text-[#4B6152] dark:text-[#9CB2A2] border-[#D9E4DA] dark:border-[#24382A]'
                 }`}
               >
                 {tab.label}
@@ -311,18 +293,18 @@ export function MyOrdersView({ onBackToShop }: { onBackToShop: () => void }) {
       )}
 
       {reorderNotice && (
-        <div className="p-3.5 bg-[#ECE6D8] dark:bg-[#19261D] border border-[#BBF7D0] dark:border-[#1E5631] rounded-xl text-xs sm:text-sm font-medium text-[#166534] dark:text-[#86EFAC]">
+        <div className="p-3.5 bg-[#E8F1EA] dark:bg-[#193022] border border-[#BBD4C0] dark:border-[#2B593B] rounded-2xl text-sm font-medium text-[#134A28] dark:text-[#8CE0AA]">
           {reorderNotice}
         </div>
       )}
 
       {error && (
-        <div className="p-3.5 bg-[#FEF2F2] dark:bg-[#2C1616] border border-[#FECACA] dark:border-[#7F1D1D] rounded-xl flex items-center justify-between gap-3 text-sm text-[#991B1B] dark:text-[#FCA5A5]">
+        <div className="p-4 bg-[#FEF2F2] dark:bg-[#2C1616] border border-[#FECACA] dark:border-[#7F1D1D] rounded-2xl flex items-center justify-between gap-3 text-sm text-[#991B1B] dark:text-[#FCA5A5]">
           <span>{error}</span>
           <button
             type="button"
             onClick={handleManualRefresh}
-            className="px-3 h-8 bg-white dark:bg-[#1C241E] border border-[#FCA5A5] dark:border-[#7F1D1D] text-xs font-semibold text-[#991B1B] dark:text-[#FCA5A5] rounded-lg cursor-pointer shrink-0"
+            className="px-3.5 h-9 bg-white dark:bg-[#141E17] border border-[#FCA5A5] text-xs font-semibold rounded-xl cursor-pointer shrink-0"
           >
             Retry
           </button>
@@ -334,175 +316,122 @@ export function MyOrdersView({ onBackToShop }: { onBackToShop: () => void }) {
           {[1, 2].map((n) => (
             <div
               key={n}
-              className="h-44 bg-white dark:bg-[#171E18] border border-[#E5E7EB] dark:border-[#2B362C] rounded-2xl animate-pulse"
+              className="h-44 bg-white dark:bg-[#141E17] border border-[#D9E4DA] dark:border-[#24382A] rounded-3xl animate-pulse"
             />
           ))}
         </div>
       ) : orders.length === 0 ? (
-        <div className="bg-white dark:bg-[#171E18] border border-[#E5E7EB] dark:border-[#2B362C] rounded-2xl p-10 sm:p-12 text-center space-y-3">
-          <Package className="w-10 h-10 text-[#9CA3AF] dark:text-[#6B7280] mx-auto" aria-hidden="true" />
-          <h2 className="text-lg font-bold text-[#111827] dark:text-white">No orders placed yet</h2>
-          <p className="text-sm text-[#6B7280] dark:text-[#9CA3AF] max-w-sm mx-auto">
-            Once you confirm a fresh vegetable basket, it will appear right here with live status updates from packing to doorstep delivery.
-          </p>
-          <div className="pt-2">
-            <button
-              type="button"
-              onClick={onBackToShop}
-              className="px-5 h-10 bg-[#1E4631] hover:bg-[#153323] text-white text-sm font-semibold rounded-lg cursor-pointer"
-            >
-              Browse Vegetables
-            </button>
+        <div className="bg-white dark:bg-[#141E17] border border-[#D9E4DA] dark:border-[#24382A] rounded-3xl p-10 sm:p-14 text-center space-y-4">
+          <div className="w-14 h-14 rounded-2xl bg-[#E8F1EA] dark:bg-[#192D1F] text-[#134A28] dark:text-[#6EC990] mx-auto flex items-center justify-center">
+            <Package className="w-7 h-7" aria-hidden="true" />
           </div>
+          <div className="space-y-1.5">
+            <h2 className="font-display text-2xl font-medium text-[#132218] dark:text-[#F1F6F2]">
+              No orders yet
+            </h2>
+            <p className="text-sm text-[#4B6152] dark:text-[#9CB2A2] max-w-sm mx-auto">
+              Place your first fresh vegetable order and track it peacefully right here.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onBackToShop}
+            className="btn-ahaar-glow px-6 h-11 text-white text-sm font-semibold rounded-xl cursor-pointer"
+          >
+            Shop Fresh Vegetables
+          </button>
         </div>
       ) : filteredOrders.length === 0 ? (
-        <div className="bg-white dark:bg-[#171E18] border border-[#E5E7EB] dark:border-[#2B362C] rounded-2xl p-8 text-center">
-          <p className="text-sm font-semibold text-[#111827] dark:text-white mb-1">
-            No {activeTab} orders right now
+        <div className="bg-white dark:bg-[#141E17] border border-[#D9E4DA] dark:border-[#24382A] rounded-3xl p-10 text-center space-y-2">
+          <p className="text-sm font-semibold text-[#132218] dark:text-[#F1F6F2]">
+            No orders in this list right now
           </p>
           <button
             type="button"
             onClick={() => setActiveTab('all')}
-            className="text-xs font-semibold text-[#1E4631] dark:text-[#74B88B] hover:underline cursor-pointer"
+            className="text-sm font-semibold text-[#134A28] dark:text-[#6EC990] underline underline-offset-4 cursor-pointer"
           >
             Show all orders
           </button>
         </div>
       ) : (
-        <div className="space-y-4">
+        <div className="space-y-5">
           {filteredOrders.map((ord) => {
             const lineItems = expandedItems[ord.id];
             const isLoadingItems = Boolean(loadingItemsFor[ord.id]);
+            const snap = getOrderSnapshot(ord);
             const statusClass =
               STATUS_STYLE[ord.orderStatus] ||
-              'bg-[#F3F4F6] dark:bg-[#1C241E] text-[#374151] dark:text-[#D1D5DB] border-[#E5E7EB] dark:border-[#2B362C]';
+              'bg-[#E8F1EA] dark:bg-[#192D1F] text-[#134A28] dark:text-[#8CE0AA] border-[#D9E4DA] dark:border-[#24382A]';
 
             return (
               <article
                 key={ord.id}
-                className="bg-white dark:bg-[#171E18] border border-[#DDD5C4] dark:border-[#2B362C] rounded-2xl p-4 sm:p-5 space-y-4 retail-card-shadow"
+                className="bg-white dark:bg-[#141E17] border border-[#D9E4DA] dark:border-[#24382A] rounded-3xl p-5 sm:p-6 space-y-5 retail-card-shadow"
               >
-                {/* Top Row: Order Number, Status, Timestamp, Total */}
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="min-w-0 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono text-xs sm:text-sm font-bold text-[#111827] dark:text-white">
+                {/* Row 1: Status + Order ID + Clear Total */}
+                <div className="flex items-start justify-between gap-4">
+                  <div className="space-y-2 min-w-0">
+                    <span
+                      className={`inline-block px-3 py-1 text-xs font-semibold rounded-full border ${statusClass}`}
+                    >
+                      {STATUS_LABELS[ord.orderStatus] || ord.orderStatus}
+                    </span>
+                    <div className="text-xs sm:text-sm text-[#4B6152] dark:text-[#9CB2A2] font-medium">
+                      <span className="font-mono font-bold text-[#132218] dark:text-[#F1F6F2]">
                         {ord.orderNumber}
-                      </span>
-                      <span
-                        className={`px-2 py-0.5 text-[11px] font-semibold rounded-md border ${statusClass}`}
-                      >
-                        {STATUS_LABELS[ord.orderStatus] || ord.orderStatus}
-                      </span>
-                      <span className="text-[11px] font-medium text-[#6B7280] dark:text-[#9CA3AF]">
-                        {formatPlacedDate(ord)}
-                      </span>
+                      </span>{' '}
+                      · {formatPlacedDate(ord)}
                     </div>
-                    <p className="text-sm font-medium text-[#111827] dark:text-[#F3F4F6] leading-snug">
-                      {ord.itemsSummary}
-                    </p>
-                    {(() => {
-                      const snap = getOrderSnapshot(ord);
-                      const hasCoords = isValidCoordinates(snap.latitude, snap.longitude);
-                      const typeLabel =
-                        snap.addressType === 'office'
-                          ? 'Work'
-                          : snap.addressType === 'other'
-                            ? 'Other'
-                            : 'Home';
-                      const showReceiver =
-                        Boolean(snap.alternateMobile) ||
-                        (snap.receiverName &&
-                          (snap.receiverName !== ord.customerName ||
-                            snap.receiverMobile !== ord.mobileNumber));
-                      return (
-                        <div className="space-y-1">
-                          <p className="inline-flex items-start gap-1 text-xs text-[#6B7280] dark:text-[#9CA3AF]">
-                            <MapPin className="w-3.5 h-3.5 text-[#2B5C3F] dark:text-[#74B88B] shrink-0 mt-0.5" aria-hidden="true" />
-                            <span>
-                              <strong className="text-[#1C241E] dark:text-[#E5EBE7]">{typeLabel}:</strong>{' '}
-                              {snap.fullFormattedAddress ||
-                                `${ord.flatNumber}${snap.buildingName ? `, ${snap.buildingName}` : ''}, ${ord.deliveryArea}${ord.landmark ? ` (Near ${ord.landmark})` : ''}`}{' '}
-                              · <span className="font-mono text-[#134A28] dark:text-[#6EC990]">{ord.deliveryTiming}</span>
-                            </span>
-                          </p>
-                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">
-                            {showReceiver && (
-                              <span className="text-[#4F5D55] dark:text-[#C5D4CA]">
-                                Receiver: <strong>{snap.receiverName}</strong> ({snap.receiverMobile})
-                                {snap.alternateMobile ? ` · Alt: ${snap.alternateMobile}` : ''}
-                              </span>
-                            )}
-                            {(snap.deliveryInstructions || ord.deliveryInstructions) && (
-                              <span className="text-[#5C6961] dark:text-[#98A89E]">
-                                Note: {snap.deliveryInstructions || ord.deliveryInstructions}
-                              </span>
-                            )}
-                            {hasCoords && (
-                              <span className="inline-flex items-center gap-1 font-mono tabular-nums text-[10.5px] text-[#2B5C3F] dark:text-[#74B88B]">
-                                <ShieldCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                                <span>
-                                  {snap.locationConfirmed ? 'Pinned' : 'Coords'}: {(snap.latitude as number).toFixed(5)}, {(snap.longitude as number).toFixed(5)}
-                                </span>
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    })()}
                   </div>
 
                   <div className="text-right shrink-0">
-                    <span className="text-lg font-bold text-[#111827] dark:text-white tabular-nums block leading-tight">
+                    <div className="font-mono text-2xl font-bold text-[#132218] dark:text-[#F1F6F2] tabular-nums leading-none">
                       {formatINR(ord.finalTotal)}
-                    </span>
-                    <span className="text-[11px] text-[#6B7280] dark:text-[#9CA3AF] tabular-nums">
-                      {ord.totalWeightKg} kg · {ord.itemCount} {ord.itemCount === 1 ? 'item' : 'items'}
+                    </div>
+                    <div className="text-xs text-[#4B6152] dark:text-[#9CB2A2] mt-1 tabular-nums">
+                      {ord.itemCount} {ord.itemCount === 1 ? 'item' : 'items'} · {ord.totalWeightKg} kg
+                    </div>
+                  </div>
+                </div>
+
+                {/* Row 2: Simple Progress Tracker */}
+                {ord.orderStatus !== 'cancelled' && (
+                  <OrderProgressStepper status={ord.orderStatus} />
+                )}
+
+                {/* Row 3: Delivery Time & Address (Clean 2-line Card) */}
+                <div className="p-4 rounded-2xl bg-[#F4F8F4] dark:bg-[#1A291F] border border-[#D9E4DA] dark:border-[#2A4231] space-y-2 text-sm">
+                  <div className="flex items-center gap-2 text-[#134A28] dark:text-[#6EC990] font-semibold">
+                    <Clock className="w-4 h-4 shrink-0" aria-hidden="true" />
+                    <span>{ord.deliveryTiming}</span>
+                  </div>
+                  <div className="flex items-start gap-2 text-[#334A3B] dark:text-[#C5D8CB] leading-snug">
+                    <MapPin className="w-4 h-4 shrink-0 mt-0.5 text-[#5B7262] dark:text-[#8CA894]" aria-hidden="true" />
+                    <span>
+                      {snap.fullFormattedAddress ||
+                        `${ord.flatNumber}, ${ord.deliveryArea}`}
                     </span>
                   </div>
                 </div>
 
-                {/* Live Progress Stepper */}
-                <OrderProgressStepper status={ord.orderStatus} />
-
-                {/* Price Breakdown Bar */}
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] sm:text-xs text-[#4B5563] dark:text-[#9CA3AF] bg-[#F9FAFB] dark:bg-[#1C241E] border border-[#F3F4F6] dark:border-[#2B362C] rounded-lg px-3 py-2 tabular-nums">
-                  <span>
-                    Items: <strong className="text-[#111827] dark:text-white">{formatINR(ord.subtotal)}</strong>
-                  </span>
-                  <span>
-                    Delivery:{' '}
-                    {ord.deliveryCharge === 0 ? (
-                      <strong className="text-[#1E4631] dark:text-[#74B88B]">FREE</strong>
-                    ) : (
-                      <strong className="text-[#111827] dark:text-white">{formatINR(ord.deliveryCharge)}</strong>
-                    )}
-                  </span>
-                  <span>
-                    Payment:{' '}
-                    <strong className="text-[#111827] dark:text-white uppercase">
-                      {ord.paymentStatus === 'pending' ? 'On Delivery' : ord.paymentStatus}
-                    </strong>
-                  </span>
-                </div>
-
-                {/* Actions Row */}
-                <div className="pt-2 border-t border-[#F3F4F6] dark:border-[#2B362C] flex flex-wrap items-center justify-between gap-2 text-xs">
-                  <div className="flex flex-wrap items-center gap-2">
+                {/* Row 4: Clean Action Buttons */}
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                  <div className="flex items-center gap-2.5">
                     <button
                       type="button"
                       disabled={reorderingId === ord.id}
                       onClick={() => handleReorder(ord)}
-                      className="inline-flex items-center gap-1.5 px-3 h-8 rounded-lg bg-[#1E4631] hover:bg-[#153323] text-white font-semibold transition-colors cursor-pointer disabled:opacity-60"
+                      className="btn-ahaar-glow inline-flex items-center gap-1.5 px-4 h-10 rounded-xl text-white text-xs sm:text-sm font-semibold cursor-pointer disabled:opacity-60"
                     >
                       <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
-                      <span>{reorderingId === ord.id ? 'Adding...' : 'Reorder'}</span>
+                      <span>{reorderingId === ord.id ? 'Adding...' : 'Order Again'}</span>
                     </button>
                     <a
                       href={`tel:${(settings.supportPhone || '+91 891 255 0140').replace(/\s+/g, '')}`}
-                      className="inline-flex items-center gap-1 px-3 h-8 rounded-lg border border-[#E5E7EB] dark:border-[#2B362C] hover:border-[#1E4631] dark:hover:border-[#74B88B] text-[#374151] dark:text-[#D1D5DB] font-semibold transition-colors"
+                      className="inline-flex items-center gap-1.5 px-3.5 h-10 rounded-xl border border-[#D9E4DA] dark:border-[#24382A] text-xs sm:text-sm font-semibold text-[#132218] dark:text-[#F1F6F2] hover:border-[#134A28] dark:hover:border-[#6EC990] transition-colors"
                     >
-                      <Phone className="w-3 h-3 text-[#1E4631] dark:text-[#74B88B]" aria-hidden="true" />
+                      <Phone className="w-3.5 h-3.5 text-[#134A28] dark:text-[#6EC990]" aria-hidden="true" />
                       <span>Help</span>
                     </a>
                   </div>
@@ -510,62 +439,67 @@ export function MyOrdersView({ onBackToShop }: { onBackToShop: () => void }) {
                   <button
                     type="button"
                     onClick={() => toggleExpand(ord.id)}
-                    className="inline-flex items-center gap-1 font-semibold text-[#1E4631] dark:text-[#74B88B] hover:underline cursor-pointer h-8 px-2"
+                    className="inline-flex items-center gap-1 text-xs sm:text-sm font-semibold text-[#134A28] dark:text-[#6EC990] cursor-pointer h-10 px-2"
                   >
                     <span>
-                      {isLoadingItems
-                        ? 'Loading...'
-                        : lineItems
-                          ? 'Hide Items'
-                          : 'View Items'}
+                      {isLoadingItems ? 'Loading...' : lineItems ? 'Hide items' : 'See items'}
                     </span>
                     {lineItems ? (
-                      <ChevronUp className="w-3.5 h-3.5" />
+                      <ChevronUp className="w-4 h-4" aria-hidden="true" />
                     ) : (
-                      <ChevronDown className="w-3.5 h-3.5" />
+                      <ChevronDown className="w-4 h-4" aria-hidden="true" />
                     )}
                   </button>
                 </div>
 
-                {/* Expanded Line Items with Real Matched Studio Photos */}
+                {/* Expandable Clean Item List */}
                 {lineItems && (
-                  <ul className="bg-[#F9FAFB] dark:bg-[#1C241E] border border-[#E5E7EB] dark:border-[#2B362C] rounded-xl divide-y divide-[#E5E7EB] dark:divide-[#2B362C] overflow-hidden">
-                    {lineItems.map((it) => {
-                      const prod = products.find((p) => p.id === it.productId);
-                      const thumbUrl = resolveFreshProductImage(
-                        it.productId,
-                        prod?.imageUrl || '',
-                      );
-                      return (
-                        <li
-                          key={it.id}
-                          className="px-3 py-2.5 flex items-center justify-between gap-3 text-xs"
-                        >
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            <div className="w-9 h-9 rounded-lg overflow-hidden bg-[#F6F4EE] dark:bg-[#EDE9DE] border border-[#E5E7EB] dark:border-[#2B362C] shrink-0">
-                              <ProductImage
-                                src={thumbUrl}
-                                alt={it.productName}
-                                title={it.productName}
-                              />
+                  <div className="pt-2 space-y-3">
+                    <ul className="divide-y divide-[#D9E4DA] dark:divide-[#24382A] border border-[#D9E4DA] dark:border-[#24382A] rounded-2xl overflow-hidden bg-[#F4F8F4] dark:bg-[#19261D]">
+                      {lineItems.map((it) => {
+                        const prod = products.find((p) => p.id === it.productId);
+                        const thumbUrl = resolveFreshProductImage(
+                          it.productId,
+                          prod?.imageUrl || '',
+                        );
+                        return (
+                          <li
+                            key={it.id}
+                            className="px-4 py-3 flex items-center justify-between gap-3 text-sm"
+                          >
+                            <div className="flex items-center gap-3 min-w-0">
+                              <div className="w-11 h-11 rounded-xl overflow-hidden bg-white dark:bg-[#243429] border border-[#D9E4DA] dark:border-[#2C4032] shrink-0">
+                                <ProductImage
+                                  src={thumbUrl}
+                                  alt={it.productName}
+                                  title={it.productName}
+                                />
+                              </div>
+                              <div className="min-w-0">
+                                <p className="font-semibold text-[#132218] dark:text-[#F1F6F2] truncate">
+                                  {it.productName}
+                                </p>
+                                <p className="text-xs text-[#4B6152] dark:text-[#9CB2A2] tabular-nums">
+                                  {it.quantityLabel} × {it.units}
+                                </p>
+                              </div>
                             </div>
-                            <div className="min-w-0">
-                              <p className="font-semibold text-[#111827] dark:text-[#F3F4F6] truncate">
-                                {it.productName}
-                                {it.teluguName ? ` · ${it.teluguName}` : ''}
-                              </p>
-                              <p className="text-[11px] text-[#6B7280] dark:text-[#9CA3AF] tabular-nums">
-                                {it.quantityLabel} × {it.units} ({formatINR(it.unitPrice)} each)
-                              </p>
-                            </div>
-                          </div>
-                          <span className="font-semibold text-[#111827] dark:text-white tabular-nums shrink-0">
-                            {formatINR(it.lineTotal)}
-                          </span>
-                        </li>
-                      );
-                    })}
-                  </ul>
+                            <span className="font-mono font-semibold text-[#132218] dark:text-[#F1F6F2] tabular-nums shrink-0">
+                              {formatINR(it.lineTotal)}
+                            </span>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                    <div className="flex flex-wrap justify-between gap-2 text-xs text-[#4B6152] dark:text-[#9CB2A2] px-1">
+                      <span>
+                        Items {formatINR(ord.subtotal)} · Delivery {formatINR(ord.deliveryCharge)}
+                      </span>
+                      <span className="font-semibold text-[#132218] dark:text-[#F1F6F2]">
+                        {ord.paymentStatus === 'pending' ? 'Pay on Delivery' : `Payment: ${ord.paymentStatus}`}
+                      </span>
+                    </div>
+                  </div>
                 )}
               </article>
             );

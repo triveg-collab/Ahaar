@@ -25,6 +25,15 @@ function getInitialViewFromUrl(): AppView {
   if (typeof window === 'undefined') return 'store';
   const path = window.location.pathname.toLowerCase();
   const hash = window.location.hash.toLowerCase();
+  if (path === '/fresh' || path === '/fresh/' || hash === '#fresh') {
+    return 'fresh';
+  }
+  if (path === '/combos' || path === '/combos/' || hash === '#combos') {
+    return 'combos';
+  }
+  if (path === '/recipes' || path === '/recipes/' || hash === '#recipes') {
+    return 'recipes';
+  }
   if (path === '/admin' || path === '/admin/' || hash === '#admin') {
     return 'admin';
   }
@@ -77,7 +86,13 @@ function AhaarAppShell() {
 
   const idleState = useIdleState({
     timeoutMs: 6500,
-    active: activeView === 'store' && !isAuthModalOpen && !isCartOpen,
+    active:
+      (activeView === 'store' ||
+        activeView === 'fresh' ||
+        activeView === 'combos' ||
+        activeView === 'recipes') &&
+      !isAuthModalOpen &&
+      !isCartOpen,
   });
 
   useEffect(() => {
@@ -91,15 +106,21 @@ function AhaarAppShell() {
   const handleNavigate = (view: AppView, sectionId?: string) => {
     setActiveView(view);
     const targetPath =
-      view === 'admin'
-        ? '/admin'
-        : view === 'orders'
-          ? '/orders'
-          : view === 'addresses'
-            ? '/addresses'
-            : view === 'basket'
-              ? '/basket'
-              : '/';
+      view === 'fresh'
+        ? '/fresh'
+        : view === 'combos'
+          ? '/combos'
+          : view === 'recipes'
+            ? '/recipes'
+            : view === 'admin'
+              ? '/admin'
+              : view === 'orders'
+                ? '/orders'
+                : view === 'addresses'
+                  ? '/addresses'
+                  : view === 'basket'
+                    ? '/basket'
+                    : '/';
     if (window.location.pathname !== targetPath) {
       window.history.pushState({}, '', targetPath);
     }
@@ -141,8 +162,15 @@ function AhaarAppShell() {
       />
 
       <main className="flex-1">
-        {activeView === 'store' && (
+        {(activeView === 'store' ||
+          activeView === 'fresh' ||
+          activeView === 'combos' ||
+          activeView === 'recipes') && (
           <StorefrontView
+            page={activeView === 'store' ? 'home' : activeView}
+            onNavigatePage={(p) =>
+              handleNavigate(p === 'home' ? 'store' : p)
+            }
             onOpenAdmin={() => handleNavigate('admin')}
             onOpenOrders={() => handleNavigate('orders')}
             onOpenBasket={() => handleNavigate('basket')}
@@ -158,7 +186,7 @@ function AhaarAppShell() {
 
         {activeView === 'checkout' && (
           <CheckoutView
-            onBackToShop={() => handleNavigate('store', 'catalog')}
+            onBackToShop={() => handleNavigate('fresh')}
             onOrderConfirmed={handleOrderConfirmed}
             onOpenAddresses={() => handleNavigate('addresses')}
           />
@@ -167,7 +195,7 @@ function AhaarAppShell() {
         {activeView === 'confirmation' && confirmedOrder && (
           <OrderConfirmationView
             order={confirmedOrder}
-            onContinueShopping={() => handleNavigate('store', 'catalog')}
+            onContinueShopping={() => handleNavigate('fresh')}
             onViewOrders={() => handleNavigate('orders')}
           />
         )}
@@ -216,7 +244,10 @@ function AhaarAppShell() {
         intensify={idleState.isIdle}
       />
 
-      {activeView === 'store' && (
+      {(activeView === 'store' ||
+        activeView === 'fresh' ||
+        activeView === 'combos' ||
+        activeView === 'recipes') && (
         <ScreenIdleOverlay
           visible={idleState.isIdle}
           sceneIndex={idleState.sceneIndex}

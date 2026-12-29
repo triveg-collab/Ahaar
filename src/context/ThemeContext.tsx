@@ -7,13 +7,14 @@ import {
   type ReactNode,
 } from 'react';
 
-export type ThemeMode = 'light' | 'dark';
+export type ThemeMode = 'light' | 'calm' | 'dark';
 
-const THEME_STORAGE_KEY = 'ahaar_theme_v2';
+const THEME_STORAGE_KEY = 'ahaar_theme_v3';
 
 interface ThemeContextValue {
   theme: ThemeMode;
   isDark: boolean;
+  isCalm: boolean;
   setTheme: (mode: ThemeMode) => void;
   toggleTheme: () => void;
 }
@@ -21,29 +22,35 @@ interface ThemeContextValue {
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 function getInitialTheme(): ThemeMode {
-  if (typeof window === 'undefined') return 'dark';
+  if (typeof window === 'undefined') return 'calm';
   try {
     const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
-    if (saved === 'light' || saved === 'dark') return saved;
+    if (saved === 'light' || saved === 'calm' || saved === 'dark') return saved;
   } catch {
     // ignore storage errors
   }
-  return 'dark';
+  return 'light';
 }
 
 function applyThemeToDom(mode: ThemeMode) {
   if (typeof document === 'undefined') return;
   const root = document.documentElement;
+  root.classList.remove('dark', 'calm');
   if (mode === 'dark') {
     root.classList.add('dark');
     root.style.colorScheme = 'dark';
+  } else if (mode === 'calm') {
+    root.classList.add('calm');
+    root.style.colorScheme = 'light';
   } else {
-    root.classList.remove('dark');
     root.style.colorScheme = 'light';
   }
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) {
-    meta.setAttribute('content', mode === 'dark' ? '#0B110E' : '#FFFFFF');
+    meta.setAttribute(
+      'content',
+      mode === 'dark' ? '#0D140F' : mode === 'calm' ? '#DCE8DC' : '#F6F8F5',
+    );
   }
 }
 
@@ -64,12 +71,21 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const toggleTheme = useCallback(() => {
-    setThemeState((prev) => (prev === 'dark' ? 'light' : 'dark'));
+    // Cycle cleanly: Light -> Calm Green -> Dark -> Light
+    setThemeState((prev) =>
+      prev === 'light' ? 'calm' : prev === 'calm' ? 'dark' : 'light',
+    );
   }, []);
 
   return (
     <ThemeContext.Provider
-      value={{ theme, isDark: theme === 'dark', setTheme, toggleTheme }}
+      value={{
+        theme,
+        isDark: theme === 'dark',
+        isCalm: theme === 'calm',
+        setTheme,
+        toggleTheme,
+      }}
     >
       {children}
     </ThemeContext.Provider>

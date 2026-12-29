@@ -9,7 +9,7 @@ interface MobileBottomNavProps {
 
 /**
  * Floating rounded green bottom dock for mobile thumb navigation.
- * Uses plain everyday labels: Today, Fresh, Combos, Orders, Bag.
+ * Each button opens its own clean, dedicated page inside the website.
  */
 export function MobileBottomNav({ activeView, onNavigate }: MobileBottomNavProps) {
   const { cartCount, setIsCartOpen } = useStore();
@@ -30,7 +30,7 @@ export function MobileBottomNav({ activeView, onNavigate }: MobileBottomNavProps
         <div className="grid grid-cols-5 items-center">
           <button
             type="button"
-            onClick={() => onNavigate('store', 'top')}
+            onClick={() => onNavigate('store')}
             className={itemClass(activeView === 'store')}
           >
             <SunMedium className="w-[19px] h-[19px]" strokeWidth={activeView === 'store' ? 2.2 : 1.8} aria-hidden="true" />
@@ -39,19 +39,19 @@ export function MobileBottomNav({ activeView, onNavigate }: MobileBottomNavProps
 
           <button
             type="button"
-            onClick={() => onNavigate('store', 'catalog')}
-            className={itemClass(false)}
+            onClick={() => onNavigate('fresh')}
+            className={itemClass(activeView === 'fresh')}
           >
-            <Leaf className="w-[19px] h-[19px]" strokeWidth={1.8} aria-hidden="true" />
+            <Leaf className="w-[19px] h-[19px]" strokeWidth={activeView === 'fresh' ? 2.2 : 1.8} aria-hidden="true" />
             <span className="whitespace-nowrap">Fresh</span>
           </button>
 
           <button
             type="button"
-            onClick={() => onNavigate('store', 'baskets')}
-            className={itemClass(activeView === 'basket')}
+            onClick={() => onNavigate('combos')}
+            className={itemClass(activeView === 'combos')}
           >
-            <CookingPot className="w-[19px] h-[19px]" strokeWidth={activeView === 'basket' ? 2.2 : 1.8} aria-hidden="true" />
+            <CookingPot className="w-[19px] h-[19px]" strokeWidth={activeView === 'combos' ? 2.2 : 1.8} aria-hidden="true" />
             <span className="whitespace-nowrap">Combos</span>
           </button>
 
