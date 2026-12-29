@@ -553,25 +553,39 @@ export function ScreenIdleOverlay({
       ctx.clearRect(0, 0, width, height);
 
       // 1. Wide soft overhead ambient daylight glow radiating gently down from the top canopy (NO sun disc!)
-      const topCanopyGlow = ctx.createLinearGradient(0, 0, 0, height * 0.88);
       if (isCalm) {
+        const topCanopyGlow = ctx.createLinearGradient(0, 0, 0, height * 0.88);
         topCanopyGlow.addColorStop(0, 'rgba(168, 240, 194, 0.2)');
         topCanopyGlow.addColorStop(0.32, 'rgba(110, 208, 152, 0.1)');
         topCanopyGlow.addColorStop(0.68, 'rgba(20, 74, 44, 0.04)');
         topCanopyGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = topCanopyGlow;
+        ctx.fillRect(0, 0, width, height);
       } else if (isDark) {
+        const topCanopyGlow = ctx.createLinearGradient(0, 0, 0, height * 0.88);
         topCanopyGlow.addColorStop(0, 'rgba(210, 246, 222, 0.16)');
         topCanopyGlow.addColorStop(0.34, 'rgba(130, 206, 158, 0.07)');
         topCanopyGlow.addColorStop(0.7, 'rgba(20, 62, 38, 0.02)');
         topCanopyGlow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = topCanopyGlow;
+        ctx.fillRect(0, 0, width, height);
       } else {
-        topCanopyGlow.addColorStop(0, 'rgba(255, 248, 212, 0.34)');
-        topCanopyGlow.addColorStop(0.34, 'rgba(255, 244, 204, 0.14)');
-        topCanopyGlow.addColorStop(0.72, 'rgba(244, 248, 238, 0.04)');
-        topCanopyGlow.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        // Light mode: soft shaded leafy canopy band at the top edge so golden sun rays pop naturally
+        const canopyShade = ctx.createLinearGradient(0, 0, 0, height * 0.56);
+        canopyShade.addColorStop(0, 'rgba(20, 64, 36, 0.24)');
+        canopyShade.addColorStop(0.3, 'rgba(34, 86, 48, 0.13)');
+        canopyShade.addColorStop(0.68, 'rgba(62, 110, 68, 0.04)');
+        canopyShade.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        ctx.fillStyle = canopyShade;
+        ctx.fillRect(0, 0, width, height);
+
+        const warmVeil = ctx.createLinearGradient(0, 0, 0, height * 0.72);
+        warmVeil.addColorStop(0, 'rgba(252, 204, 96, 0.18)');
+        warmVeil.addColorStop(0.42, 'rgba(250, 218, 128, 0.08)');
+        warmVeil.addColorStop(1, 'rgba(255, 248, 224, 0)');
+        ctx.fillStyle = warmVeil;
+        ctx.fillRect(0, 0, width, height);
       }
-      ctx.fillStyle = topCanopyGlow;
-      ctx.fillRect(0, 0, width, height);
 
       // 2. Soft feathered light rays streaming downward from the TOP side (organic canopy filtering, zero harsh edges)
       const rayConfigs = [
@@ -590,20 +604,20 @@ export function ScreenIdleOverlay({
       for (let i = 0; i < rayConfigs.length; i++) {
         const rc = rayConfigs[i];
         const sway = Math.sin(elapsed * rc.speed + rc.phase) * width * 0.032;
-        const breathe = 0.74 + 0.26 * Math.sin(elapsed * (rc.speed * 1.4) + rc.phase);
+        const breathe = 0.76 + 0.24 * Math.sin(elapsed * (rc.speed * 1.4) + rc.phase);
         const topCx = rc.x * width + sway;
         const topHalf = rc.topW * width * 0.5;
         const botCx = (rc.x + rc.skew) * width + sway * 1.5;
         const botHalf = rc.botW * width * 0.5;
-        const rayLen = height * (0.78 + 0.14 * Math.sin(elapsed * 0.12 + rc.phase));
+        const rayLen = height * (0.82 + 0.14 * Math.sin(elapsed * 0.12 + rc.phase));
 
         // 3 layered nested widths simulate natural soft atmospheric penumbra with zero harsh torch edge
         const layers = [
           { scale: 1.0, alphaMul: 0.38 },
-          { scale: 0.62, alphaMul: 0.52 },
-          { scale: 0.32, alphaMul: 0.45 },
+          { scale: 0.62, alphaMul: 0.54 },
+          { scale: 0.32, alphaMul: 0.48 },
         ];
-        const baseAlpha = rc.strength * breathe * (isCalm ? 0.16 : isDark ? 0.13 : 0.22);
+        const baseAlpha = rc.strength * breathe * (isCalm ? 0.16 : isDark ? 0.13 : 0.44);
 
         for (let l = 0; l < layers.length; l++) {
           const lay = layers[l];
@@ -620,10 +634,11 @@ export function ScreenIdleOverlay({
             rg.addColorStop(0.68, `rgba(128, 204, 154, ${a * 0.2})`);
             rg.addColorStop(1, 'rgba(128, 204, 154, 0)');
           } else {
-            rg.addColorStop(0, `rgba(255, 248, 204, ${a})`);
-            rg.addColorStop(0.32, `rgba(255, 242, 192, ${a * 0.64})`);
-            rg.addColorStop(0.68, `rgba(255, 236, 178, ${a * 0.2})`);
-            rg.addColorStop(1, 'rgba(255, 236, 178, 0)');
+            // Warm golden-honey sunlight shafts clearly visible over pale botanical backgrounds
+            rg.addColorStop(0, `rgba(232, 168, 38, ${a})`);
+            rg.addColorStop(0.28, `rgba(246, 198, 76, ${a * 0.76})`);
+            rg.addColorStop(0.66, `rgba(255, 224, 126, ${a * 0.28})`);
+            rg.addColorStop(1, 'rgba(255, 236, 170, 0)');
           }
           ctx.fillStyle = rg;
           ctx.beginPath();
@@ -645,9 +660,23 @@ export function ScreenIdleOverlay({
         const r = Math.max(p.rxFrac * width, p.ryFrac * height);
 
         const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
-        const alpha = p.strength * (isDarkSurface ? 0.08 : 0.14);
-        g.addColorStop(0, isCalm ? `rgba(202, 250, 214, ${alpha})` : `rgba(255, 246, 212, ${alpha})`);
-        g.addColorStop(0.55, isCalm ? `rgba(128, 224, 166, ${alpha * 0.36})` : `rgba(255, 232, 176, ${alpha * 0.36})`);
+        const alpha = p.strength * (isDarkSurface ? 0.08 : 0.22);
+        g.addColorStop(
+          0,
+          isCalm
+            ? `rgba(202, 250, 214, ${alpha})`
+            : isDark
+              ? `rgba(255, 246, 212, ${alpha})`
+              : `rgba(238, 182, 54, ${alpha})`,
+        );
+        g.addColorStop(
+          0.55,
+          isCalm
+            ? `rgba(128, 224, 166, ${alpha * 0.36})`
+            : isDark
+              ? `rgba(255, 232, 176, ${alpha * 0.36})`
+              : `rgba(248, 210, 108, ${alpha * 0.38})`,
+        );
         g.addColorStop(1, 'rgba(255, 232, 176, 0)');
         ctx.fillStyle = g;
         ctx.fillRect(0, 0, width, height);
@@ -675,14 +704,14 @@ export function ScreenIdleOverlay({
         }
         const light = sampleDappledLight(m.x, m.y, width, height, elapsed);
         const twinkle = 0.45 + 0.55 * Math.sin(m.phase);
-        const a = Math.min(0.68, (0.08 + light * 0.42) * twinkle * (0.55 + m.depth * 0.45));
+        const a = Math.min(0.72, (0.1 + light * 0.44) * twinkle * (0.55 + m.depth * 0.45));
         if (a < 0.03) continue;
 
         ctx.beginPath();
         ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
         ctx.fillStyle = isDarkSurface
           ? `rgba(255, 240, 200, ${a})`
-          : `rgba(146, 108, 42, ${a * 0.45})`;
+          : `rgba(196, 134, 24, ${a * 0.78})`;
         ctx.fill();
       }
 

@@ -54,6 +54,7 @@ interface DeliveryLocationPickerProps {
   deliveryAreas: DeliveryArea[];
   latitude: number | null;
   longitude: number | null;
+  selectedAreaName?: string;
   selectedAddressText?: string;
   onLocationChange: (loc: SelectedDeliveryLocation) => void;
   onConfirmLocation?: (loc: {
@@ -205,6 +206,7 @@ export function DeliveryLocationPicker({
   deliveryAreas,
   latitude,
   longitude,
+  selectedAreaName = '',
   selectedAddressText = '',
   onLocationChange,
   onConfirmLocation,
@@ -220,6 +222,8 @@ export function DeliveryLocationPicker({
   const [pickerError, setPickerError] = useState<string | null>(null);
   const [pickerSuccess, setPickerSuccess] = useState<string | null>(null);
   const [lastFormatted, setLastFormatted] = useState(selectedAddressText);
+  const [mapsAuthFailed, setMapsAuthFailed] = useState(false);
+  const [mapsQuotaFailed, setMapsQuotaFailed] = useState(false);
 
   // Separate optional GPS current physical location (NEVER auto-replaces delivery pin!)
   const [currentGps, setCurrentGps] = useState<{
@@ -247,6 +251,27 @@ export function DeliveryLocationPicker({
   const hasPin = isValidCoordinates(latitude, longitude);
   const activeLat = hasPin ? roundCoord(latitude as number) : null;
   const activeLng = hasPin ? roundCoord(longitude as number) : null;
+  const canRenderLiveMap = Boolean(GOOGLE_MAPS_API_KEY) && !mapsAuthFailed && !mapsQuotaFailed;
+
+  const activeAreaCenter = useMemo(
+    () => (selectedAreaName ? getAreaReferenceCoords(selectedAreaName) : null),
+    [selectedAreaName],
+  );
+  const activeNeighborhoods = useMemo(
+    () => deliveryAreas.filter((a) => a.isActive && Boolean(getAreaReferenceCoords(a.name))),
+    [deliveryAreas],
+  );
+
+  useEffect(() => {
+    const onAuthErr = () => setMapsAuthFailed(true);
+    const onQuotaErr = () => setMapsQuotaFailed(true);
+    window.addEventListener('gmp-auth-error', onAuthErr);
+    window.addEventListener('gmp-quota-exceeded', onQuotaErr);
+    return () => {
+      window.removeEventListener('gmp-auth-error', onAuthErr);
+      window.removeEventListener('gmp-quota-exceeded', onQuotaErr);
+    };
+  }, []);
 
   useEffect(() => {
     if (selectedAddressText && selectedAddressText !== lastFormatted) {
@@ -267,7 +292,7 @@ export function DeliveryLocationPicker({
 
   const autocomplete = usePlacesAutocomplete({
     query: searchQuery,
-    enabled: Boolean(GOOGLE_MAPS_API_KEY) && mode === 'search',
+    enabled: canRenderLiveMap && mode === 'search',
     debounceMs: 300,
     minLength: 2,
   });
@@ -276,6 +301,13 @@ export function DeliveryLocationPicker({
     panSeqRef.current += 1;
     setPanTarget({ lat, lng, zoom, seq: panSeqRef.current });
   }, []);
+
+  // Center map gently on the selected neighborhood when editing an unpinned address
+  useEffect(() => {
+    if (!hasPin && activeAreaCenter && canRenderLiveMap) {
+      panTo(activeAreaCenter.lat, activeAreaCenter.lng, 15);
+    }
+  }, [hasPin, activeAreaCenter, canRenderLiveMap, panTo]);
 
   const serviceEval = useMemo(() => {
     if (!hasPin || activeLat === null || activeLng === null) return null;
@@ -491,11 +523,41 @@ export function DeliveryLocationPicker({
     void reverseGeocodeCoords(currentGps.lat, currentGps.lng, 'gps');
   };
 
+  const handleDropPinOnArea = (area: DeliveryArea) => {
+    const center = getAreaReferenceCoords(area.name);
+    if (!center) return;
+    const rLat = roundCoord(center.lat);
+    const rLng = roundCoord(center.lng);
+    const formatted = `${area.name}, Visakhapatnam${area.pincode ? ` ${area.pincode}` : ''}, Andhra Pradesh`;
+    setPickerError(null);
+    setLastFormatted(formatted);
+    setPickerSuccess(
+      canRenderLiveMap
+        ? `Pin placed on ${area.name}! Drag it or tap the map to adjust to your exact gate.`
+        : `Delivery pin set to ${area.name}${area.pincode ? ` (${area.pincode})` : ''}. Add your exact flat & street details below.`,
+    );
+    onLocationChange({
+      latitude: rLat,
+      longitude: rLng,
+      formattedAddress: formatted,
+      parsedFields: {
+        area: area.name,
+        city: 'Visakhapatnam',
+        state: 'Andhra Pradesh',
+        pincode: area.pincode || undefined,
+      },
+      source: 'map',
+    });
+    if (canRenderLiveMap) {
+      panTo(rLat, rLng, 16);
+    }
+  };
+
   const mapDefaultCenter = useMemo(
     () =>
       hasPin && activeLat !== null && activeLng !== null
         ? { lat: activeLat, lng: activeLng }
-        : VISAKHAPATNAM_CITY_CENTER,
+        : activeAreaCenter || VISAKHAPATNAM_CITY_CENTER,
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [],
   );
@@ -604,7 +666,7 @@ export function DeliveryLocationPicker({
             </div>
 
             {/* Autocomplete Suggestions Dropdown */}
-            {dropdownOpen && searchQuery.trim().length >= 2 && GOOGLE_MAPS_API_KEY && (
+            {dropdownOpen && searchQuery.trim().length >= 2 && canRenderLiveMap && (
               <div className="absolute left-0 right-0 mt-1.5 z-30 rounded-xl bg-white dark:bg-[#171E18] border border-[#E5E7EB] dark:border-[#2B362C] shadow-xl overflow-hidden max-h-64 overflow-y-auto">
                 {autocomplete.error && (
                   <div className="px-3.5 py-2.5 text-xs text-[#92400E] dark:text-[#FCD34D] bg-[#FFFBEB] dark:bg-[#451A03]/50 flex items-center justify-between gap-2">
@@ -671,9 +733,13 @@ export function DeliveryLocationPicker({
               </div>
             )}
 
-            {!GOOGLE_MAPS_API_KEY && (
-              <p className="mt-2 text-xs text-[#B45309] dark:text-[#FCD34D] bg-[#FFFBEB] dark:bg-[#451A03]/40 border border-[#FDE68A] dark:border-[#92400E] rounded-lg px-3 py-2">
-                Google Maps API key is not configured (`VITE_GOOGLE_MAPS_API_KEY`). Enable Google Maps to activate live search and interactive pinning, or fill the address form below manually.
+            {!canRenderLiveMap && (
+              <p className="mt-2 text-xs text-[#1E4631] dark:text-[#86EFAC] bg-[#EEF6F0] dark:bg-[#13261B] border border-[#C6DFCD] dark:border-[#284D37] rounded-lg px-3 py-2">
+                {mapsAuthFailed
+                  ? 'Live Google Map search is blocked on this deployed link. Pick your neighborhood pin directly below to continue.'
+                  : mapsQuotaFailed
+                    ? 'Live map search quota reached temporarily. Pick your neighborhood pin directly below to continue.'
+                    : 'Pick your Visakhapatnam neighborhood pin directly below, or fill your exact address details manually.'}
               </p>
             )}
           </div>
@@ -726,17 +792,18 @@ export function DeliveryLocationPicker({
 
       {/* Interactive Google Map Canvas */}
       <div className="relative w-full h-[320px] sm:h-[360px] bg-[#E5E7EB] dark:bg-[#0D1510]">
-        {GOOGLE_MAPS_API_KEY ? (
+        {canRenderLiveMap ? (
           <>
             <GoogleMap
               mapId={MAP_ID}
               internalUsageAttributionIds={['gmp_mcp_codeassist_v1_aistudio']}
               defaultCenter={mapDefaultCenter}
-              defaultZoom={hasPin ? 16 : 13}
+              defaultZoom={hasPin ? 16 : activeAreaCenter ? 15 : 13}
               gestureHandling="greedy"
               disableDefaultUI
               clickableIcons={false}
               onClick={handleMapClick}
+              style={{ width: '100%', height: '100%' }}
               className="w-full h-full"
             >
               <ServiceAreaCircles areas={deliveryAreas} />
@@ -746,6 +813,7 @@ export function DeliveryLocationPicker({
               {currentGps && (
                 <AdvancedMarker
                   position={{ lat: currentGps.lat, lng: currentGps.lng }}
+                  zIndex={15}
                   title="Your approximate current location (GPS)"
                 >
                   <div className="relative flex items-center justify-center">
@@ -760,17 +828,18 @@ export function DeliveryLocationPicker({
                 <AdvancedMarker
                   position={{ lat: activeLat, lng: activeLng }}
                   draggable
+                  zIndex={25}
                   onDragEnd={handleMarkerDragEnd}
                   title="Delivery location pin — drag to adjust"
                 >
-                  <div className="flex flex-col items-center -translate-y-1 cursor-grab active:cursor-grabbing">
+                  <div className="flex flex-col items-center cursor-grab active:cursor-grabbing select-none">
                     <div className="px-2 py-0.5 mb-1 rounded-full bg-[#1C241E] text-white text-[10px] font-bold shadow-lg whitespace-nowrap">
                       Delivery here
                     </div>
                     <div className="w-9 h-9 rounded-full bg-[#1E4631] border-[3px] border-white shadow-xl flex items-center justify-center text-white">
                       <MapPin className="w-5 h-5" aria-hidden="true" />
                     </div>
-                    <span className="w-2.5 h-1 rounded-full bg-black/30 blur-[1px] -mt-0.5" />
+                    <span className="w-2.5 h-1 rounded-full bg-black/35 blur-[1px] -mt-0.5" />
                   </div>
                 </AdvancedMarker>
               )}
@@ -784,6 +853,33 @@ export function DeliveryLocationPicker({
                 }}
               />
             </GoogleMap>
+
+            {/* Helpful 1-tap pin drop prompt when no pin has been placed yet */}
+            {!hasPin && (
+              <div className="absolute inset-x-3 bottom-3 z-10 flex justify-center pointer-events-none">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const matched = activeNeighborhoods.find(
+                      (a) => a.name.toLowerCase() === selectedAreaName.trim().toLowerCase(),
+                    );
+                    if (matched) {
+                      handleDropPinOnArea(matched);
+                    } else if (activeNeighborhoods[0]) {
+                      handleDropPinOnArea(activeNeighborhoods[0]);
+                    }
+                  }}
+                  className="pointer-events-auto inline-flex items-center gap-1.5 px-3.5 h-9 rounded-full bg-[#1E4631] hover:bg-[#153323] text-white text-xs font-bold shadow-lg border border-white/25 cursor-pointer transition-all"
+                >
+                  <MapPin className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>
+                    {selectedAreaName && activeAreaCenter
+                      ? `Drop Pin on ${selectedAreaName}`
+                      : 'Drop Pin in My Area'}
+                  </span>
+                </button>
+              </div>
+            )}
 
             {/* Subtle top helper badge on map */}
             <div className="absolute top-3 left-3 z-10 pointer-events-none flex flex-col gap-1.5">
@@ -800,16 +896,66 @@ export function DeliveryLocationPicker({
             </div>
           </>
         ) : (
-          <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center gap-2.5 bg-[#F4F1EA] dark:bg-[#111814] text-[#4F5D55] dark:text-[#98A89E]">
-            <div className="w-11 h-11 rounded-full bg-[#1E4631]/10 dark:bg-[#2B5C3F]/20 flex items-center justify-center">
-              <MapIcon className="w-5 h-5 text-[#1E4631] dark:text-[#74B88B]" aria-hidden="true" />
+          <div className="w-full h-full flex flex-col justify-between p-4 sm:p-5 bg-[#F4F1EA] dark:bg-[#0D1A12] overflow-y-auto">
+            <div className="text-center space-y-1.5 mb-3">
+              <div className="w-9 h-9 mx-auto rounded-full bg-[#1E4631]/12 dark:bg-[#2B5C3F]/25 flex items-center justify-center">
+                <MapPin className="w-4 h-4 text-[#1E4631] dark:text-[#74B88B]" aria-hidden="true" />
+              </div>
+              <p className="text-sm font-bold text-[#1C241E] dark:text-white">
+                {mapsAuthFailed
+                  ? 'Tap Your Area to Drop Delivery Pin'
+                  : 'Select Your Neighborhood Pin'}
+              </p>
+              <p className="text-[11px] text-[#4F5D55] dark:text-[#98A89E] max-w-md mx-auto leading-relaxed">
+                {mapsAuthFailed
+                  ? 'Google Maps is restricted on this deployed link. Tap your Visakhapatnam area below to set your delivery pin right away.'
+                  : 'Tap any active Visakhapatnam neighborhood below to place your delivery pin and continue checkout smoothly.'}
+              </p>
             </div>
-            <p className="text-sm font-bold text-[#1C241E] dark:text-white">
-              Live map pinning is currently unavailable
-            </p>
-            <p className="text-xs max-w-sm leading-relaxed">
-              You can still complete your order normally by selecting one of AHAAR&apos;s 9 active Visakhapatnam neighborhoods and typing your flat and street address below.
-            </p>
+
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+              {activeNeighborhoods.map((area) => {
+                const center = getAreaReferenceCoords(area.name);
+                const isPinnedHere = Boolean(
+                  center &&
+                    activeLat !== null &&
+                    activeLng !== null &&
+                    Math.abs(activeLat - center.lat) < 0.004 &&
+                    Math.abs(activeLng - center.lng) < 0.004,
+                );
+                return (
+                  <button
+                    key={area.id}
+                    type="button"
+                    onClick={() => handleDropPinOnArea(area)}
+                    className={`flex items-center gap-2 px-3 py-2.5 rounded-xl border text-left transition-all cursor-pointer ${
+                      isPinnedHere
+                        ? 'bg-[#1E4631] dark:bg-[#2B5C3F] border-[#1E4631] dark:border-[#6EC990] text-white shadow-md'
+                        : 'bg-white dark:bg-[#14241B] border-[#DDD5C4] dark:border-[#244233] text-[#1C241E] dark:text-[#ECF5EE] hover:border-[#2B5C3F]'
+                    }`}
+                  >
+                    <MapPin
+                      className={`w-3.5 h-3.5 shrink-0 ${
+                        isPinnedHere ? 'text-[#86EFAC]' : 'text-[#1E4631] dark:text-[#74B88B]'
+                      }`}
+                      aria-hidden="true"
+                    />
+                    <div className="min-w-0">
+                      <p className="text-xs font-semibold truncate">{area.name}</p>
+                      {area.pincode && (
+                        <p
+                          className={`text-[10px] font-mono tabular-nums ${
+                            isPinnedHere ? 'text-[#D6F0DC]' : 'text-[#5C6961] dark:text-[#98A89E]'
+                          }`}
+                        >
+                          {area.pincode}
+                        </p>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         )}
       </div>

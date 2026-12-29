@@ -55,7 +55,6 @@ import {
 interface CheckoutViewProps {
   onBackToShop: () => void;
   onOrderConfirmed: (order: Order) => void;
-  onOpenAddresses?: () => void;
 }
 
 function addressLabelText(type: AddressType): string {
@@ -73,7 +72,6 @@ function AddressTypeIcon({ type }: { type: AddressType }) {
 export function CheckoutView({
   onBackToShop,
   onOrderConfirmed,
-  onOpenAddresses,
 }: CheckoutViewProps) {
   const {
     user,
@@ -731,72 +729,14 @@ export function CheckoutView({
           onSubmit={handleCheckoutSubmit}
           className="lg:col-span-7 bg-white dark:bg-[#171E18] border border-[#DDD5C4] dark:border-[#2B362C] rounded-2xl p-5 sm:p-7 space-y-6 retail-card-shadow"
         >
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.08em] text-[#134A28] dark:text-[#6EC990] mb-1">
-                Express Checkout
-              </p>
-              <h1 className="font-display text-3xl sm:text-4xl font-medium text-[#1C241E] dark:text-[#F3EFE6] tracking-[-0.02em]">
-                Select &amp; confirm delivery
-              </h1>
-            </div>
-            {user && onOpenAddresses && (
-              <button
-                type="button"
-                onClick={onOpenAddresses}
-                className="px-3.5 h-10 rounded-lg border border-[#D8D2C5] dark:border-[#2C3D34] hover:border-[#2B5C3F] text-xs font-semibold text-[#1E4631] dark:text-[#74B88B] cursor-pointer whitespace-nowrap"
-              >
-                Manage All Addresses
-              </button>
-            )}
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-[0.08em] text-[#134A28] dark:text-[#6EC990] mb-1">
+              Express Checkout
+            </p>
+            <h1 className="font-display text-3xl sm:text-4xl font-medium text-[#1C241E] dark:text-[#F3EFE6] tracking-[-0.02em]">
+              Select &amp; confirm delivery
+            </h1>
           </div>
-
-          {/* 6-Step Checkout Progress Strip */}
-          {(() => {
-            const customerOk =
-              form.customerName.trim().length >= 2 &&
-              form.mobileNumber.replace(/\D/g, '').length >= 10;
-            const slotAndAreaOk = Boolean(preferredDeliverySlot) && locationEval.status === 'exact';
-            const addressOk =
-              form.flatNumber.trim().length >= 1 && form.fullAddress.trim().length >= 5;
-            const steps = [
-              { num: 1, label: 'Customer', done: customerOk },
-              { num: 2, label: 'Slot & Area', done: slotAndAreaOk },
-              { num: 3, label: 'Address', done: addressOk },
-              { num: 4, label: 'Summary', done: cart.length > 0 },
-              { num: 5, label: 'Payment', done: true },
-              { num: 6, label: 'Confirm', done: finalConfirmed },
-            ];
-            return (
-              <div
-                aria-label="Checkout progress"
-                className="grid grid-cols-3 sm:grid-cols-6 gap-2 py-2.5 border-y border-[#DDD5C4] dark:border-[#2B362C]"
-              >
-                {steps.map((step) => (
-                  <div key={step.num} className="flex items-center gap-1.5 min-w-0">
-                    <span
-                      className={`w-5 h-5 rounded-full text-[10px] font-mono font-bold flex items-center justify-center shrink-0 transition-colors ${
-                        step.done
-                          ? 'bg-[#1E4631] dark:bg-[#2B5C3F] text-white'
-                          : 'bg-[#EFEBE2] dark:bg-[#2B362C] text-[#5C6961] dark:text-[#98A89E]'
-                      }`}
-                    >
-                      {step.num}
-                    </span>
-                    <span
-                      className={`text-[11px] font-medium truncate ${
-                        step.done
-                          ? 'text-[#1C241E] dark:text-white'
-                          : 'text-[#5C6961] dark:text-[#98A89E]'
-                      }`}
-                    >
-                      {step.label}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            );
-          })()}
 
           {/* Preferred Evening Delivery Time Slot Selector */}
           <div className="p-4 bg-[#1E4631] dark:bg-[#111C16] border border-[#2B5C3F]/40 dark:border-[#284032] text-white rounded-xl space-y-3">
@@ -1164,6 +1104,7 @@ export function CheckoutView({
                 deliveryAreas={deliveryAreas}
                 latitude={hasValidCoords ? deliveryCoords!.lat : null}
                 longitude={hasValidCoords ? deliveryCoords!.lng : null}
+                selectedAreaName={form.deliveryArea}
                 selectedAddressText={displayFormattedAddress}
                 onLocationChange={handlePickerLocationChange}
                 isLocationConfirmed={locationConfirmedStep}

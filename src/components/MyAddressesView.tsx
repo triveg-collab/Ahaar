@@ -467,6 +467,7 @@ export function MyAddressesView({
             deliveryAreas={deliveryAreas}
             latitude={formHasValidCoords ? form.latitude : null}
             longitude={formHasValidCoords ? form.longitude : null}
+            selectedAreaName={form.area}
             selectedAddressText={displayFormattedAddress}
             onLocationChange={handlePickerLocationChange}
           />

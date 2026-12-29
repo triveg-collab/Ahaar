@@ -185,7 +185,6 @@ function AhaarAppShell() {
           <CheckoutView
             onBackToShop={() => handleNavigate('fresh')}
             onOrderConfirmed={handleOrderConfirmed}
-            onOpenAddresses={() => handleNavigate('addresses')}
           />
         )}
 
@@ -319,7 +318,7 @@ export default function App() {
       <ThemeProvider>
         <StoreProvider>
           {GOOGLE_MAPS_API_KEY ? (
-            <APIProvider apiKey={GOOGLE_MAPS_API_KEY} language="en" region="IN">
+            <APIProvider apiKey={GOOGLE_MAPS_API_KEY} language="en" region="IN" libraries={['marker']}>
               {shell}
             </APIProvider>
           ) : (
