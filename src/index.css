@@ -64,9 +64,9 @@
   .calm .dark\:bg-\[\#111A14\],
   .calm .dark\:bg-\[\#101913\],
   .calm .dark\:bg-\[\#101A13\] {
-    background-color: rgba(10, 34, 22, 0.78) !important;
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
+    background-color: rgba(8, 29, 18, 0.72) !important;
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
   }
   .calm .dark\:bg-\[\#16221A\],
   .calm .dark\:bg-\[\#16271C\],
@@ -76,7 +76,7 @@
   .calm .dark\:bg-\[\#1A291F\],
   .calm .dark\:bg-\[\#1B2F22\],
   .calm .dark\:bg-\[\#1C241E\] {
-    background-color: rgba(16, 48, 31, 0.76) !important;
+    background-color: rgba(14, 46, 29, 0.68) !important;
   }
   .calm .dark\:border-\[\#24382A\],
   .calm .dark\:border-\[\#2B362C\],

@@ -264,7 +264,7 @@ export function Navbar({
                     )}
                   </div>
 
-                  {onPreviewIdle && activeView === 'store' && (
+                  {onPreviewIdle && (
                     <div className="pt-2 px-3 border-t border-[#E8EFE9] dark:border-[#24382A]">
                       <button
                         type="button"
@@ -275,7 +275,7 @@ export function Navbar({
                         }}
                         className="btn-ahaar-glow w-full py-2.5 px-3 rounded-xl text-white text-xs font-semibold cursor-pointer"
                       >
-                        Preview Morning Dew
+                        Preview Morning Light
                       </button>
                     </div>
                   )}
@@ -529,7 +529,7 @@ export function Navbar({
                   </button>
                 )}
               </div>
-              {onPreviewIdle && activeView === 'store' && (
+              {onPreviewIdle && (
                 <button
                   type="button"
                   data-idle-control="true"
@@ -537,9 +537,9 @@ export function Navbar({
                     setMobileMenuOpen(false);
                     onPreviewIdle();
                   }}
-                  className="w-full h-11 rounded-xl border border-[#134A28] dark:border-[#6EC990] text-[#134A28] dark:text-[#6EC990] text-xs font-semibold cursor-pointer"
+                  className="btn-ahaar-soft w-full h-11 rounded-xl border border-[#134A28] dark:border-[#6EC990] text-[#134A28] dark:text-[#6EC990] text-xs font-semibold cursor-pointer"
                 >
-                  Preview Morning Dew
+                  Preview Morning Light
                 </button>
               )}
             </div>

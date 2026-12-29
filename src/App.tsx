@@ -87,13 +87,7 @@ function AhaarAppShell() {
 
   const idleState = useIdleState({
     timeoutMs: 6500,
-    active:
-      (activeView === 'store' ||
-        activeView === 'fresh' ||
-        activeView === 'combos' ||
-        activeView === 'recipes') &&
-      !isAuthModalOpen &&
-      !isCartOpen,
+    active: !isAuthModalOpen && !isCartOpen,
   });
 
   useEffect(() => {
@@ -247,22 +241,17 @@ function AhaarAppShell() {
         intensify={idleState.isIdle}
       />
 
-      {(activeView === 'store' ||
-        activeView === 'fresh' ||
-        activeView === 'combos' ||
-        activeView === 'recipes') && (
-        <ScreenIdleOverlay
-          visible={idleState.isIdle}
-          sceneIndex={idleState.sceneIndex}
-          onDismiss={idleState.dismissIdle}
-          onSceneComplete={idleState.advanceScene}
-          musicEnabled={idleState.musicEnabled}
-          onToggleMusic={idleState.toggleMusicEnabled}
-          snowEnabled={idleState.snowEnabled}
-          onToggleSnow={idleState.toggleSnowEnabled}
-          onDisableAnimations={idleState.toggleAnimationsEnabled}
-        />
-      )}
+      <ScreenIdleOverlay
+        visible={idleState.isIdle}
+        sceneIndex={idleState.sceneIndex}
+        onDismiss={idleState.dismissIdle}
+        onSceneComplete={idleState.advanceScene}
+        musicEnabled={idleState.musicEnabled}
+        onToggleMusic={idleState.toggleMusicEnabled}
+        snowEnabled={idleState.snowEnabled}
+        onToggleSnow={idleState.toggleSnowEnabled}
+        onDisableAnimations={idleState.toggleAnimationsEnabled}
+      />
 
       <CartDrawer onProceedToCheckout={() => handleNavigate('checkout')} />
 
