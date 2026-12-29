@@ -8,6 +8,7 @@ import { CartPopBar } from './components/CartPopBar.tsx';
 import { CheckoutView } from './components/CheckoutView.tsx';
 import { CustomBasketView } from './components/CustomBasketView.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
+import { ForestAmbientBackground } from './components/ForestAmbientBackground.tsx';
 import { ScreenIdleOverlay, WinterSnowCanvas } from './components/IdlePixelCanvas.tsx';
 import { MobileBottomNav } from './components/MobileBottomNav.tsx';
 import { MyAddressesView } from './components/MyAddressesView.tsx';
@@ -148,7 +149,9 @@ function AhaarAppShell() {
     activeView !== 'checkout' && activeView !== 'confirmation';
 
   return (
-    <div className="min-h-screen bg-[#F6F8F5] dark:bg-[#0D140F] text-[#132218] dark:text-[#F1F6F2] flex flex-col transition-colors duration-200">
+    <div className="relative min-h-screen bg-[#F6F8F5] dark:bg-[#0D140F] text-[#132218] dark:text-[#F1F6F2] flex flex-col transition-colors duration-200">
+      <ForestAmbientBackground />
+      <div className="relative z-10 flex flex-col flex-1 min-h-screen">
       <Navbar
         activeView={activeView}
         onNavigate={handleNavigate}
@@ -270,6 +273,7 @@ function AhaarAppShell() {
         onViewAddresses={() => handleNavigate('addresses')}
         onOpenAdmin={() => handleNavigate('admin')}
       />
+      </div>
     </div>
   );
 }

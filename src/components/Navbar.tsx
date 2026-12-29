@@ -284,27 +284,27 @@ export function Navbar({
             </div>
           )}
 
-          {/* 3-Mode Theme Switcher: Light -> Calm Green -> Dark */}
+          {/* 3-Mode Theme Switcher: Light -> Dark Green -> Dark */}
           <button
             type="button"
             onClick={toggleTheme}
             aria-label={
               theme === 'light'
-                ? 'Switch to Calm Green mode'
+                ? 'Switch to Dark Green mode'
                 : theme === 'calm'
                   ? 'Switch to Dark mode'
                   : 'Switch to Light mode'
             }
             title={
               theme === 'light'
-                ? 'Theme: Light (tap for Calm Green)'
+                ? 'Theme: Light (tap for Dark Green)'
                 : theme === 'calm'
-                  ? 'Theme: Calm Green (tap for Dark)'
+                  ? 'Theme: Dark Green (tap for Dark)'
                   : 'Theme: Dark (tap for Light)'
             }
             className={`inline-flex items-center justify-center w-9 h-9 rounded-full border transition-colors cursor-pointer shrink-0 ${
               isCalm
-                ? 'border-[#195830]/50 bg-[#CFE0D0] text-[#134A28]'
+                ? 'border-[#7BE3A1]/50 bg-[#154A2C]/80 text-[#8CF0B0] shadow-[0_0_16px_-4px_rgba(123,227,161,0.55)]'
                 : 'border-[#D9E4DA] dark:border-[#24382A] text-[#134A28] dark:text-[#6EC990] hover:border-[#134A28] dark:hover:border-[#6EC990]'
             }`}
           >
@@ -449,7 +449,7 @@ export function Navbar({
               {(
                 [
                   { id: 'light', label: 'Light', icon: <Sun className="w-4 h-4" /> },
-                  { id: 'calm', label: 'Calm Green', icon: <Leaf className="w-4 h-4" /> },
+                  { id: 'calm', label: 'Dark Green', icon: <Leaf className="w-4 h-4" /> },
                   { id: 'dark', label: 'Dark', icon: <Moon className="w-4 h-4" /> },
                 ] as const
               ).map((m) => {
@@ -570,7 +570,7 @@ export function Navbar({
                   setMobileMenuOpen(false);
                   setIsAuthModalOpen(true);
                 }}
-                className="w-full h-12 rounded-xl bg-[#134A28] dark:bg-[#1F6039] text-white text-sm font-semibold inline-flex items-center justify-center gap-2"
+                className="btn-ahaar-glow w-full h-12 rounded-xl text-white text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
               >
                 <GoogleMark />
                 <span>Sign in with Google</span>

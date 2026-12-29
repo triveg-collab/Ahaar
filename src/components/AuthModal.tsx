@@ -290,9 +290,11 @@ export function AuthModal({
                 type="button"
                 disabled={isBusy}
                 onClick={handleGoogleSignIn}
-                className="w-full py-3.5 px-5 bg-white dark:bg-[#1C241E] border-2 border-[#111827] dark:border-[#74B88B] hover:bg-[#F9FAFB] dark:hover:bg-[#213128] text-[#111827] dark:text-white text-sm font-semibold rounded-xl shadow-sm inline-flex items-center justify-center gap-3 transition-all cursor-pointer disabled:opacity-60 min-h-[48px]"
+                className="btn-ahaar-glow w-full py-3.5 px-5 text-white text-sm font-semibold rounded-xl shadow-sm inline-flex items-center justify-center gap-3 cursor-pointer disabled:opacity-60 min-h-[48px]"
               >
-                <GoogleMark />
+                <span className="w-5 h-5 rounded-full bg-white flex items-center justify-center shrink-0">
+                  <GoogleMark />
+                </span>
                 <span>
                   {isBusy ? 'Opening Google Sign-In...' : 'Continue with Google'}
                 </span>

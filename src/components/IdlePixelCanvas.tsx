@@ -14,7 +14,7 @@ interface WinterSnowCanvasProps {
  */
 export function WinterSnowCanvas({ enabled, intensify = false }: WinterSnowCanvasProps) {
   const { theme } = useTheme();
-  const isDark = theme === 'dark';
+  const isDark = theme === 'dark' || theme === 'calm';
 
   const flakes = useMemo(() => {
     const isSmall = typeof window !== 'undefined' && window.innerWidth < 640;
@@ -88,7 +88,7 @@ const SEARCH_DEW_LABELS = [
 
 export function SearchBarIdleAnimation({ visible, sceneIndex }: SearchBarIdleAnimationProps) {
   const { theme } = useTheme();
-  const isDark = theme === 'dark';
+  const isDark = theme === 'dark' || theme === 'calm';
 
   if (!visible) return null;
 
@@ -472,6 +472,7 @@ export function ScreenIdleOverlay({
   const { theme } = useTheme();
   const isDark = theme === 'dark';
   const isCalm = theme === 'calm';
+  const isDarkSurface = isDark || isCalm;
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [showBanner, setShowBanner] = useState(false);
 
@@ -551,23 +552,115 @@ export function ScreenIdleOverlay({
 
       ctx.clearRect(0, 0, width, height);
 
-      // 1. Soft diffuse outdoor daylight wash (wide & natural — NO torch/flashlight cone!)
-      const topWash = ctx.createLinearGradient(0, 0, width * 0.25, height * 0.9);
-      if (isDark) {
-        topWash.addColorStop(0, 'rgba(148, 224, 174, 0.08)');
-        topWash.addColorStop(0.5, 'rgba(64, 128, 86, 0.03)');
-        topWash.addColorStop(1, 'rgba(0, 0, 0, 0)');
-      } else if (isCalm) {
-        topWash.addColorStop(0, 'rgba(255, 250, 226, 0.18)');
-        topWash.addColorStop(0.5, 'rgba(196, 228, 200, 0.08)');
-        topWash.addColorStop(1, 'rgba(220, 233, 221, 0)');
+      // 1. REALISTIC RISING SUNRISE SKY & HORIZON (no sharp flashlight/torch cones!)
+      // Gentle cyclical dawn progression starting mid-sunrise so the rising sun is immediately visible
+      const risePhase = (Math.sin(elapsed * 0.22 - 0.35) + 1) * 0.5; // [0..1]
+      const horizonY = height * 0.84;
+      const sunX = width * (width < 640 ? 0.5 : 0.58) + Math.sin(elapsed * 0.08) * (width * 0.04);
+      const sunY = horizonY + height * 0.06 - risePhase * height * 0.42;
+      const sunRadius = Math.max(26, Math.min(54, Math.min(width, height) * 0.075));
+
+      // Warm horizon atmospheric sky wash fading smoothly upward (transparent at top so page remains readable)
+      const dawnSky = ctx.createLinearGradient(0, height * 0.14, 0, height);
+      if (isCalm) {
+        dawnSky.addColorStop(0, 'rgba(6, 26, 16, 0)');
+        dawnSky.addColorStop(0.45, `rgba(22, 68, 42, ${0.14 + risePhase * 0.1})`);
+        dawnSky.addColorStop(0.72, `rgba(196, 134, 72, ${0.12 + risePhase * 0.16})`);
+        dawnSky.addColorStop(0.86, `rgba(245, 178, 96, ${0.2 + risePhase * 0.22})`);
+        dawnSky.addColorStop(1, 'rgba(8, 28, 18, 0.32)');
+      } else if (isDark) {
+        dawnSky.addColorStop(0, 'rgba(13, 20, 15, 0)');
+        dawnSky.addColorStop(0.48, `rgba(74, 52, 56, ${0.12 + risePhase * 0.1})`);
+        dawnSky.addColorStop(0.74, `rgba(206, 126, 86, ${0.16 + risePhase * 0.18})`);
+        dawnSky.addColorStop(0.88, `rgba(255, 194, 122, ${0.22 + risePhase * 0.2})`);
+        dawnSky.addColorStop(1, 'rgba(10, 18, 13, 0.36)');
       } else {
-        topWash.addColorStop(0, 'rgba(255, 248, 214, 0.22)');
-        topWash.addColorStop(0.5, 'rgba(244, 248, 242, 0.06)');
-        topWash.addColorStop(1, 'rgba(255, 255, 255, 0)');
+        dawnSky.addColorStop(0, 'rgba(255, 250, 232, 0)');
+        dawnSky.addColorStop(0.42, `rgba(255, 232, 194, ${0.1 + risePhase * 0.1})`);
+        dawnSky.addColorStop(0.7, `rgba(255, 204, 148, ${0.16 + risePhase * 0.16})`);
+        dawnSky.addColorStop(0.86, `rgba(255, 174, 114, ${0.24 + risePhase * 0.18})`);
+        dawnSky.addColorStop(1, 'rgba(252, 232, 204, 0.18)');
       }
-      ctx.fillStyle = topWash;
+      ctx.fillStyle = dawnSky;
       ctx.fillRect(0, 0, width, height);
+
+      // Broad radiant atmospheric solar halo (soft radial scatter — completely organic)
+      const outerHaloR = Math.max(width, height) * (0.42 + risePhase * 0.18);
+      const outerHalo = ctx.createRadialGradient(sunX, sunY, sunRadius * 0.2, sunX, sunY, outerHaloR);
+      outerHalo.addColorStop(0, `rgba(255, 240, 196, ${0.42 + risePhase * 0.26})`);
+      outerHalo.addColorStop(0.18, `rgba(255, 198, 122, ${0.28 + risePhase * 0.16})`);
+      outerHalo.addColorStop(0.42, `rgba(244, 146, 88, ${0.12 + risePhase * 0.08})`);
+      outerHalo.addColorStop(1, 'rgba(244, 146, 88, 0)');
+      ctx.fillStyle = outerHalo;
+      ctx.fillRect(0, 0, width, height);
+
+      // Crisp-yet-soft glowing morning sun disc emerging behind horizon mist
+      const sunDiscGrad = ctx.createRadialGradient(sunX, sunY, 2, sunX, sunY, sunRadius * 1.45);
+      sunDiscGrad.addColorStop(0, 'rgba(255, 252, 236, 0.94)');
+      sunDiscGrad.addColorStop(0.55, 'rgba(255, 224, 152, 0.8)');
+      sunDiscGrad.addColorStop(0.82, 'rgba(255, 176, 98, 0.26)');
+      sunDiscGrad.addColorStop(1, 'rgba(255, 160, 84, 0)');
+      ctx.fillStyle = sunDiscGrad;
+      ctx.beginPath();
+      ctx.arc(sunX, sunY, sunRadius * 1.45, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Distant misty rolling hills silhouette framing the rising sun
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(0, height);
+      ctx.lineTo(0, horizonY + Math.sin(0) * 14);
+      ctx.bezierCurveTo(
+        width * 0.22,
+        horizonY - 28,
+        width * 0.42,
+        horizonY + 12,
+        width * 0.62,
+        horizonY - 14,
+      );
+      ctx.bezierCurveTo(
+        width * 0.82,
+        horizonY - 34,
+        width * 0.94,
+        horizonY + 4,
+        width,
+        horizonY - 6,
+      );
+      ctx.lineTo(width, height);
+      ctx.closePath();
+      const hillGrad = ctx.createLinearGradient(0, horizonY - 30, 0, height);
+      if (isCalm) {
+        hillGrad.addColorStop(0, 'rgba(14, 52, 32, 0.42)');
+        hillGrad.addColorStop(1, 'rgba(4, 18, 11, 0.68)');
+      } else if (isDark) {
+        hillGrad.addColorStop(0, 'rgba(18, 30, 22, 0.46)');
+        hillGrad.addColorStop(1, 'rgba(8, 14, 10, 0.72)');
+      } else {
+        hillGrad.addColorStop(0, 'rgba(66, 108, 76, 0.24)');
+        hillGrad.addColorStop(1, 'rgba(38, 74, 48, 0.36)');
+      }
+      ctx.fillStyle = hillGrad;
+      ctx.fill();
+
+      // Soft drifting morning mist ribbons hugging the sunrise horizon
+      for (let b = 0; b < 2; b++) {
+        const mistDrift = Math.sin(elapsed * (0.14 + b * 0.05) + b * 2.1) * width * 0.08;
+        const my = horizonY + (b === 0 ? -4 : 18);
+        const mistG = ctx.createRadialGradient(
+          width * 0.5 + mistDrift,
+          my,
+          10,
+          width * 0.5 + mistDrift,
+          my,
+          width * 0.62,
+        );
+        const mAlpha = (isDarkSurface ? 0.14 : 0.26) + risePhase * 0.06;
+        mistG.addColorStop(0, isDarkSurface ? `rgba(255, 224, 178, ${mAlpha})` : `rgba(255, 248, 232, ${mAlpha})`);
+        mistG.addColorStop(1, 'rgba(255, 248, 232, 0)');
+        ctx.fillStyle = mistG;
+        ctx.fillRect(0, horizonY - 46, width, height - (horizonY - 46));
+      }
+      ctx.restore();
 
       // 2. Soft dappled canopy sunlight patches drifting slowly overhead
       for (let i = 0; i < CANOPY_PATCHES.length; i++) {
@@ -577,16 +670,10 @@ export function ScreenIdleOverlay({
         const r = Math.max(p.rxFrac * width, p.ryFrac * height);
 
         const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
-        const alpha = p.strength * (isDark ? 0.08 : isCalm ? 0.14 : 0.16);
-        if (isDark) {
-          g.addColorStop(0, `rgba(190, 244, 208, ${alpha})`);
-          g.addColorStop(0.55, `rgba(120, 202, 150, ${alpha * 0.42})`);
-          g.addColorStop(1, 'rgba(120, 202, 150, 0)');
-        } else {
-          g.addColorStop(0, `rgba(255, 251, 228, ${alpha})`);
-          g.addColorStop(0.52, `rgba(255, 246, 206, ${alpha * 0.45})`);
-          g.addColorStop(1, 'rgba(255, 246, 206, 0)');
-        }
+        const alpha = p.strength * (isDarkSurface ? 0.075 : 0.13);
+        g.addColorStop(0, `rgba(255, 242, 206, ${alpha})`);
+        g.addColorStop(0.55, `rgba(255, 224, 162, ${alpha * 0.36})`);
+        g.addColorStop(1, 'rgba(255, 224, 162, 0)');
         ctx.fillStyle = g;
         ctx.fillRect(0, 0, width, height);
       }
@@ -618,9 +705,9 @@ export function ScreenIdleOverlay({
 
         ctx.beginPath();
         ctx.arc(m.x, m.y, m.r, 0, Math.PI * 2);
-        ctx.fillStyle = isDark
-          ? `rgba(218, 250, 228, ${a})`
-          : `rgba(52, 118, 72, ${a * 0.48})`;
+        ctx.fillStyle = isDarkSurface
+          ? `rgba(255, 240, 200, ${a})`
+          : `rgba(146, 108, 42, ${a * 0.45})`;
         ctx.fill();
       }
 
@@ -654,7 +741,7 @@ export function ScreenIdleOverlay({
         }
 
         const lightLevel = sampleDappledLight(leaf.x, leaf.y, width, height, elapsed);
-        drawRealisticLeaf(ctx, leaf, lightLevel, isDark);
+        drawRealisticLeaf(ctx, leaf, lightLevel, isDarkSurface);
       }
 
       rafId = window.requestAnimationFrame(renderFrame);
@@ -666,7 +753,7 @@ export function ScreenIdleOverlay({
       window.cancelAnimationFrame(rafId);
       window.removeEventListener('resize', resize);
     };
-  }, [visible, isDark, isCalm]);
+  }, [visible, isDark, isCalm, isDarkSurface]);
 
   if (!visible) return null;
 
@@ -683,7 +770,7 @@ export function ScreenIdleOverlay({
         <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#0C2114]/76 backdrop-blur-md border border-white/15 text-[#F2F8F3] shadow-lg max-w-[90vw]">
           <Music2 className="w-3.5 h-3.5 text-[#8CE0AA] shrink-0" aria-hidden="true" />
           <span className="text-[11px] font-medium truncate">
-            Morning Dew · {musicEnabled ? trackName : 'Muted'}
+            Morning Sunrise · {musicEnabled ? trackName : 'Muted'}
           </span>
         </div>
       </div>
@@ -769,7 +856,7 @@ export function ScreenIdleOverlay({
             showBanner ? 'pointer-events-auto' : 'pointer-events-none'
           }`}
         >
-          Morning Dew · Tap to continue shopping
+          Morning Sunrise · Tap to continue shopping
         </button>
       </div>
     </div>

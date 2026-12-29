@@ -812,7 +812,7 @@ export function CustomBasketView({ onBackToShop }: CustomBasketViewProps) {
             type="button"
             disabled={draftItems.length === 0}
             onClick={() => handleAddItemsToCart(draftItems, basketName || undefined)}
-            className="w-full h-11 rounded-xl bg-[#1E4631] hover:bg-[#153323] text-white text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+            className="btn-ahaar-glow w-full h-11 rounded-xl text-white text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
           >
             <ShoppingBag className="w-4 h-4" aria-hidden="true" />
             <span>Add Entire Basket to Cart</span>
@@ -840,7 +840,7 @@ export function CustomBasketView({ onBackToShop }: CustomBasketViewProps) {
                 type="button"
                 disabled={savingBasket || draftItems.length === 0}
                 onClick={handleSaveBasket}
-                className="px-3.5 h-9 rounded-lg border border-[#1E4631] dark:border-[#74B88B] text-[#1E4631] dark:text-[#74B88B] hover:bg-[#1E4631] hover:text-white text-xs font-semibold cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                className="btn-ahaar-soft px-3.5 h-9 rounded-lg border border-[#1E4631] dark:border-[#74B88B] text-[#1E4631] dark:text-[#74B88B] hover:bg-[#1E4631] hover:text-white text-xs font-semibold cursor-pointer disabled:opacity-50 whitespace-nowrap"
               >
                 {savingBasket ? 'Saving...' : editingBasketId ? 'Update' : 'Save'}
               </button>

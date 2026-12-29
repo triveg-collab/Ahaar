@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   ArrowRight,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   CookingPot,
   Flame,
   Leaf,
@@ -153,6 +155,8 @@ export function StorefrontView({
   const [activeRecipe, setActiveRecipe] = useState<AndhraRecipe | null>(null);
   const [showAllRecipes, setShowAllRecipes] = useState<boolean>(false);
   const [isBudgetOpen, setIsBudgetOpen] = useState<boolean>(false);
+  const [heroSlide, setHeroSlide] = useState<number>(0);
+  const [heroPaused, setHeroPaused] = useState<boolean>(false);
 
   const searchBoxRef = useRef<HTMLDivElement | null>(null);
   const showSearchIdleFx =
@@ -175,6 +179,56 @@ export function StorefrontView({
     () => activeAreas.find((a) => a.id === selectedAreaId) || activeAreas[0] || null,
     [activeAreas, selectedAreaId],
   );
+
+  const heroSlides = useMemo(
+    () => [
+      {
+        id: 'harvest',
+        badge: 'Fresh Morning Harvest · Visakhapatnam',
+        headline: 'Your kitchen’s fresh list, home by dusk.',
+        body: `Hand-picked from Anakapalle, Paderu, and local farms—weighed right before packing and delivered to ${selectedArea?.name || 'your home'} ${settings.deliveryTimingLabel.toLowerCase()}.`,
+        image: HERO_IMAGE_PATH,
+        alt: 'Freshly harvested Andhra vegetables ready for home kitchens',
+        primaryLabel: 'Browse Today’s Harvest',
+        primaryTarget: 'catalog' as const,
+        secondaryLabel: 'Combo Packs',
+        secondaryTarget: 'baskets' as const,
+      },
+      {
+        id: 'sunrise',
+        badge: 'Dawn-Picked Leafy Greens & Herbs',
+        headline: 'Picked at sunrise, crisp at dinner.',
+        body: 'Cool morning dew locks in aroma for palak, gongura, curry leaves, and tender coriander before they reach your doorstep.',
+        image: '/src/assets/images/morning_dew_light_1798556057311.jpg',
+        alt: 'Morning dew sparkling on fresh leafy greens at sunrise',
+        primaryLabel: 'Shop Leafy Greens',
+        primaryTarget: 'catalog' as const,
+        secondaryLabel: 'Explore Recipes',
+        secondaryTarget: 'recipes' as const,
+      },
+      {
+        id: 'combos',
+        badge: 'Curated Weekly Kitchen Combos',
+        headline: 'Smart family combos, zero guesswork.',
+        body: 'Balanced everyday vegetable sets packed for 2, 4, or 5+ people—swap anything you already have in your kitchen.',
+        image: '/src/assets/images/morning_dew_garden_1798556100941.jpg',
+        alt: 'Lush sunlit morning garden harvest ready for weekly family combos',
+        primaryLabel: 'View Combo Packs',
+        primaryTarget: 'baskets' as const,
+        secondaryLabel: 'Browse All Fresh',
+        secondaryTarget: 'catalog' as const,
+      },
+    ],
+    [selectedArea?.name, settings.deliveryTimingLabel],
+  );
+
+  useEffect(() => {
+    if (page !== 'home' || heroPaused) return;
+    const timer = window.setInterval(() => {
+      setHeroSlide((prev) => (prev + 1) % heroSlides.length);
+    }, 5500);
+    return () => window.clearInterval(timer);
+  }, [page, heroPaused, heroSlides.length]);
 
   useEffect(() => {
     try {
@@ -448,7 +502,7 @@ export function StorefrontView({
                           <button
                             type="button"
                             onClick={() => addToCart(item, '500 g', 500)}
-                            className="px-3.5 h-9 rounded-xl bg-[#134A28] dark:bg-[#1F6039] text-white text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
+                            className="btn-ahaar-glow px-3.5 h-9 rounded-xl text-white text-xs font-semibold cursor-pointer whitespace-nowrap shrink-0"
                           >
                             + 500 g
                           </button>
@@ -463,56 +517,136 @@ export function StorefrontView({
         </div>
       </section>
 
-      {/* 2. Pure Botanical-Green AHAAR Welcome Card (Home only) */}
-      {page === 'home' && (
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-6 sm:pb-8">
-        <div className="relative rounded-[28px] overflow-hidden bg-white dark:bg-[#141E17] border border-[#D9E4DA] dark:border-[#24382A] grid grid-cols-1 lg:grid-cols-12 items-stretch">
-          <div className="lg:col-span-7 p-5 sm:p-8 lg:p-11 flex flex-col justify-center gap-4">
-            <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#134A28] dark:text-[#6EC990]">
-              <AhaarMark className="w-6 h-6" />
-              <span>Fresh Morning Harvest · Visakhapatnam</span>
-            </div>
-            <h1 className="font-display text-[clamp(1.7rem,3.6vw,3.05rem)] font-medium leading-[1.1] tracking-[-0.02em] text-[#132218] dark:text-[#F1F6F2] text-balance">
-              Your kitchen’s fresh list, home by dusk.
-            </h1>
-            <p className="text-sm sm:text-[15px] text-[#4B6152] dark:text-[#9CB2A2] leading-relaxed max-w-lg">
-              Hand-picked from Anakapalle, Paderu, and local farms—weighed right before packing and delivered to {selectedArea?.name || 'your home'} {settings.deliveryTimingLabel.toLowerCase()}.
-            </p>
-            <div className="flex flex-wrap items-center gap-2.5 pt-1">
-              <button
-                type="button"
-                onClick={() => scrollToSection('catalog')}
-                className="btn-ahaar-glow h-11 px-5 rounded-xl text-white text-sm font-semibold inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
+      {/* 2. Pure Botanical-Green AHAAR Welcome Slideshow (Visible on Mobile & Desktop) */}
+      {page === 'home' && (() => {
+        const activeSlide = heroSlides[heroSlide] || heroSlides[0];
+        return (
+          <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-6 sm:pb-8">
+            <div
+              className="relative rounded-[28px] overflow-hidden bg-white dark:bg-[#141E17] border border-[#D9E4DA] dark:border-[#24382A] grid grid-cols-1 lg:grid-cols-12 items-stretch retail-card-shadow"
+              onMouseEnter={() => setHeroPaused(true)}
+              onMouseLeave={() => setHeroPaused(false)}
+              onTouchStart={() => setHeroPaused(true)}
+              onTouchEnd={() => setHeroPaused(false)}
+            >
+              {/* Slide Copy */}
+              <div
+                key={`copy-${activeSlide.id}`}
+                className="animate-slide-content order-2 lg:order-1 lg:col-span-7 p-5 sm:p-8 lg:p-11 flex flex-col justify-center gap-3.5 sm:gap-4"
               >
-                <span>Browse Today’s Harvest</span>
-                <ArrowRight className="w-4 h-4" aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                onClick={() => scrollToSection('baskets')}
-                className="h-11 px-4 rounded-xl bg-[#E8F1EA] hover:bg-[#DAE9DD] dark:bg-[#1B2F22] dark:hover:bg-[#233E2C] text-[#134A28] dark:text-[#7AD49B] text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap"
-              >
-                Combo Packs
-              </button>
-            </div>
-            <p className="text-[11.5px] font-mono text-[#5B7262] dark:text-[#8CA894] tabular-nums pt-0.5">
-              {formatINR(settings.baseCharge)} up to {settings.baseWeightLimitKg} kg · Cash or UPI at the door
-            </p>
-          </div>
+                <div className="inline-flex items-center gap-2 text-xs font-semibold text-[#134A28] dark:text-[#6EC990]">
+                  <AhaarMark className="w-6 h-6 shrink-0" />
+                  <span>{activeSlide.badge}</span>
+                </div>
+                <h1 className="font-display text-[clamp(1.65rem,3.6vw,3.05rem)] font-medium leading-[1.1] tracking-[-0.02em] text-[#132218] dark:text-[#F1F6F2] text-balance">
+                  {activeSlide.headline}
+                </h1>
+                <p className="text-sm sm:text-[15px] text-[#4B6152] dark:text-[#9CB2A2] leading-relaxed max-w-lg">
+                  {activeSlide.body}
+                </p>
+                <div className="flex flex-wrap items-center gap-2.5 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => scrollToSection(activeSlide.primaryTarget)}
+                    className="btn-ahaar-glow h-11 px-5 rounded-xl text-white text-sm font-semibold inline-flex items-center gap-2 cursor-pointer whitespace-nowrap"
+                  >
+                    <span>{activeSlide.primaryLabel}</span>
+                    <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => scrollToSection(activeSlide.secondaryTarget)}
+                    className="btn-ahaar-soft h-11 px-4 rounded-xl bg-[#E8F1EA] hover:bg-[#DAE9DD] dark:bg-[#1B2F22] dark:hover:bg-[#233E2C] border border-[#C7DEC9] dark:border-[#6EC990]/25 text-[#134A28] dark:text-[#7AD49B] text-sm font-semibold cursor-pointer whitespace-nowrap"
+                  >
+                    {activeSlide.secondaryLabel}
+                  </button>
+                </div>
 
-          <div className="hidden sm:block lg:col-span-5 relative p-4 lg:p-5 bg-[#EDF3EE] dark:bg-[#101A13]">
-            <div className="w-full h-full min-h-[210px] lg:min-h-[300px] rounded-t-[140px] rounded-b-2xl overflow-hidden border border-[#D9E4DA] dark:border-[#24382A]">
-              <img
-                src={HERO_IMAGE_PATH}
-                alt="Freshly harvested Andhra vegetables ready for home kitchens"
-                referrerPolicy="no-referrer"
-                className="w-full h-full object-cover"
-              />
+                <div className="flex items-center justify-between gap-3 pt-1">
+                  <p className="text-[11.5px] font-mono text-[#5B7262] dark:text-[#8CA894] tabular-nums">
+                    {formatINR(settings.baseCharge)} up to {settings.baseWeightLimitKg} kg · Cash or UPI at the door
+                  </p>
+
+                  {/* Slide dots & arrow controls */}
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      aria-label="Previous slide"
+                      onClick={() =>
+                        setHeroSlide((prev) => (prev - 1 + heroSlides.length) % heroSlides.length)
+                      }
+                      className="hidden sm:inline-flex items-center justify-center w-7 h-7 rounded-full border border-[#D9E4DA] dark:border-[#24382A] text-[#4B6152] dark:text-[#9CB2A2] hover:border-[#134A28] dark:hover:border-[#6EC990] cursor-pointer transition-colors"
+                    >
+                      <ChevronLeft className="w-3.5 h-3.5" aria-hidden="true" />
+                    </button>
+                    <div className="flex items-center gap-1.5" role="tablist" aria-label="Intro slides">
+                      {heroSlides.map((slide, idx) => (
+                        <button
+                          key={slide.id}
+                          type="button"
+                          role="tab"
+                          aria-selected={idx === heroSlide}
+                          aria-label={`Show slide ${idx + 1}: ${slide.badge}`}
+                          onClick={() => setHeroSlide(idx)}
+                          className={`h-2 rounded-full transition-all cursor-pointer ${
+                            idx === heroSlide
+                              ? 'w-6 bg-[#134A28] dark:bg-[#6EC990]'
+                              : 'w-2 bg-[#C2D6C5] dark:bg-[#2F4E3A] hover:bg-[#134A28]/60'
+                          }`}
+                        />
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      aria-label="Next slide"
+                      onClick={() => setHeroSlide((prev) => (prev + 1) % heroSlides.length)}
+                      className="hidden sm:inline-flex items-center justify-center w-7 h-7 rounded-full border border-[#D9E4DA] dark:border-[#24382A] text-[#4B6152] dark:text-[#9CB2A2] hover:border-[#134A28] dark:hover:border-[#6EC990] cursor-pointer transition-colors"
+                    >
+                      <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Hero Image Crossfade Slideshow — Always visible on Mobile & Desktop */}
+              <div className="order-1 lg:order-2 lg:col-span-5 relative p-3.5 pb-1 sm:p-4 lg:p-5 bg-[#EDF3EE] dark:bg-[#101A13]">
+                <div className="relative w-full h-48 sm:h-60 lg:h-full lg:min-h-[320px] rounded-t-[110px] sm:rounded-t-[140px] rounded-b-2xl overflow-hidden border border-[#D9E4DA] dark:border-[#24382A]">
+                  {heroSlides.map((slide, idx) => (
+                    <img
+                      key={slide.id}
+                      src={slide.image}
+                      alt={slide.alt}
+                      referrerPolicy="no-referrer"
+                      className={`absolute inset-0 w-full h-full object-cover transition-all duration-700 ease-out ${
+                        idx === heroSlide
+                          ? 'opacity-100 scale-100'
+                          : 'opacity-0 scale-105 pointer-events-none'
+                      }`}
+                    />
+                  ))}
+                  {/* Soft bottom gradient for depth */}
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#091F12]/45 to-transparent"
+                  />
+                  {/* Slide progress bar */}
+                  {!heroPaused && (
+                    <div
+                      aria-hidden="true"
+                      className="absolute inset-x-0 bottom-0 h-[3px] bg-white/25 overflow-hidden"
+                    >
+                      <div
+                        key={`progress-${heroSlide}`}
+                        className="animate-slide-progress h-full bg-[#7BE3A1]"
+                      />
+                    </div>
+                  )}
+                </div>
+              </div>
             </div>
-          </div>
-        </div>
-      </section>
-      )}
+          </section>
+        );
+      })()}
 
       {/* 3. Signature Courtyard-Arch Aisle Strip (Home & Fresh pages) */}
       {(page === 'home' || page === 'fresh') && (

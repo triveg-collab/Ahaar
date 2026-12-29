@@ -1,5 +1,5 @@
 @import "tailwindcss";
-@custom-variant dark (&:where(.dark, .dark *));
+@custom-variant dark (&:where(.dark, .dark *, .calm, .calm *));
 @custom-variant calm (&:where(.calm, .calm *));
 
 @theme {
@@ -22,15 +22,15 @@
   }
 
   .calm {
-    --ahaar-primary: #17542F;
-    --ahaar-primary-hover: #103D22;
-    --ahaar-secondary: #1E6B3B;
-    --ahaar-accent: #1B5E36;
-    --ahaar-accent-muted: #467A57;
-    --ahaar-bg: #DCE9DD;
-    --ahaar-card: #ECF4ED;
-    --ahaar-border: #B7CDB9;
-    --ahaar-ink: #12331E;
+    --ahaar-primary: #1E7442;
+    --ahaar-primary-hover: #175C34;
+    --ahaar-secondary: #7BE3A1;
+    --ahaar-accent: #7BE3A1;
+    --ahaar-accent-muted: #52B878;
+    --ahaar-bg: #05160E;
+    --ahaar-card: rgba(11, 35, 23, 0.8);
+    --ahaar-border: rgba(110, 201, 144, 0.24);
+    --ahaar-ink: #ECF7F0;
   }
 
   .dark {
@@ -44,32 +44,52 @@
     --ahaar-ink: #F1F6F2;
   }
 
-  /* Harmonize cards, headers, drawers & inputs into soothing eucalyptus-sage in Calm Green mode */
+  /* Luxury Dark Green Sanctuary: let the living emerald aurora background breathe behind frosted pine cards */
   .calm body {
-    background-color: #DCE9DD;
-    color: #12331E;
+    background-color: #05160E;
+    color: #ECF7F0;
   }
-  .calm .bg-white,
-  .calm .bg-\[\#FFFFFF\],
-  .calm .bg-\[\#FFFEFA\] {
-    background-color: #ECF4ED !important;
+  .calm .dark\:bg-\[\#0D140F\],
+  .calm .bg-\[\#F6F8F5\] {
+    background-color: transparent !important;
   }
-  .calm .bg-\[\#F6F8F5\],
-  .calm .bg-\[\#F4F8F4\],
-  .calm .bg-\[\#F9FAFB\] {
-    background-color: #DCE9DD !important;
+  .calm header.sticky {
+    background-color: rgba(6, 25, 16, 0.78) !important;
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border-color: rgba(110, 201, 144, 0.2) !important;
   }
-  .calm .bg-\[\#EDF3EE\],
-  .calm .bg-\[\#E8F1EA\],
-  .calm .bg-\[\#ECE6D8\],
-  .calm .bg-\[\#F2F5F0\] {
-    background-color: #CFE0D0 !important;
+  .calm .dark\:bg-\[\#141E17\],
+  .calm .dark\:bg-\[\#171E18\],
+  .calm .dark\:bg-\[\#111A14\],
+  .calm .dark\:bg-\[\#101913\],
+  .calm .dark\:bg-\[\#101A13\] {
+    background-color: rgba(10, 34, 22, 0.78) !important;
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
   }
-  .calm .border-\[\#D9E4DA\],
-  .calm .border-\[\#DDD5C4\],
-  .calm .border-\[\#E5E7EB\],
-  .calm .border-\[\#E8EFE9\] {
-    border-color: #B4CBB6 !important;
+  .calm .dark\:bg-\[\#16221A\],
+  .calm .dark\:bg-\[\#16271C\],
+  .calm .dark\:bg-\[\#172E1F\],
+  .calm .dark\:bg-\[\#18231D\],
+  .calm .dark\:bg-\[\#19261D\],
+  .calm .dark\:bg-\[\#1A291F\],
+  .calm .dark\:bg-\[\#1B2F22\],
+  .calm .dark\:bg-\[\#1C241E\] {
+    background-color: rgba(16, 48, 31, 0.76) !important;
+  }
+  .calm .dark\:border-\[\#24382A\],
+  .calm .dark\:border-\[\#2B362C\],
+  .calm .dark\:border-\[\#2B4E37\],
+  .calm .dark\:border-\[\#2C3D34\],
+  .calm .dark\:border-\[\#34463C\] {
+    border-color: rgba(110, 201, 144, 0.22) !important;
+  }
+  .calm .retail-card-shadow {
+    box-shadow: 0 10px 28px -14px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(155, 238, 188, 0.08);
+  }
+  .calm .retail-card-shadow:hover {
+    box-shadow: 0 16px 34px -12px rgba(24, 118, 66, 0.34), inset 0 1px 0 rgba(155, 238, 188, 0.14);
   }
 
   html {
@@ -511,6 +531,11 @@
   box-shadow: 0 10px 24px -10px rgba(46, 140, 82, 0.45);
 }
 
+.calm .btn-ahaar-glow {
+  background-image: linear-gradient(125deg, #166037 0%, #279457 50%, #166037 100%);
+  box-shadow: 0 10px 26px -10px rgba(72, 206, 128, 0.52);
+}
+
 .btn-ahaar-glow::after {
   content: '';
   position: absolute;
@@ -519,21 +544,134 @@
   background: linear-gradient(
     90deg,
     rgba(255, 255, 255, 0) 0%,
-    rgba(214, 245, 224, 0.32) 50%,
+    rgba(214, 245, 224, 0.34) 50%,
     rgba(255, 255, 255, 0) 100%
   );
   pointer-events: none;
-  animation: buttonSheenSweep 4.4s ease-in-out infinite;
+  animation: buttonSheenSweep 4.1s ease-in-out infinite;
 }
 
 .btn-ahaar-glow:hover {
   transform: translate3d(0, -1px, 0);
-  box-shadow: 0 12px 26px -10px rgba(19, 74, 40, 0.65);
-  filter: brightness(1.06);
+  box-shadow: 0 12px 28px -10px rgba(19, 74, 40, 0.65);
+  filter: brightness(1.07);
 }
 
 .btn-ahaar-glow:active {
   transform: scale(0.96);
+}
+
+/* Secondary living sheen for important outlined/tinted buttons */
+.btn-ahaar-soft {
+  position: relative;
+  overflow: hidden;
+  transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.22s ease, background-color 0.2s ease, border-color 0.2s ease;
+}
+
+.btn-ahaar-soft::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 50%;
+  background: linear-gradient(
+    90deg,
+    rgba(110, 201, 144, 0) 0%,
+    rgba(110, 201, 144, 0.24) 50%,
+    rgba(110, 201, 144, 0) 100%
+  );
+  pointer-events: none;
+  animation: buttonSheenSweep 4.8s ease-in-out infinite;
+  animation-delay: 0.9s;
+}
+
+.btn-ahaar-soft:hover {
+  transform: translate3d(0, -1px, 0);
+  box-shadow: 0 8px 18px -10px rgba(19, 74, 40, 0.35);
+}
+
+.btn-ahaar-soft:active {
+  transform: scale(0.96);
+}
+
+/* ── Exclusive Dark Green Theme Ambient Aurora Animations ── */
+@keyframes calmAuroraDriftA {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(10%, 8%, 0) scale(1.12);
+  }
+}
+
+@keyframes calmAuroraDriftB {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1.06);
+  }
+  50% {
+    transform: translate3d(-11%, -7%, 0) scale(0.94);
+  }
+}
+
+@keyframes calmAuroraDriftC {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(8%, -10%, 0) scale(1.1);
+  }
+}
+
+@keyframes calmCanopySweep {
+  0% {
+    transform: translate3d(-35%, -8%, 0);
+    opacity: 0.16;
+  }
+  50% {
+    transform: translate3d(28%, 6%, 0);
+    opacity: 0.36;
+  }
+  100% {
+    transform: translate3d(-35%, -8%, 0);
+    opacity: 0.16;
+  }
+}
+
+@keyframes calmSporeDrift {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(0.8);
+    opacity: 0.16;
+  }
+  50% {
+    transform: translate3d(var(--spore-x, 16px), var(--spore-y, -32px), 0) scale(1.22);
+    opacity: 0.72;
+  }
+}
+
+.animate-calm-aurora-a {
+  will-change: transform;
+  animation: calmAuroraDriftA 18s ease-in-out infinite;
+}
+
+.animate-calm-aurora-b {
+  will-change: transform;
+  animation: calmAuroraDriftB 22s ease-in-out infinite;
+}
+
+.animate-calm-aurora-c {
+  will-change: transform;
+  animation: calmAuroraDriftC 20s ease-in-out infinite;
+}
+
+.animate-calm-canopy-sweep {
+  will-change: transform, opacity;
+  animation: calmCanopySweep 16s ease-in-out infinite;
+}
+
+.animate-calm-spore {
+  will-change: transform, opacity;
+  animation-name: calmSporeDrift;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
 }
 
 /* ── Premium "+ Pick" Button & Dew Ripple Burst ── */

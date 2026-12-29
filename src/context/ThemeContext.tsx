@@ -41,7 +41,7 @@ function applyThemeToDom(mode: ThemeMode) {
     root.style.colorScheme = 'dark';
   } else if (mode === 'calm') {
     root.classList.add('calm');
-    root.style.colorScheme = 'light';
+    root.style.colorScheme = 'dark';
   } else {
     root.style.colorScheme = 'light';
   }
@@ -49,7 +49,7 @@ function applyThemeToDom(mode: ThemeMode) {
   if (meta) {
     meta.setAttribute(
       'content',
-      mode === 'dark' ? '#0D140F' : mode === 'calm' ? '#DCE8DC' : '#F6F8F5',
+      mode === 'dark' ? '#0D140F' : mode === 'calm' ? '#05160E' : '#F6F8F5',
     );
   }
 }
@@ -71,7 +71,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const toggleTheme = useCallback(() => {
-    // Cycle cleanly: Light -> Calm Green -> Dark -> Light
+    // Cycle cleanly: Light -> Dark Green -> Dark -> Light
     setThemeState((prev) =>
       prev === 'light' ? 'calm' : prev === 'calm' ? 'dark' : 'light',
     );

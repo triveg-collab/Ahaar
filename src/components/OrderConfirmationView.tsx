@@ -306,14 +306,14 @@ export function OrderConfirmationView({
           <button
             type="button"
             onClick={onContinueShopping}
-            className="px-6 h-11 bg-[#1E4631] hover:bg-[#153323] dark:bg-[#2B5C3F] dark:hover:bg-[#214931] text-white text-sm font-semibold rounded-xl transition-colors cursor-pointer"
+            className="btn-ahaar-glow px-6 h-11 text-white text-sm font-semibold rounded-xl cursor-pointer"
           >
             Continue Shopping
           </button>
           <button
             type="button"
             onClick={onViewOrders}
-            className="px-6 h-11 bg-white dark:bg-[#1C241E] border border-[#D8D2C5] dark:border-[#2C3D34] text-[#1C241E] dark:text-[#F1F5F2] text-sm font-semibold rounded-xl hover:border-[#2B5C3F] dark:hover:border-[#74B88B] transition-colors cursor-pointer"
+            className="btn-ahaar-soft px-6 h-11 bg-white dark:bg-[#1C241E] border border-[#D8D2C5] dark:border-[#6EC990]/30 text-[#1C241E] dark:text-[#F1F5F2] text-sm font-semibold rounded-xl hover:border-[#2B5C3F] dark:hover:border-[#74B88B] cursor-pointer"
           >
             View My Orders
           </button>

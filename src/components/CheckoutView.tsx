@@ -706,7 +706,7 @@ export function CheckoutView({
         <button
           type="button"
           onClick={onBackToShop}
-          className="px-6 h-11 bg-[#1E4631] text-white text-sm font-semibold rounded-xl hover:bg-[#153323] cursor-pointer transition-colors"
+          className="btn-ahaar-glow px-6 h-11 text-white text-sm font-semibold rounded-xl cursor-pointer"
         >
           Back to Catalog
         </button>
@@ -946,7 +946,7 @@ export function CheckoutView({
                 <button
                   type="button"
                   onClick={handleStartAddNewAddress}
-                  className="inline-flex items-center gap-1 px-3 h-8 rounded-lg bg-[#ECE6D8] dark:bg-[#19261D] border border-[#BBF7D0] dark:border-[#1E5631] text-xs font-semibold text-[#1E4631] dark:text-[#74B88B] hover:bg-[#DCFCE7] cursor-pointer"
+                  className="btn-ahaar-soft inline-flex items-center gap-1 px-3 h-8 rounded-lg bg-[#E8F1EA] dark:bg-[#19261D] border border-[#B7D6BE] dark:border-[#6EC990]/35 text-xs font-semibold text-[#134A28] dark:text-[#7AD49B] hover:bg-[#DCFCE7] cursor-pointer"
                 >
                   <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>Add New Address</span>
@@ -1610,7 +1610,7 @@ export function CheckoutView({
                   type="button"
                   disabled={savingAddress}
                   onClick={() => void handleConfirmAndSaveLocation()}
-                  className="w-full h-11 rounded-xl bg-[#111827] dark:bg-[#1E4631] hover:bg-[#1E4631] dark:hover:bg-[#153323] text-white text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-60"
+                  className="btn-ahaar-glow w-full h-11 rounded-xl text-white text-sm font-bold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
                 >
                   <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
                   <span>
@@ -1643,7 +1643,7 @@ export function CheckoutView({
           <button
             type="submit"
             disabled={submitting}
-            className="w-full py-3.5 px-6 bg-[#1E4631] dark:bg-[#2B5C3F] text-white text-sm font-semibold rounded-xl hover:bg-[#153323] dark:hover:bg-[#214931] transition-colors inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 min-h-[48px]"
+            className="btn-ahaar-glow w-full py-3.5 px-6 text-white text-sm font-semibold rounded-xl inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 min-h-[48px]"
           >
             <ShoppingBag className="w-4 h-4" aria-hidden="true" />
             <span>

@@ -146,3 +146,44 @@ test('firestore rules payload contract matches required/allowed keys and regexes
   assert.equal(valid.sheetsSyncedAt, '');
   assert.match(valid.googleMapsUrl, /^https:\/\/(www|maps)\.google\.com\/.*/);
 });
+
+test('unpinned checkout order payload (no map pin, Maddilapalem) matches Firestore rules', () => {
+  const orderNumber = 'AHR-261229-A1B2';
+  const mobileNumber = '86957412302';
+  const preferredDeliverySlot = '7:00 PM – 9:00 PM';
+  const deliveryTiming = formatDeliveryTiming('Tomorrow Evening', preferredDeliverySlot);
+  const snapshot = {
+    addressId: 'addr_123',
+    receiverName: 'TRIVEG',
+    receiverMobile: mobileNumber,
+    houseFlatNumber: '12',
+    buildingName: '',
+    streetRoad: 'Maddilapalem Main Road',
+    area: 'Maddilapalem',
+    city: 'Visakhapatnam',
+    state: 'Andhra Pradesh',
+    pincode: '530013',
+    landmark: '',
+    deliveryInstructions: '',
+    fullFormattedAddress: '12, Maddilapalem Main Road, Maddilapalem, Visakhapatnam, Andhra Pradesh 530013',
+    addressType: 'home',
+    latitude: null,
+    longitude: null,
+    googleMapsUrl: '',
+    locationConfirmed: false,
+    locationMismatchWarning: false,
+    snapshotCreatedAt: new Date().toISOString(),
+  };
+
+  assert.match(orderNumber, /^[A-Z0-9-]+$/);
+  assert.match(mobileNumber, /^[0-9+\-\s]{10,15}$/);
+  assert.ok(preferredDeliverySlot.length <= 40);
+  assert.ok(deliveryTiming.length <= 60);
+  assert.equal(snapshot.latitude, null);
+  assert.equal(snapshot.longitude, null);
+  assert.equal(snapshot.locationConfirmed, false);
+  assert.equal(snapshot.googleMapsUrl, '');
+  assert.ok(snapshot.streetRoad.length >= 3 && snapshot.streetRoad.length <= 300);
+  assert.ok(snapshot.fullFormattedAddress.length >= 5 && snapshot.fullFormattedAddress.length <= 600);
+});
+

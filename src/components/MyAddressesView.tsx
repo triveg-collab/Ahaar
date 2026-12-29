@@ -360,7 +360,7 @@ export function MyAddressesView({
           type="button"
           disabled={signingIn}
           onClick={signIn}
-          className="inline-flex items-center justify-center gap-3 px-6 h-11 bg-[#111827] dark:bg-[#1E4631] hover:bg-[#1E4631] dark:hover:bg-[#153323] text-white text-sm font-semibold rounded-xl transition-colors cursor-pointer disabled:opacity-60"
+          className="btn-ahaar-glow inline-flex items-center justify-center gap-3 px-6 h-11 text-white text-sm font-semibold rounded-xl cursor-pointer disabled:opacity-60"
         >
           <span className="w-5 h-5 rounded-full bg-white flex items-center justify-center shrink-0">
             <GoogleMark />
@@ -405,7 +405,7 @@ export function MyAddressesView({
           <button
             type="button"
             onClick={openAddForm}
-            className="inline-flex items-center gap-1.5 px-4 h-10 bg-[#1E4631] hover:bg-[#153323] text-white text-xs sm:text-sm font-semibold rounded-lg transition-colors cursor-pointer"
+            className="btn-ahaar-glow inline-flex items-center gap-1.5 px-4 h-10 text-white text-xs sm:text-sm font-semibold rounded-lg cursor-pointer"
           >
             <Plus className="w-4 h-4" aria-hidden="true" />
             <span>Add New Address</span>
