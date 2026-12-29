@@ -733,7 +733,7 @@ export function CheckoutView({
         >
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.08em] text-[#2B5C3F] dark:text-[#E8C97E] mb-1">
+              <p className="text-xs font-semibold uppercase tracking-[0.08em] text-[#134A28] dark:text-[#6EC990] mb-1">
                 Express Checkout
               </p>
               <h1 className="font-display text-3xl sm:text-4xl font-medium text-[#1C241E] dark:text-[#F3EFE6] tracking-[-0.02em]">
@@ -802,7 +802,7 @@ export function CheckoutView({
           <div className="p-4 bg-[#1E4631] dark:bg-[#111C16] border border-[#2B5C3F]/40 dark:border-[#284032] text-white rounded-xl space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2.5">
-                <Clock className="w-4 h-4 text-[#E8C97E] shrink-0" aria-hidden="true" />
+                <Clock className="w-4 h-4 text-[#6EC990] shrink-0" aria-hidden="true" />
                 <div>
                   <p className="text-sm font-semibold leading-tight">
                     Choose Preferred Evening Slot ({settings.deliveryTimingLabel})
@@ -831,7 +831,7 @@ export function CheckoutView({
                     onClick={() => setPreferredDeliverySlot(slot)}
                     className={`min-h-[48px] px-3 py-2 rounded-lg border text-left transition-colors cursor-pointer ${
                       active
-                        ? 'bg-[#2B5C3F] border-[#E8C97E] text-white shadow-sm'
+                        ? 'bg-[#1F6039] border-[#6EC990] text-white shadow-sm'
                         : 'bg-white/8 border-white/15 text-white/85 hover:bg-white/14'
                     }`}
                   >
@@ -1733,7 +1733,7 @@ export function CheckoutView({
             </div>
             <div className="flex justify-between gap-3 text-[#4F5D55] dark:text-[#98A89E]">
               <span>Delivery Slot</span>
-              <span className="font-mono font-semibold text-[#2B5C3F] dark:text-[#E8C97E] text-right text-xs">
+              <span className="font-mono font-semibold text-[#134A28] dark:text-[#6EC990] text-right text-xs">
                 {settings.deliveryTimingLabel} · {preferredDeliverySlot}
               </span>
             </div>

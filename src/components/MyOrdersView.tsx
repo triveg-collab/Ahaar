@@ -423,7 +423,7 @@ export function MyOrdersView({ onBackToShop }: { onBackToShop: () => void }) {
                               <strong className="text-[#1C241E] dark:text-[#E5EBE7]">{typeLabel}:</strong>{' '}
                               {snap.fullFormattedAddress ||
                                 `${ord.flatNumber}${snap.buildingName ? `, ${snap.buildingName}` : ''}, ${ord.deliveryArea}${ord.landmark ? ` (Near ${ord.landmark})` : ''}`}{' '}
-                              · <span className="font-mono text-[#2B5C3F] dark:text-[#E8C97E]">{ord.deliveryTiming}</span>
+                              · <span className="font-mono text-[#134A28] dark:text-[#6EC990]">{ord.deliveryTiming}</span>
                             </span>
                           </p>
                           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px]">

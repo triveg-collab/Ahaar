@@ -77,7 +77,7 @@ export function HarvestTimeline({
                 <Icon
                   className={`w-4 h-4 shrink-0 transition-colors ${
                     isActive
-                      ? 'text-[#1E4631] dark:text-[#E8C97E]'
+                      ? 'text-[#134A28] dark:text-[#6EC990]'
                       : 'text-[#8C948A] dark:text-[#667367] group-hover:text-[#1E4631] dark:group-hover:text-[#74B88B]'
                   }`}
                   aria-hidden="true"

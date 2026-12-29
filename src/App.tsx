@@ -9,10 +9,12 @@ import { CheckoutView } from './components/CheckoutView.tsx';
 import { CustomBasketView } from './components/CustomBasketView.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import { ScreenIdleOverlay, WinterSnowCanvas } from './components/IdlePixelCanvas.tsx';
+import { MobileBottomNav } from './components/MobileBottomNav.tsx';
 import { MyAddressesView } from './components/MyAddressesView.tsx';
 import { MyOrdersView } from './components/MyOrdersView.tsx';
 import { Navbar, type AppView } from './components/Navbar.tsx';
 import { OrderConfirmationView } from './components/OrderConfirmationView.tsx';
+import { SplashScreen } from './components/SplashScreen.tsx';
 import { StorefrontView } from './components/StorefrontView.tsx';
 import { StoreProvider, useStore } from './context/StoreContext.tsx';
 import { ThemeProvider } from './context/ThemeContext.tsx';
@@ -56,7 +58,7 @@ function BackToTopButton() {
       onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
       aria-label="Scroll back to top"
       title="Back to top"
-      className="animate-toast-pop fixed bottom-20 md:bottom-5 left-4 z-30 w-10 h-10 rounded-full bg-[#FFFEFA] dark:bg-[#171E18] border border-[#DDD5C4] dark:border-[#2B362C] text-[#1C241E] dark:text-[#F3EFE6] hover:border-[#1E4631] dark:hover:border-[#74B88B] hover:text-[#1E4631] dark:hover:text-[#74B88B] shadow-md flex items-center justify-center transition-colors cursor-pointer"
+      className="hidden md:flex animate-toast-pop fixed bottom-5 left-4 z-30 w-10 h-10 rounded-full bg-[#FFFEFA] dark:bg-[#171E18] border border-[#DDD5C4] dark:border-[#2B362C] text-[#1C241E] dark:text-[#F3EFE6] hover:border-[#1E4631] dark:hover:border-[#74B88B] hover:text-[#1E4631] dark:hover:text-[#74B88B] shadow-md items-center justify-center transition-colors cursor-pointer"
     >
       <ArrowUp className="w-4 h-4" aria-hidden="true" />
     </button>
@@ -125,7 +127,7 @@ function AhaarAppShell() {
     activeView !== 'checkout' && activeView !== 'confirmation';
 
   return (
-    <div className="min-h-screen bg-[#F6F2E9] dark:bg-[#0F1410] text-[#1C241E] dark:text-[#F3EFE6] flex flex-col transition-colors duration-200">
+    <div className="min-h-screen bg-[#F6F8F5] dark:bg-[#0D140F] text-[#132218] dark:text-[#F1F6F2] flex flex-col transition-colors duration-200">
       <Navbar
         activeView={activeView}
         onNavigate={handleNavigate}
@@ -204,6 +206,9 @@ function AhaarAppShell() {
       </main>
 
       {showFloatingCartBar && <CartPopBar />}
+      {showFloatingCartBar && (
+        <MobileBottomNav activeView={activeView} onNavigate={handleNavigate} />
+      )}
       <BackToTopButton />
 
       <WinterSnowCanvas
@@ -273,8 +278,13 @@ function MapsQuotaBanner() {
 }
 
 export default function App() {
+  const [showSplash, setShowSplash] = useState(true);
+
   const shell = (
     <>
+      {showSplash && (
+        <SplashScreen durationMs={1900} onComplete={() => setShowSplash(false)} />
+      )}
       <MapsQuotaBanner />
       <AhaarAppShell />
     </>

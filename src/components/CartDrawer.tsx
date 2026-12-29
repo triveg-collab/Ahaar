@@ -97,7 +97,7 @@ export function CartDrawer({ onProceedToCheckout }: CartDrawerProps) {
               <div className="space-y-3">
                 <div className="flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1C241E] dark:text-[#F3EFE6]">
-                    <Clock className="w-3.5 h-3.5 text-[#1E4631] dark:text-[#E8C97E]" aria-hidden="true" />
+                    <Clock className="w-3.5 h-3.5 text-[#134A28] dark:text-[#6EC990]" aria-hidden="true" />
                     <span>{settings.deliveryTimingLabel} Slot</span>
                   </span>
                   <button
@@ -143,7 +143,7 @@ export function CartDrawer({ onProceedToCheckout }: CartDrawerProps) {
                         <span
                           className={`w-4 h-4 rounded-full border-2 flex items-center justify-center shrink-0 ${
                             active
-                              ? 'border-[#E8C97E] bg-[#E8C97E]'
+                              ? 'border-[#6EC990] bg-[#6EC990]'
                               : 'border-[#8C948A] dark:border-[#526155]'
                           }`}
                         >
@@ -172,7 +172,7 @@ export function CartDrawer({ onProceedToCheckout }: CartDrawerProps) {
                   <div
                     style={{ width: `${weightProgressPct}%` }}
                     className={`h-full rounded-full transition-all duration-300 ${
-                      remainingBaseKg > 0 ? 'bg-[#1E4631] dark:bg-[#74B88B]' : 'bg-[#B86B35] dark:bg-[#E8C97E]'
+                      remainingBaseKg > 0 ? 'bg-[#134A28] dark:bg-[#6EC990]' : 'bg-[#2A824D] dark:bg-[#4FA872]'
                     }`}
                   />
                 </div>
@@ -254,7 +254,7 @@ export function CartDrawer({ onProceedToCheckout }: CartDrawerProps) {
               </div>
               <div className="flex justify-between text-[#5D655B] dark:text-[#9BA49A]">
                 <span>Preferred Slot</span>
-                <span className="font-mono tabular-nums font-medium text-[#1E4631] dark:text-[#E8C97E] text-xs">
+                <span className="font-mono tabular-nums font-medium text-[#134A28] dark:text-[#6EC990] text-xs">
                   {preferredDeliverySlot}
                 </span>
               </div>
@@ -287,7 +287,7 @@ export function CartDrawer({ onProceedToCheckout }: CartDrawerProps) {
                 setIsCartOpen(false);
                 onProceedToCheckout();
               }}
-              className="w-full h-12 px-5 rounded-full bg-[#1E4631] hover:bg-[#153323] dark:bg-[#2B5C3F] dark:hover:bg-[#214931] text-[#F6F2E9] text-sm font-semibold transition-colors inline-flex items-center justify-center gap-2 cursor-pointer"
+              className="btn-ahaar-glow w-full h-12 px-5 rounded-full text-white text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
             >
               <span>Proceed to Checkout</span>
               <ArrowRight className="w-4 h-4" aria-hidden="true" />

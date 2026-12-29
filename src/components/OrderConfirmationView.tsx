@@ -51,7 +51,7 @@ export function OrderConfirmationView({
           <div className="flex items-start gap-3.5">
             <CheckCircle2 className="w-8 h-8 text-[#2B5C3F] dark:text-[#74B88B] shrink-0 mt-0.5" />
             <div>
-              <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#2B5C3F] dark:text-[#E8C97E] mb-1">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#134A28] dark:text-[#6EC990] mb-1">
                 {order.paymentStatus === 'paid'
                   ? 'Payment Verified & Order Confirmed'
                   : 'Order Placed Successfully'}
@@ -91,7 +91,7 @@ export function OrderConfirmationView({
         {/* Delivery & Payment Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
           <div className="p-4 bg-[#F2F5F0] dark:bg-[#13221A] border border-[#D4E1D6] dark:border-[#233E2F] rounded-xl space-y-2">
-            <div className="flex items-center gap-2 text-xs font-semibold text-[#1E4631] dark:text-[#E8C97E]">
+            <div className="flex items-center gap-2 text-xs font-semibold text-[#134A28] dark:text-[#6EC990]">
               <Clock className="w-4 h-4" aria-hidden="true" />
               <span>Evening Delivery Schedule</span>
             </div>

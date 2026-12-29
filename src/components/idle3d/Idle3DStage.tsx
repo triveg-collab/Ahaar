@@ -539,9 +539,10 @@ export function Idle3DStage({
       const shakeX = camShake > 0 ? Math.sin(elapsed * 58) * 0.07 * camShake : 0;
       const shakeY = camShake > 0 ? Math.cos(elapsed * 66) * 0.05 * camShake : 0;
 
+      const aspectPull = camera.aspect < 1.65 ? (1.65 - camera.aspect) * 3.1 : 0;
       const camTargetX = Math.sin(elapsed * 0.32) * 0.42;
       const camTargetY = mode === 4 ? 2.15 : 1.84 + Math.cos(elapsed * 0.38) * 0.1;
-      const camTargetZ = mode === 1 || mode === 2 ? 8.1 : 7.25;
+      const camTargetZ = (mode === 1 || mode === 2 ? 8.1 : 7.25) + aspectPull;
       camera.position.x = THREE.MathUtils.damp(camera.position.x, camTargetX, 3, dt) + shakeX;
       camera.position.y = THREE.MathUtils.damp(camera.position.y, camTargetY, 3, dt) + shakeY;
       camera.position.z = THREE.MathUtils.damp(camera.position.z, camTargetZ, 3, dt);

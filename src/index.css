@@ -9,26 +9,26 @@
 
 @layer base {
   :root {
-    --ahaar-primary: #1E4631;
-    --ahaar-primary-hover: #153323;
-    --ahaar-secondary: #2B5C3F;
-    --ahaar-accent: #B86B35;
-    --ahaar-accent-muted: #8FA842;
-    --ahaar-bg: #F6F2E9;
-    --ahaar-card: #FFFEFA;
-    --ahaar-border: #DDD5C4;
-    --ahaar-ink: #1C241E;
+    --ahaar-primary: #134A28;
+    --ahaar-primary-hover: #0D361D;
+    --ahaar-secondary: #1E6B3B;
+    --ahaar-accent: #1B5E36;
+    --ahaar-accent-muted: #4E9A68;
+    --ahaar-bg: #F6F8F5;
+    --ahaar-card: #FFFFFF;
+    --ahaar-border: #D9E4DA;
+    --ahaar-ink: #132218;
   }
 
   .dark {
-    --ahaar-primary: #2B5C3F;
-    --ahaar-primary-hover: #214931;
-    --ahaar-secondary: #74B88B;
-    --ahaar-accent: #E8C97E;
-    --ahaar-bg: #0F1410;
-    --ahaar-card: #171E18;
-    --ahaar-border: #2B362C;
-    --ahaar-ink: #F3EFE6;
+    --ahaar-primary: #1F6039;
+    --ahaar-primary-hover: #184E2E;
+    --ahaar-secondary: #6EC990;
+    --ahaar-accent: #6EC990;
+    --ahaar-bg: #0D140F;
+    --ahaar-card: #141E17;
+    --ahaar-border: #24382A;
+    --ahaar-ink: #F1F6F2;
   }
 
   html {
@@ -259,6 +259,269 @@
 
 .dark .retail-card-shadow:hover {
   box-shadow: 0 12px 26px -12px rgba(0, 0, 0, 0.6);
+}
+
+/* ── Morning Dew & Drifting Leaves Ambient Layer (Zero-Lag GPU) ── */
+@keyframes dewLeafDrift {
+  0% {
+    transform: translate3d(0, -12vh, 0) rotate(var(--leaf-rot-start, -20deg));
+    opacity: 0;
+  }
+  12% {
+    opacity: var(--leaf-opacity, 0.55);
+  }
+  50% {
+    transform: translate3d(var(--leaf-sway, 34px), 48vh, 0) rotate(var(--leaf-rot-mid, 24deg));
+    opacity: var(--leaf-opacity, 0.55);
+  }
+  88% {
+    opacity: var(--leaf-opacity, 0.45);
+  }
+  100% {
+    transform: translate3d(calc(var(--leaf-sway, 34px) * -0.45), 112vh, 0) rotate(var(--leaf-rot-end, -14deg));
+    opacity: 0;
+  }
+}
+
+@keyframes dewRayBreathe {
+  0%, 100% {
+    opacity: 0.22;
+    transform: translate3d(-4%, -2%, 0) rotate(-24deg) scaleX(0.95);
+  }
+  50% {
+    opacity: 0.52;
+    transform: translate3d(4%, 1%, 0) rotate(-21deg) scaleX(1.08);
+  }
+}
+
+@keyframes dewDropletFloat {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(0.85);
+    opacity: 0.18;
+  }
+  50% {
+    transform: translate3d(var(--dew-x, 10px), -22px, 0) scale(1.18);
+    opacity: 0.62;
+  }
+}
+
+.animate-dew-leaf {
+  will-change: transform, opacity;
+  animation-name: dewLeafDrift;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+}
+
+.animate-dew-ray {
+  will-change: transform, opacity;
+  animation-name: dewRayBreathe;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+}
+
+.animate-dew-droplet {
+  will-change: transform, opacity;
+  animation-name: dewDropletFloat;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+}
+
+/* ── Enhanced 1.9s Logo Splash Intro Animations ── */
+@keyframes splashLogoEnter {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0) scale(0.84);
+  }
+  38% {
+    opacity: 1;
+    transform: translate3d(0, -3px, 0) scale(1.03);
+  }
+  65% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1.015);
+  }
+}
+
+@keyframes splashHaloPulse {
+  0% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  45% {
+    opacity: 0.72;
+    transform: scale(1.06);
+  }
+  100% {
+    opacity: 0.45;
+    transform: scale(1.18);
+  }
+}
+
+@keyframes splashSheenSweep {
+  0%, 18% {
+    transform: translate3d(-140%, 0, 0) skewX(-20deg);
+    opacity: 0;
+  }
+  35% {
+    opacity: 0.8;
+  }
+  62%, 100% {
+    transform: translate3d(240%, 0, 0) skewX(-20deg);
+    opacity: 0;
+  }
+}
+
+.animate-splash-logo {
+  will-change: transform, opacity;
+  animation: splashLogoEnter 1.45s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-splash-halo {
+  will-change: transform, opacity;
+  animation: splashHaloPulse 1.8s ease-out forwards;
+}
+
+.animate-splash-sheen {
+  will-change: transform, opacity;
+  animation: splashSheenSweep 1.75s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* ── Premium Living Button Background Sheen ── */
+@keyframes buttonSheenSweep {
+  0%, 58% {
+    transform: translate3d(-160%, 0, 0) skewX(-22deg);
+    opacity: 0;
+  }
+  66% {
+    opacity: 0.75;
+  }
+  84%, 100% {
+    transform: translate3d(260%, 0, 0) skewX(-22deg);
+    opacity: 0;
+  }
+}
+
+.btn-ahaar-glow {
+  position: relative;
+  overflow: hidden;
+  background-image: linear-gradient(125deg, #134A28 0%, #1C6939 50%, #134A28 100%);
+  box-shadow: 0 8px 20px -10px rgba(19, 74, 40, 0.55);
+  transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.22s ease, filter 0.22s ease;
+}
+
+.dark .btn-ahaar-glow {
+  background-image: linear-gradient(125deg, #1C5A34 0%, #2B7E4B 50%, #1C5A34 100%);
+  box-shadow: 0 10px 24px -10px rgba(46, 140, 82, 0.45);
+}
+
+.btn-ahaar-glow::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 48%;
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(214, 245, 224, 0.32) 50%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  pointer-events: none;
+  animation: buttonSheenSweep 4.4s ease-in-out infinite;
+}
+
+.btn-ahaar-glow:hover {
+  transform: translate3d(0, -1px, 0);
+  box-shadow: 0 12px 26px -10px rgba(19, 74, 40, 0.65);
+  filter: brightness(1.06);
+}
+
+.btn-ahaar-glow:active {
+  transform: scale(0.96);
+}
+
+/* ── Premium "+ Pick" Button & Dew Ripple Burst ── */
+@keyframes pickPulseGlow {
+  0%, 100% {
+    box-shadow: 0 4px 12px -4px rgba(19, 74, 40, 0.38), 0 0 0 0 rgba(110, 201, 144, 0);
+  }
+  50% {
+    box-shadow: 0 6px 16px -4px rgba(19, 74, 40, 0.52), 0 0 0 3px rgba(110, 201, 144, 0.18);
+  }
+}
+
+@keyframes pickDewRipple {
+  0% {
+    transform: scale(0.86);
+    opacity: 0.78;
+  }
+  100% {
+    transform: scale(1.42);
+    opacity: 0;
+  }
+}
+
+@keyframes pickSparkPop {
+  0% {
+    transform: scale(0.5) rotate(-18deg);
+    opacity: 0;
+  }
+  45% {
+    transform: scale(1.18) rotate(8deg);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1) rotate(0deg);
+    opacity: 1;
+  }
+}
+
+.btn-pick-premium {
+  position: relative;
+  overflow: hidden;
+  background-image: linear-gradient(135deg, #114424 0%, #1E6D3C 52%, #134A28 100%);
+  animation: pickPulseGlow 3.2s ease-in-out infinite;
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), filter 0.2s ease;
+}
+
+.dark .btn-pick-premium {
+  background-image: linear-gradient(135deg, #1D5E36 0%, #2F8D54 52%, #1F6039 100%);
+}
+
+.btn-pick-premium::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: 55%;
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(220, 252, 231, 0.42) 50%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  pointer-events: none;
+  animation: buttonSheenSweep 3.4s ease-in-out infinite;
+}
+
+.btn-pick-premium:hover {
+  transform: translate3d(0, -1px, 0) scale(1.04);
+  filter: brightness(1.08);
+}
+
+.btn-pick-premium:active {
+  transform: scale(0.91);
+}
+
+.animate-pick-ripple {
+  will-change: transform, opacity;
+  animation: pickDewRipple 0.55s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-pick-check {
+  animation: pickSparkPop 0.32s cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 @media (prefers-reduced-motion: reduce) {
