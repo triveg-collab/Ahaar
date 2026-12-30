@@ -40,7 +40,7 @@ export function AddressMapPreview({
   if (canLoadStatic && staticUrl) {
     return (
       <div
-        className={`relative w-full ${heightClass} rounded-xl overflow-hidden border border-[#DDD5C4] dark:border-[#2B362C] bg-[#F2F5F0] dark:bg-[#111814] ${className}`}
+        className={`relative w-full ${heightClass} rounded-xl overflow-hidden border border-[#DAE4DC] dark:border-[#2B362C] bg-[#F2F5F0] dark:bg-[#111814] ${className}`}
       >
         <img
           src={staticUrl}
@@ -67,7 +67,7 @@ export function AddressMapPreview({
 
   return (
     <div
-      className={`relative w-full ${heightClass} rounded-xl overflow-hidden border border-[#DDD5C4] dark:border-[#2B362C] bg-gradient-to-br from-[#F4F2EA] via-[#EEF3EC] to-[#E6EEE4] dark:from-[#101813] dark:via-[#1C241E] dark:to-[#18261E] flex items-center justify-between px-3.5 ${className}`}
+      className={`relative w-full ${heightClass} rounded-xl overflow-hidden border border-[#DAE4DC] dark:border-[#2B362C] bg-gradient-to-br from-[#F4F2EA] via-[#EEF3EC] to-[#E6EEE4] dark:from-[#101813] dark:via-[#1C241E] dark:to-[#18261E] flex items-center justify-between px-3.5 ${className}`}
     >
       {/* Subtle grid background */}
       <div

@@ -45,6 +45,11 @@ import {
   syncOrderToGoogleSheets,
   tryPatchOrderSheetsStatusWithServiceAccount,
 } from './googleSheets.ts';
+import {
+  sanitizeOrderPayloadForFirestore,
+  summarizeOrderFieldShapes,
+  validateOrderPayloadForFirestoreRules,
+} from '../src/lib/orderRulesCheck.ts';
 
 dotenv.config();
 
@@ -377,12 +382,37 @@ class OrderAlreadyExistsError extends Error {
   }
 }
 
+class OrderPayloadValidationError extends Error {
+  statusCode = 400;
+  constructor(message: string) {
+    super(message);
+    this.name = 'OrderPayloadValidationError';
+  }
+}
+
+class FirestorePermissionError extends Error {
+  statusCode = 403;
+  constructor(message: string) {
+    super(message);
+    this.name = 'FirestorePermissionError';
+  }
+}
+
 async function commitOrderToFirestore(
   bearerToken: string,
   orderId: string,
   orderFields: Record<string, unknown>,
   items: PendingCheckoutSession['items'],
 ): Promise<void> {
+  const sanitizedOrderFields = sanitizeOrderPayloadForFirestore(orderFields);
+  const preflight = validateOrderPayloadForFirestoreRules(orderId, sanitizedOrderFields);
+  if (!preflight.ok) {
+    console.error('Order preflight validation failed:', JSON.stringify(preflight.violations));
+    throw new OrderPayloadValidationError(
+      `Some order details could not be validated (${preflight.violations[0].field}). Please review your name, mobile number, and delivery address.`,
+    );
+  }
+
   const docBase = `projects/${firebaseConfig.projectId}/databases/${firebaseConfig.firestoreDatabaseId}/documents`;
 
   const toFields = (obj: Record<string, unknown>) => {
@@ -400,7 +430,7 @@ async function commitOrderToFirestore(
       {
         update: {
           name: `${docBase}/orders/${orderId}`,
-          fields: toFields(orderFields),
+          fields: toFields(sanitizedOrderFields),
         },
         currentDocument: { exists: false },
         updateTransforms: [
@@ -428,8 +458,12 @@ async function commitOrderToFirestore(
     const rawErr = (await orderRes.text()).replace(/\s+/g, ' ').trim();
     console.error('Firestore order commit failed:', orderRes.status, rawErr);
     if (orderRes.status === 403 || orderRes.status === 401) {
-      throw new Error(
-        'Missing or insufficient permissions while saving your order. Please refresh your Google sign-in session (verified email required) and verify your address and mobile details.',
+      console.error(
+        'Firestore order rejected; field shapes:',
+        JSON.stringify(summarizeOrderFieldShapes(sanitizedOrderFields)),
+      );
+      throw new FirestorePermissionError(
+        'Could not save your order because the store database security rules rejected the request. Please ensure your latest firestore.rules are published to database "ai-studio-390b5798-2fdb-4f67-8017-c88b4866c3b1", then refresh your Google sign-in and retry.',
       );
     }
     throw new Error(`Order save failed (${orderRes.status}): ${rawErr.slice(0, 220)}`);
@@ -2056,7 +2090,11 @@ export function createApiApp(): express.Express {
         res.json({ verified: true, order: receipt });
       } catch (err) {
         console.error('Payment verification error:', err);
-        res.status(500).json({
+        const statusCode =
+          err instanceof OrderPayloadValidationError || err instanceof FirestorePermissionError
+            ? err.statusCode
+            : 500;
+        res.status(statusCode).json({
           error:
             err instanceof Error
               ? err.message
@@ -2538,7 +2576,11 @@ export function createApiApp(): express.Express {
         });
       } catch (err) {
         console.error('Direct order place error:', err);
-        res.status(500).json({
+        const statusCode =
+          err instanceof OrderPayloadValidationError || err instanceof FirestorePermissionError
+            ? err.statusCode
+            : 500;
+        res.status(statusCode).json({
           error:
             err instanceof Error ? err.message : 'Unable to place order right now.',
         });

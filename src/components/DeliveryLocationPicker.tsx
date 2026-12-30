@@ -165,7 +165,7 @@ function CustomZoomControls({ onCenterPin, hasPin }: CustomZoomControlsProps) {
           onClick={onCenterPin}
           title="Center on delivery pin"
           aria-label="Center on delivery pin"
-          className="w-9 h-9 rounded-xl bg-white dark:bg-[#171E18] border border-[#E5E7EB] dark:border-[#2B362C] shadow-md flex items-center justify-center text-[#1E4631] dark:text-[#74B88B] hover:bg-[#ECE6D8] dark:hover:bg-[#19261D] cursor-pointer transition-colors"
+          className="w-9 h-9 rounded-xl bg-white dark:bg-[#171E18] border border-[#E5E7EB] dark:border-[#2B362C] shadow-md flex items-center justify-center text-[#1E4631] dark:text-[#74B88B] hover:bg-[#E8F2EA] dark:hover:bg-[#19261D] cursor-pointer transition-colors"
         >
           <Navigation className="w-4 h-4" aria-hidden="true" />
         </button>
@@ -709,7 +709,7 @@ export function DeliveryLocationPicker({
                         <button
                           type="button"
                           onClick={() => void handleSelectSuggestion(item)}
-                          className="w-full text-left px-3.5 py-2.5 hover:bg-[#ECE6D8] dark:hover:bg-[#19261D] transition-colors flex items-start gap-2.5 cursor-pointer"
+                          className="w-full text-left px-3.5 py-2.5 hover:bg-[#E8F2EA] dark:hover:bg-[#19261D] transition-colors flex items-start gap-2.5 cursor-pointer"
                         >
                           <MapPin
                             className="w-4 h-4 text-[#1E4631] dark:text-[#74B88B] shrink-0 mt-0.5"
@@ -883,7 +883,7 @@ export function DeliveryLocationPicker({
 
             {/* Subtle top helper badge on map */}
             <div className="absolute top-3 left-3 z-10 pointer-events-none flex flex-col gap-1.5">
-              <div className="px-2.5 py-1 rounded-full bg-white/95 dark:bg-[#171E18]/95 border border-[#DDD5C4] dark:border-[#2B362C] shadow-sm text-[11px] font-semibold text-[#1C241E] dark:text-[#F1F5F2] inline-flex items-center gap-1.5 w-fit">
+              <div className="px-2.5 py-1 rounded-full bg-white/95 dark:bg-[#171E18]/95 border border-[#DAE4DC] dark:border-[#2B362C] shadow-sm text-[11px] font-semibold text-[#1C241E] dark:text-[#F1F5F2] inline-flex items-center gap-1.5 w-fit">
                 <span className="w-2 h-2 rounded-full bg-[#2B5C3F]" />
                 <span>{hasPin ? 'Drag pin or tap map to adjust' : 'Tap map to place delivery pin'}</span>
               </div>
@@ -931,7 +931,7 @@ export function DeliveryLocationPicker({
                     className={`flex items-center gap-2 px-3 py-2.5 rounded-xl border text-left transition-all cursor-pointer ${
                       isPinnedHere
                         ? 'bg-[#1E4631] dark:bg-[#2B5C3F] border-[#1E4631] dark:border-[#6EC990] text-white shadow-md'
-                        : 'bg-white dark:bg-[#14241B] border-[#DDD5C4] dark:border-[#244233] text-[#1C241E] dark:text-[#ECF5EE] hover:border-[#2B5C3F]'
+                        : 'bg-white dark:bg-[#14241B] border-[#DAE4DC] dark:border-[#244233] text-[#1C241E] dark:text-[#ECF5EE] hover:border-[#2B5C3F]'
                     }`}
                   >
                     <MapPin
@@ -970,7 +970,7 @@ export function DeliveryLocationPicker({
         )}
 
         {pickerSuccess && !pickerError && (
-          <div className="p-2.5 rounded-lg bg-[#ECE6D8] dark:bg-[#19261D] border border-[#BBF7D0] dark:border-[#1E5631] text-xs text-[#166534] dark:text-[#86EFAC] flex items-center gap-2">
+          <div className="p-2.5 rounded-lg bg-[#E8F2EA] dark:bg-[#19261D] border border-[#BBF7D0] dark:border-[#1E5631] text-xs text-[#166534] dark:text-[#86EFAC] flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>{pickerSuccess}</span>
           </div>
@@ -1002,7 +1002,7 @@ export function DeliveryLocationPicker({
                 <div
                   className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold inline-flex items-center gap-1.5 border shrink-0 max-w-full ${
                     serviceEval.status === 'exact'
-                      ? 'bg-[#ECE6D8] dark:bg-[#19261D] border-[#BBF7D0] dark:border-[#1E5631] text-[#166534] dark:text-[#74B88B]'
+                      ? 'bg-[#E8F2EA] dark:bg-[#19261D] border-[#BBF7D0] dark:border-[#1E5631] text-[#166534] dark:text-[#74B88B]'
                       : 'bg-[#FEF2F2] dark:bg-[#2C1616] border-[#FECACA] dark:border-[#7F1D1D] text-[#991B1B] dark:text-[#FCA5A5]'
                   }`}
                 >

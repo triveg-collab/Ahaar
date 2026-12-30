@@ -116,7 +116,7 @@ export function RecipeModal({ recipe, onClose }: RecipeModalProps) {
             <ol className="space-y-2.5 text-sm text-[#374151] dark:text-[#D1D5DB]">
               {recipe.steps.map((step, i) => (
                 <li key={i} className="flex items-start gap-2.5">
-                  <span className="w-5 h-5 rounded-full bg-[#ECE6D8] dark:bg-[#1F2E23] text-[#1E4631] dark:text-[#74B88B] text-xs font-bold flex items-center justify-center shrink-0 mt-0.5 tabular-nums">
+                  <span className="w-5 h-5 rounded-full bg-[#E8F2EA] dark:bg-[#1F3A2A] text-[#134A28] dark:text-[#6BD496] text-xs font-bold flex items-center justify-center shrink-0 mt-0.5 tabular-nums">
                     {i + 1}
                   </span>
                   <span className="leading-relaxed">{step}</span>

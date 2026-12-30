@@ -288,10 +288,10 @@ export function CuratedBasketsSection({ onOpenBasket }: CuratedBasketsSectionPro
                   setOpenSwapSlotId(null);
                   setAddedPackId(null);
                 }}
-                className={`py-3 px-2.5 sm:px-4 rounded-2xl border text-left transition-all cursor-pointer ${
+                className={`py-3 px-2.5 sm:px-4 rounded-xl border text-left transition-colors cursor-pointer ${
                   isActive
-                    ? 'bg-[#134A28] dark:bg-[#1F6039] border-[#134A28] dark:border-[#2E7D4F] text-white shadow-sm'
-                    : 'bg-white dark:bg-[#141E17] border-[#D9E4DA] dark:border-[#24382A] text-[#132218] dark:text-[#F1F6F2] hover:border-[#134A28]/60 dark:hover:border-[#6EC990]/60'
+                    ? 'bg-[#134A28] dark:bg-[#1D6F41] border-[#134A28] dark:border-[#1D6F41] text-white'
+                    : 'bg-white dark:bg-[#141E17] border-[#DAE4DC] dark:border-[#24382A] text-[#132218] dark:text-[#ECF5EF] hover:border-[#134A28]/60 dark:hover:border-[#6BD496]/60'
                 }`}
               >
                 <span className="block text-xs sm:text-sm font-semibold leading-tight truncate">
@@ -310,7 +310,7 @@ export function CuratedBasketsSection({ onOpenBasket }: CuratedBasketsSectionPro
         </div>
 
         {/* Main Green-Bordered Combo Card */}
-        <div className="bg-white dark:bg-[#141E17] border border-[#D9E4DA] dark:border-[#24382A] rounded-3xl p-4 sm:p-6 lg:p-8 grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10">
+        <div className="bg-white dark:bg-[#141E17] border border-[#DAE4DC] dark:border-[#24382A] rounded-2xl p-4 sm:p-6 lg:p-8 grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-10">
           <div className="lg:col-span-4 flex flex-col justify-between gap-5">
             <div>
               <p className="text-xs font-medium text-[#134A28] dark:text-[#6EC990]">
@@ -349,7 +349,7 @@ export function CuratedBasketsSection({ onOpenBasket }: CuratedBasketsSectionPro
               <button
                 type="button"
                 onClick={handleAddPackToBag}
-                className="btn-ahaar-glow w-full h-12 rounded-2xl text-white text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
+                className="btn-ahaar-glow w-full h-11 rounded-lg text-white text-sm font-semibold inline-flex items-center justify-center gap-2 cursor-pointer"
               >
                 {addedPackId === activeSummary.pack.id ? (
                   <>
@@ -421,7 +421,7 @@ export function CuratedBasketsSection({ onOpenBasket }: CuratedBasketsSectionPro
                 return (
                   <li key={row.slot.slotId} className="py-3">
                     <div className="flex items-start sm:items-center gap-3">
-                      <div className="w-12 h-12 rounded-t-[16px] rounded-b-lg overflow-hidden bg-[#EDF3EE] dark:bg-[#1C2A20] shrink-0">
+                      <div className="w-12 h-12 rounded-lg overflow-hidden bg-[#EDF3EE] dark:bg-[#1C2A20] shrink-0">
                         <ProductImage
                           src={row.product.imageUrl}
                           alt={row.product.name}

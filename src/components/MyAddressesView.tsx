@@ -344,7 +344,7 @@ export function MyAddressesView({
   if (!user) {
     return (
       <div className="max-w-lg mx-auto px-4 sm:px-6 py-16 text-center space-y-5">
-        <div className="w-14 h-14 rounded-2xl bg-[#ECE6D8] dark:bg-[#19261D] text-[#1E4631] dark:text-[#74B88B] mx-auto flex items-center justify-center">
+        <div className="w-14 h-14 rounded-2xl bg-[#E8F2EA] dark:bg-[#19261D] text-[#1E4631] dark:text-[#74B88B] mx-auto flex items-center justify-center">
           <MapPin className="w-7 h-7" aria-hidden="true" />
         </div>
         <div>
@@ -414,7 +414,7 @@ export function MyAddressesView({
       </div>
 
       {notice && (
-        <div className="p-3.5 bg-[#ECE6D8] dark:bg-[#19261D] border border-[#BBF7D0] dark:border-[#1E5631] rounded-xl text-sm text-[#166534] dark:text-[#86EFAC] flex items-center gap-2">
+        <div className="p-3.5 bg-[#E8F2EA] dark:bg-[#19261D] border border-[#BBF7D0] dark:border-[#1E5631] rounded-xl text-sm text-[#166534] dark:text-[#86EFAC] flex items-center gap-2">
           <CheckCircle2 className="w-4 h-4 text-[#1E4631] dark:text-[#74B88B] shrink-0" />
           <span>{notice}</span>
         </div>
@@ -642,7 +642,7 @@ export function MyAddressesView({
               <div
                 className={`p-2.5 rounded-lg text-xs flex flex-wrap items-center justify-between gap-2 border ${
                   formLocationEval.status === 'exact'
-                    ? 'bg-[#ECE6D8] dark:bg-[#19261D] border-[#BBF7D0] dark:border-[#1E5631] text-[#166534] dark:text-[#86EFAC]'
+                    ? 'bg-[#E8F2EA] dark:bg-[#19261D] border-[#BBF7D0] dark:border-[#1E5631] text-[#166534] dark:text-[#86EFAC]'
                     : formLocationEval.status === 'fuzzy_suggestion'
                       ? 'bg-[#FFFBEB] dark:bg-[#451A03]/40 border-[#FDE68A] dark:border-[#92400E] text-[#92400E] dark:text-[#FCD34D]'
                       : 'bg-[#FEF2F2] dark:bg-[#2C1616] border-[#FECACA] dark:border-[#7F1D1D] text-[#991B1B] dark:text-[#FCA5A5]'
@@ -954,7 +954,7 @@ export function MyAddressesView({
                       </span>
                     )}
                     {areaEval.status === 'exact' ? (
-                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-[#ECE6D8] dark:bg-[#19261D] text-[#1E4631] dark:text-[#74B88B]">
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-semibold bg-[#E8F2EA] dark:bg-[#19261D] text-[#1E4631] dark:text-[#74B88B]">
                         <ShieldCheck className="w-3 h-3" aria-hidden="true" />
                         <span>Deliverable</span>
                       </span>

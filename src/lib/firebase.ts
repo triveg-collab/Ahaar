@@ -190,7 +190,7 @@ export function formatFriendlyFirestoreError(err: unknown): string {
   const lower = detail.toLowerCase();
   if (lower.includes('missing or insufficient permissions') || lower.includes('permission-denied') || lower.includes('permission_denied')) {
     if (path.startsWith('orders/')) {
-      return 'Order could not be saved because Firestore rejected the request permissions. Please sign out and sign in again with a verified Google account, check that your address and mobile numbers are valid, and retry.';
+      return 'Order could not be saved because Firestore security rules rejected the request. Please ensure your latest firestore.rules are published to database "ai-studio-390b5798-2fdb-4f67-8017-c88b4866c3b1", refresh your Google sign-in, and retry.';
     }
     if (path.includes('/addresses/')) {
       return 'Could not save this address due to a permission check. Please confirm your receiver name, 10-digit mobile number, flat number, and street address, and ensure you are signed in.';

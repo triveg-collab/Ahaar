@@ -13,7 +13,7 @@ import {
   NotebookPen,
   Phone,
   Search,
-  Sparkles,
+  Sprout,
   SunMedium,
   UtensilsCrossed,
   Wallet,
@@ -34,7 +34,6 @@ import { AhaarMark } from './AhaarMark.tsx';
 import { BudgetBasketModal } from './BudgetBasketModal.tsx';
 import { CuratedBasketsSection } from './CuratedBasketsSection.tsx';
 import { HarvestTimeline } from './HarvestTimeline.tsx';
-import { SearchBarIdleAnimation } from './IdlePixelCanvas.tsx';
 import { ProductCard } from './ProductCard.tsx';
 import { ProductImage } from './ProductImage.tsx';
 import { RecipeModal } from './RecipeModal.tsx';
@@ -50,13 +49,6 @@ interface StorefrontViewProps {
   onOpenAdmin?: () => void;
   onOpenOrders: () => void;
   onOpenBasket?: () => void;
-  isIdle?: boolean;
-  sceneIndex?: number;
-  idleFxEnabled?: boolean;
-  idleMusicEnabled?: boolean;
-  onPreviewIdle?: () => void;
-  onDismissIdle?: () => void;
-  onToggleIdleMusic?: () => void;
 }
 
 const AREA_STORAGE_KEY = 'ahaar_selected_area_v1';
@@ -110,9 +102,9 @@ const AISLE_META: Record<
     tint: 'bg-[#E3EFE3] dark:bg-[#18291D] text-[#1A5430] dark:text-[#7ED39E]',
   },
   'herbs-aromatics': {
-    icon: <Sparkles className="w-5 h-5" aria-hidden="true" />,
+    icon: <Sprout className="w-5 h-5" aria-hidden="true" />,
     telugu: 'పోపు',
-    tint: 'bg-[#E7F0E9] dark:bg-[#1A2B20] text-[#134A28] dark:text-[#6EC990]',
+    tint: 'bg-[#E7F0E9] dark:bg-[#1A2B20] text-[#134A28] dark:text-[#6BD496]',
   },
 };
 
@@ -122,8 +114,6 @@ export function StorefrontView({
   onOpenAdmin,
   onOpenOrders,
   onOpenBasket,
-  isIdle = false,
-  sceneIndex = 0,
 }: StorefrontViewProps) {
   const {
     categories,
@@ -159,8 +149,6 @@ export function StorefrontView({
   const [heroPaused, setHeroPaused] = useState<boolean>(false);
 
   const searchBoxRef = useRef<HTMLDivElement | null>(null);
-  const showSearchIdleFx =
-    isIdle && !searchOpen && !searchQuery.trim() && !isBudgetOpen && !activeRecipe && !activePolicy;
 
   const activeCategories = useMemo(
     () =>
@@ -199,8 +187,8 @@ export function StorefrontView({
         badge: 'Dawn-Picked Leafy Greens & Herbs',
         headline: 'Picked at sunrise, crisp at dinner.',
         body: 'Cool morning dew locks in aroma for palak, gongura, curry leaves, and tender coriander before they reach your doorstep.',
-        image: '/src/assets/images/morning_dew_light_1798556057311.jpg',
-        alt: 'Morning dew sparkling on fresh leafy greens at sunrise',
+        image: '/src/assets/images/veg_leafy_greens_1797583356719.jpg',
+        alt: 'Freshly cut leafy greens ready for delivery',
         primaryLabel: 'Shop Leafy Greens',
         primaryTarget: 'catalog' as const,
         secondaryLabel: 'Explore Recipes',
@@ -211,8 +199,8 @@ export function StorefrontView({
         badge: 'Curated Weekly Kitchen Combos',
         headline: 'Smart family combos, zero guesswork.',
         body: 'Balanced everyday vegetable sets packed for 2, 4, or 5+ people—swap anything you already have in your kitchen.',
-        image: '/src/assets/images/morning_dew_garden_1798556100941.jpg',
-        alt: 'Lush sunlit morning garden harvest ready for weekly family combos',
+        image: '/src/assets/images/veg_tomato_basket_1797583354373.jpg',
+        alt: 'Fresh tomato and vegetable basket for weekly family combos',
         primaryLabel: 'View Combo Packs',
         primaryTarget: 'baskets' as const,
         secondaryLabel: 'Browse All Fresh',
@@ -429,9 +417,8 @@ export function StorefrontView({
               }}
               placeholder="What’s on today’s list? (palak, tomato, ginger...)"
               aria-label="Search fresh vegetables"
-              className="w-full h-12 pl-11 pr-12 rounded-2xl bg-white dark:bg-[#141E17] border border-[#D9E4DA] dark:border-[#24382A] text-sm text-[#132218] dark:text-[#F1F6F2] placeholder:text-[#6B8271] dark:placeholder:text-[#789180] focus:border-[#134A28] dark:focus:border-[#6EC990] shadow-xs transition-colors"
+              className="w-full h-11 pl-11 pr-10 rounded-xl bg-white dark:bg-[#141E17] border border-[#DAE4DC] dark:border-[#24382A] text-sm text-[#132218] dark:text-[#ECF5EF] placeholder:text-[#6B8271] dark:placeholder:text-[#7A9C87] focus:border-[#134A28] dark:focus:border-[#6BD496] transition-colors"
             />
-            <SearchBarIdleAnimation visible={showSearchIdleFx} sceneIndex={sceneIndex} />
 
             {searchQuery && (
               <button
@@ -441,15 +428,15 @@ export function StorefrontView({
                   setSearchQuery('');
                   setSearchOpen(false);
                 }}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 z-10 w-8 h-8 rounded-full hover:bg-[#E8F1EA] dark:hover:bg-[#1F3225] flex items-center justify-center text-[#4B6152] dark:text-[#9CB2A2] cursor-pointer"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 z-10 w-8 h-8 rounded-full hover:bg-[#E8F1EA] dark:hover:bg-[#1F3225] flex items-center justify-center text-[#4B6152] dark:text-[#99BBA6] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             )}
           </form>
 
-          {searchOpen && !showSearchIdleFx && searchQuery.trim().length === 0 && (
-            <div className="absolute left-0 right-0 mt-2 bg-white dark:bg-[#141E17] border border-[#D9E4DA] dark:border-[#24382A] rounded-2xl shadow-xl p-4 z-30">
+          {searchOpen && searchQuery.trim().length === 0 && (
+            <div className="absolute left-0 right-0 mt-2 bg-white dark:bg-[#141E17] border border-[#DAE4DC] dark:border-[#24382A] rounded-xl shadow-xl p-4 z-30">
               <p className="text-xs font-medium text-[#4B6152] dark:text-[#9CB2A2] mb-2.5">
                 Popular in Vizag kitchens
               </p>
@@ -485,7 +472,7 @@ export function StorefrontView({
                           onClick={() => jumpToProduct(item)}
                           className="flex items-center gap-3 flex-1 min-w-0 text-left cursor-pointer"
                         >
-                          <div className="w-11 h-11 rounded-t-2xl rounded-b-lg overflow-hidden bg-[#EDF3EE] shrink-0">
+                          <div className="w-11 h-11 rounded-lg overflow-hidden bg-[#EDF3EE] dark:bg-[#1C2A20] shrink-0">
                             <ProductImage src={item.imageUrl} alt={item.name} title={item.name} />
                           </div>
                           <div className="min-w-0">
@@ -523,7 +510,7 @@ export function StorefrontView({
         return (
           <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-6 sm:pb-8">
             <div
-              className="relative rounded-[28px] overflow-hidden bg-white dark:bg-[#141E17] border border-[#D9E4DA] dark:border-[#24382A] grid grid-cols-1 lg:grid-cols-12 items-stretch retail-card-shadow"
+              className="relative rounded-2xl overflow-hidden bg-white dark:bg-[#141E17] border border-[#DAE4DC] dark:border-[#24382A] grid grid-cols-1 lg:grid-cols-12 items-stretch retail-card-shadow"
               onMouseEnter={() => setHeroPaused(true)}
               onMouseLeave={() => setHeroPaused(false)}
               onTouchStart={() => setHeroPaused(true)}
@@ -609,8 +596,8 @@ export function StorefrontView({
               </div>
 
               {/* Hero Image Crossfade Slideshow — Always visible on Mobile & Desktop */}
-              <div className="order-1 lg:order-2 lg:col-span-5 relative p-3.5 pb-1 sm:p-4 lg:p-5 bg-[#EDF3EE] dark:bg-[#101A13]">
-                <div className="relative w-full h-48 sm:h-60 lg:h-full lg:min-h-[320px] rounded-t-[110px] sm:rounded-t-[140px] rounded-b-2xl overflow-hidden border border-[#D9E4DA] dark:border-[#24382A]">
+              <div className="order-1 lg:order-2 lg:col-span-5 relative p-3.5 sm:p-4 lg:p-5 bg-[#EDF3EE] dark:bg-[#101A13]">
+                <div className="relative w-full h-48 sm:h-60 lg:h-full lg:min-h-[320px] rounded-xl overflow-hidden border border-[#DAE4DC] dark:border-[#24382A]">
                   {heroSlides.map((slide, idx) => (
                     <img
                       key={slide.id}
@@ -686,10 +673,10 @@ export function StorefrontView({
                   setSelectedMood('all');
                   scrollToSection('catalog');
                 }}
-                className={`shrink-0 w-[104px] sm:w-[116px] lg:w-auto flex flex-col items-center text-center gap-2 p-3 pt-4 rounded-t-[44px] rounded-b-2xl border transition-all cursor-pointer ${
+                className={`shrink-0 w-[108px] sm:w-[120px] lg:w-auto flex flex-col items-center text-center gap-2 p-3.5 rounded-xl border transition-colors cursor-pointer ${
                   active
-                    ? 'bg-[#134A28] dark:bg-[#1F6039] border-[#134A28] dark:border-[#2E7D4F] text-white shadow-sm'
-                    : 'bg-white dark:bg-[#141E17] border-[#D9E4DA] dark:border-[#24382A] text-[#132218] dark:text-[#F1F6F2] hover:border-[#134A28] dark:hover:border-[#6EC990]'
+                    ? 'bg-[#134A28] dark:bg-[#1D6F41] border-[#134A28] dark:border-[#1D6F41] text-white'
+                    : 'bg-white dark:bg-[#141E17] border-[#DAE4DC] dark:border-[#24382A] text-[#132218] dark:text-[#ECF5EF] hover:border-[#134A28] dark:hover:border-[#6BD496]'
                 }`}
               >
                 <span
@@ -716,7 +703,7 @@ export function StorefrontView({
           <button
             type="button"
             onClick={() => scrollToSection('baskets')}
-            className="shrink-0 w-[104px] sm:w-[116px] lg:w-auto flex flex-col items-center text-center gap-2 p-3 pt-4 rounded-t-[44px] rounded-b-2xl border bg-[#E4F0E6] dark:bg-[#172E1F] border-[#C5DBC8] dark:border-[#2B4E37] text-[#134A28] dark:text-[#7AD49B] hover:border-[#134A28] dark:hover:border-[#6EC990] transition-all cursor-pointer"
+            className="shrink-0 w-[108px] sm:w-[120px] lg:w-auto flex flex-col items-center text-center gap-2 p-3.5 rounded-xl border bg-[#E8F2EA] dark:bg-[#172E1F] border-[#C5DBC8] dark:border-[#2B4E37] text-[#134A28] dark:text-[#7AD49B] hover:border-[#134A28] dark:hover:border-[#6BD496] transition-colors cursor-pointer"
           >
             <span className="w-12 h-12 rounded-full bg-[#134A28] dark:bg-[#2E7D4F] text-white flex items-center justify-center">
               <CookingPot className="w-5 h-5" aria-hidden="true" />
@@ -876,7 +863,7 @@ export function StorefrontView({
         {loadingCatalog ? (
           <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-5">
             {Array.from({ length: 8 }).map((_, i) => (
-              <div key={i} className="rounded-t-[26px] rounded-b-2xl bg-white dark:bg-[#141E17] border border-[#D9E4DA] dark:border-[#24382A] overflow-hidden animate-pulse">
+              <div key={i} className="rounded-xl bg-white dark:bg-[#141E17] border border-[#DAE4DC] dark:border-[#24382A] overflow-hidden animate-pulse">
                 <div className="aspect-[4/3] bg-[#EDF3EE] dark:bg-[#1C2A20]" />
                 <div className="p-3 space-y-2.5">
                   <div className="h-4 w-2/3 bg-[#D9E4DA] dark:bg-[#24382A] rounded" />
@@ -950,16 +937,16 @@ export function StorefrontView({
             <button
               type="button"
               onClick={onOpenBasket}
-              className="text-left p-5 sm:p-6 rounded-3xl bg-white dark:bg-[#141E17] border border-[#D9E4DA] dark:border-[#24382A] hover:border-[#134A28] dark:hover:border-[#6EC990] flex items-start gap-4 transition-colors cursor-pointer"
+              className="text-left p-5 sm:p-6 rounded-xl bg-white dark:bg-[#141E17] border border-[#DAE4DC] dark:border-[#24382A] hover:border-[#134A28] dark:hover:border-[#6BD496] flex items-start gap-4 transition-colors cursor-pointer"
             >
-              <span className="w-12 h-12 rounded-t-[22px] rounded-b-xl bg-[#E6F1E8] dark:bg-[#1A2F21] text-[#134A28] dark:text-[#6EC990] flex items-center justify-center shrink-0">
+              <span className="w-11 h-11 rounded-lg bg-[#E6F1E8] dark:bg-[#1A2F21] text-[#134A28] dark:text-[#6BD496] flex items-center justify-center shrink-0">
                 <NotebookPen className="w-5 h-5" aria-hidden="true" />
               </span>
               <div className="min-w-0">
-                <h3 className="text-base font-semibold text-[#132218] dark:text-[#F1F6F2]">
+                <h3 className="text-base font-semibold text-[#132218] dark:text-[#ECF5EF]">
                   Write My Own Kitchen List
                 </h3>
-                <p className="text-sm text-[#4B6152] dark:text-[#9CB2A2] mt-1 leading-relaxed">
+                <p className="text-sm text-[#4B6152] dark:text-[#99BBA6] mt-1 leading-relaxed">
                   Save your family’s usual grams and reorder in one tap next week.
                 </p>
               </div>
@@ -969,9 +956,9 @@ export function StorefrontView({
           <button
             type="button"
             onClick={() => setIsBudgetOpen(true)}
-            className="text-left p-5 sm:p-6 rounded-3xl bg-white dark:bg-[#141E17] border border-[#D9E4DA] dark:border-[#24382A] hover:border-[#134A28] dark:hover:border-[#6EC990] flex items-start gap-4 transition-colors cursor-pointer"
+            className="text-left p-5 sm:p-6 rounded-xl bg-white dark:bg-[#141E17] border border-[#DAE4DC] dark:border-[#24382A] hover:border-[#134A28] dark:hover:border-[#6BD496] flex items-start gap-4 transition-colors cursor-pointer"
           >
-            <span className="w-12 h-12 rounded-t-[22px] rounded-b-xl bg-[#E6F1E8] dark:bg-[#1A2F21] text-[#134A28] dark:text-[#6EC990] flex items-center justify-center shrink-0">
+            <span className="w-11 h-11 rounded-lg bg-[#E6F1E8] dark:bg-[#1A2F21] text-[#134A28] dark:text-[#6BD496] flex items-center justify-center shrink-0">
               <Wallet className="w-5 h-5" aria-hidden="true" />
             </span>
             <div className="min-w-0">
@@ -1039,7 +1026,7 @@ export function StorefrontView({
                 key={recipe.id}
                 type="button"
                 onClick={() => setActiveRecipe(recipe)}
-                className="group text-left bg-white dark:bg-[#141E17] border border-[#D9E4DA] dark:border-[#24382A] rounded-t-[26px] rounded-b-2xl overflow-hidden flex flex-col cursor-pointer hover:shadow-md transition-shadow"
+                className="group text-left bg-white dark:bg-[#141E17] border border-[#DAE4DC] dark:border-[#24382A] rounded-xl overflow-hidden flex flex-col cursor-pointer hover:border-[#134A28]/45 dark:hover:border-[#6BD496]/45 transition-colors retail-card-shadow"
               >
                 <div className="aspect-[4/3] w-full bg-[#EDF3EE] dark:bg-[#1C2A20] overflow-hidden">
                   <ProductImage

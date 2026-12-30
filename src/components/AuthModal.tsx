@@ -250,7 +250,7 @@ export function AuthModal({
                       onClose();
                       onOpenAdmin();
                     }}
-                    className="w-full py-2.5 px-4 bg-[#ECE6D8] dark:bg-[#162C1E] border border-[#1E4631]/30 hover:border-[#1E4631] text-sm font-semibold text-[#1E4631] dark:text-[#74B88B] rounded-lg text-left transition-colors cursor-pointer"
+                    className="w-full py-2.5 px-4 bg-[#E8F2EA] dark:bg-[#162C1E] border border-[#1E4631]/30 hover:border-[#1E4631] text-sm font-semibold text-[#134A28] dark:text-[#6BD496] rounded-lg text-left transition-colors cursor-pointer"
                   >
                     Open Admin Panel
                   </button>

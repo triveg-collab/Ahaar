@@ -5,7 +5,6 @@ import {
   Plus,
   RefreshCw,
   ShoppingBag,
-  Sparkles,
   Wallet,
   X,
 } from 'lucide-react';
@@ -643,7 +642,7 @@ export function BudgetBasketModal({ isOpen, onClose, onOpenRecipe }: BudgetBaske
                   onClick={handleAutoFill}
                   className="inline-flex items-center gap-1 text-xs font-semibold text-[#1E4631] dark:text-[#74B88B] hover:underline cursor-pointer"
                 >
-                  <Sparkles className="w-3.5 h-3.5" />
+                  <Plus className="w-3.5 h-3.5" aria-hidden="true" />
                   <span>Auto-fill remaining</span>
                 </button>
               )}
@@ -753,7 +752,7 @@ export function BudgetBasketModal({ isOpen, onClose, onOpenRecipe }: BudgetBaske
                         </p>
                       </div>
                     </div>
-                    <span className="w-7 h-7 rounded-md bg-[#ECE6D8] dark:bg-[#19261D] text-[#1E4631] dark:text-[#74B88B] flex items-center justify-center shrink-0">
+                    <span className="w-7 h-7 rounded-md bg-[#E8F2EA] dark:bg-[#19261D] text-[#134A28] dark:text-[#6BD496] flex items-center justify-center shrink-0">
                       <Plus className="w-4 h-4" />
                     </span>
                   </button>
@@ -764,8 +763,8 @@ export function BudgetBasketModal({ isOpen, onClose, onOpenRecipe }: BudgetBaske
 
           {/* What You Can Cook with This Basket */}
           {matchingRecipes.length > 0 && (
-            <div className="p-3.5 rounded-xl bg-[#ECE6D8] dark:bg-[#14261B] border border-[#DCFCE7] dark:border-[#1E462C] space-y-2">
-              <div className="flex items-center gap-1.5 text-xs font-bold text-[#1E4631] dark:text-[#74B88B]">
+            <div className="p-3.5 rounded-xl bg-[#E8F2EA] dark:bg-[#14261B] border border-[#C5DBC8] dark:border-[#1E462C] space-y-2">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-[#134A28] dark:text-[#6BD496]">
                 <ChefHat className="w-4 h-4" />
                 <span>Andhra dishes you can cook with this basket</span>
               </div>
@@ -780,7 +779,7 @@ export function BudgetBasketModal({ isOpen, onClose, onOpenRecipe }: BudgetBaske
                         onOpenRecipe(rec);
                       }
                     }}
-                    className="px-2.5 py-1 rounded-lg bg-white dark:bg-[#1A2D22] border border-[#BBF7D0] dark:border-[#245235] text-xs font-medium text-[#111827] dark:text-[#F3F4F6] hover:border-[#1E4631] cursor-pointer transition-colors"
+                    className="px-2.5 py-1 rounded-lg bg-white dark:bg-[#1A2D22] border border-[#C5DBC8] dark:border-[#245235] text-xs font-medium text-[#132218] dark:text-[#ECF5EF] hover:border-[#134A28] cursor-pointer transition-colors"
                   >
                     {rec.dishName} ({rec.cookTime})
                   </button>
@@ -790,7 +789,7 @@ export function BudgetBasketModal({ isOpen, onClose, onOpenRecipe }: BudgetBaske
           )}
 
           {addedFeedback && (
-            <div className="p-3 rounded-xl bg-[#ECE6D8] dark:bg-[#19261D] text-[#1E4631] dark:text-[#74B88B] text-xs font-semibold text-center">
+            <div className="p-3 rounded-xl bg-[#E8F2EA] dark:bg-[#19261D] text-[#134A28] dark:text-[#6BD496] text-xs font-semibold text-center">
               {addedFeedback}
             </div>
           )}

@@ -64,6 +64,11 @@ import {
   parseWeightGrams,
   resolveDeliverySlots,
 } from './pricing.ts';
+import {
+  sanitizeOrderPayloadForFirestore,
+  summarizeOrderFieldShapes,
+  validateOrderPayloadForFirestoreRules,
+} from './orderRulesCheck.ts';
 
 export async function loadStorefrontCatalog(): Promise<{
   categories: Category[];
@@ -1223,10 +1228,23 @@ export async function placeVerifiedDirectOrder(params: {
     updatedAt: serverTimestamp(),
   };
 
+  const sanitizedOrderDoc = sanitizeOrderPayloadForFirestore(orderDoc);
+  const preflight = validateOrderPayloadForFirestoreRules(orderId, sanitizedOrderDoc);
+  if (!preflight.ok) {
+    console.error('Order preflight validation failed:', JSON.stringify(preflight.violations));
+    throw new Error(
+      `Some order details could not be validated (${preflight.violations[0].field}). Please review your name, mobile number, and delivery address.`,
+    );
+  }
+
   // Step 1: commit parent order doc first so firestore.rules exists() check on /items passes
   try {
-    await setDoc(doc(db, 'orders', orderId), orderDoc);
+    await setDoc(doc(db, 'orders', orderId), sanitizedOrderDoc);
   } catch (error) {
+    console.error(
+      'Order create rejected; field shapes:',
+      JSON.stringify(summarizeOrderFieldShapes(sanitizedOrderDoc)),
+    );
     handleFirestoreError(error, OperationType.CREATE, `orders/${orderId}`);
   }
 

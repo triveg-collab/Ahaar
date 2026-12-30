@@ -425,7 +425,7 @@ export function AdminDashboard() {
           <InlineErrorAlert message={otpError} />
 
           {otpMessage && (
-            <div className="p-4 bg-[#ECE6D8] dark:bg-[#19261D] border border-[#BBF7D0] dark:border-[#1E5631] rounded-xl text-xs text-[#111827] dark:text-[#F3F4F6] space-y-1.5">
+            <div className="p-4 bg-[#E8F2EA] dark:bg-[#19261D] border border-[#BBF7D0] dark:border-[#1E5631] rounded-xl text-xs text-[#111827] dark:text-[#F3F4F6] space-y-1.5">
               <p className="font-semibold text-[#1E4631] dark:text-[#74B88B]">
                 Real Verification Code Sent
               </p>
@@ -1121,7 +1121,7 @@ export function AdminDashboard() {
               AHAAR Orders Google Spreadsheet
             </h3>
             {sheetsConfig ? (
-              <span className="px-2 py-0.5 rounded bg-[#ECE6D8] dark:bg-[#19261D] text-[#1E4631] dark:text-[#74B88B] text-[10.5px] font-semibold">
+              <span className="px-2 py-0.5 rounded bg-[#E8F2EA] dark:bg-[#19261D] text-[#1E4631] dark:text-[#74B88B] text-[10.5px] font-semibold">
                 {workspaceConnected ? 'Live Connected' : 'Linked (Reconnect to Sync)'}
               </span>
             ) : (
@@ -1232,7 +1232,7 @@ export function AdminDashboard() {
     const status: SheetsSyncStatus = ord.sheetsSyncStatus || 'PENDING';
     if (status === 'SYNCED') {
       return (
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#ECE6D8] dark:bg-[#19261D] text-[#1E4631] dark:text-[#74B88B] text-[10.5px] font-semibold">
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#E8F2EA] dark:bg-[#19261D] text-[#1E4631] dark:text-[#74B88B] text-[10.5px] font-semibold">
           <FileSpreadsheet className="w-3 h-3" aria-hidden="true" />
           <span>
             Sheet: Synced{ord.sheetsRowNumber ? ` (Row ${ord.sheetsRowNumber})` : ''}
@@ -1323,7 +1323,7 @@ export function AdminDashboard() {
 
       {/* Notices */}
       {statusNotice && (
-        <div className="p-3.5 bg-[#ECE6D8] dark:bg-[#19261D] border border-[#BBF7D0] dark:border-[#1E5631] rounded-xl text-sm text-[#166534] dark:text-[#86EFAC] flex items-center gap-2">
+        <div className="p-3.5 bg-[#E8F2EA] dark:bg-[#19261D] border border-[#BBF7D0] dark:border-[#1E5631] rounded-xl text-sm text-[#166534] dark:text-[#86EFAC] flex items-center gap-2">
           <CheckCircle2 className="w-4 h-4 text-[#1E4631] dark:text-[#74B88B] shrink-0" />
           <span>{statusNotice}</span>
         </div>
@@ -2143,7 +2143,7 @@ export function AdminDashboard() {
                     <span className="font-mono font-bold text-[#111827] dark:text-white">
                       {ord.orderNumber}
                     </span>
-                    <span className="px-2 py-0.5 rounded bg-[#ECE6D8] dark:bg-[#19261D] text-[#1E4631] dark:text-[#74B88B] font-semibold">
+                    <span className="px-2 py-0.5 rounded bg-[#E8F2EA] dark:bg-[#19261D] text-[#1E4631] dark:text-[#74B88B] font-semibold">
                       {snap.area || ord.deliveryArea}
                     </span>
                     <span className="px-2 py-0.5 rounded bg-[#F3F4F6] dark:bg-[#1C241E] text-[#374151] dark:text-[#D1D5DB] uppercase text-[10.5px] font-bold">

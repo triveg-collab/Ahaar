@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { PackageCheck, Sparkles, Sprout, Truck } from 'lucide-react';
+import { Droplets, PackageCheck, Sprout, Truck } from 'lucide-react';
 
 interface HarvestTimelineProps {
   deliveryTimingLabel: string;
@@ -27,7 +27,7 @@ export function HarvestTimeline({
       time: '8:30 AM',
       label: 'Sorted & Washed',
       detail: 'Hand-graded, cleaned, and quality-checked before reaching the dispatch hub.',
-      Icon: Sparkles,
+      Icon: Droplets,
     },
     {
       id: 'pack',
@@ -54,7 +54,7 @@ export function HarvestTimeline({
 
   return (
     <div aria-label="Morning harvest to evening delivery timeline" className="w-full">
-      <div className="grid grid-cols-2 lg:grid-cols-4 border-t border-b border-[#DDD5C4] dark:border-[#2B362C] divide-y lg:divide-y-0 lg:divide-x divide-[#DDD5C4] dark:divide-[#2B362C]">
+      <div className="grid grid-cols-2 lg:grid-cols-4 border-t border-b border-[#DAE4DC] dark:border-[#24382A] divide-y lg:divide-y-0 lg:divide-x divide-[#DAE4DC] dark:divide-[#24382A]">
         {steps.map((step, idx) => {
           const isActive = idx === activeIndex;
           const Icon = step.Icon;
@@ -66,19 +66,19 @@ export function HarvestTimeline({
               aria-pressed={isActive}
               className={`group text-left p-5 sm:p-6 transition-colors cursor-pointer flex flex-col justify-between gap-4 ${
                 isActive
-                  ? 'bg-[#FFFEFA] dark:bg-[#1A231C]'
-                  : 'bg-transparent hover:bg-[#FFFEFA]/55 dark:hover:bg-[#171E18]/60'
+                  ? 'bg-white dark:bg-[#1A291F]'
+                  : 'bg-transparent hover:bg-white/60 dark:hover:bg-[#141E17]'
               }`}
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="font-mono text-[11px] font-semibold tracking-wider text-[#5D655B] dark:text-[#9BA49A] tabular-nums">
+                <span className="font-mono text-[11px] font-semibold tracking-wider text-[#5B7262] dark:text-[#99BBA6] tabular-nums">
                   {step.num} · {step.time}
                 </span>
                 <Icon
                   className={`w-4 h-4 shrink-0 transition-colors ${
                     isActive
-                      ? 'text-[#134A28] dark:text-[#6EC990]'
-                      : 'text-[#8C948A] dark:text-[#667367] group-hover:text-[#1E4631] dark:group-hover:text-[#74B88B]'
+                      ? 'text-[#134A28] dark:text-[#6BD496]'
+                      : 'text-[#7B8F80] dark:text-[#668572] group-hover:text-[#134A28] dark:group-hover:text-[#6BD496]'
                   }`}
                   aria-hidden="true"
                 />
@@ -88,13 +88,13 @@ export function HarvestTimeline({
                 <h3
                   className={`font-display text-lg font-medium leading-snug mb-1.5 transition-colors ${
                     isActive
-                      ? 'text-[#1E4631] dark:text-[#F3EFE6]'
-                      : 'text-[#1C241E] dark:text-[#CFD5CD]'
+                      ? 'text-[#134A28] dark:text-[#ECF5EF]'
+                      : 'text-[#132218] dark:text-[#C7DCCE]'
                   }`}
                 >
                   {step.label}
                 </h3>
-                <p className="text-xs leading-relaxed text-[#5D655B] dark:text-[#9BA49A]">
+                <p className="text-xs leading-relaxed text-[#5B7262] dark:text-[#99BBA6]">
                   {step.detail}
                 </p>
               </div>
@@ -105,9 +105,9 @@ export function HarvestTimeline({
 
       <p
         key={activeStep.id}
-        className="animate-hero-up mt-4 text-xs text-[#5D655B] dark:text-[#9BA49A] sm:hidden"
+        className="animate-hero-up mt-4 text-xs text-[#5B7262] dark:text-[#99BBA6] sm:hidden"
       >
-        Selected: <strong className="text-[#1C241E] dark:text-[#F3EFE6]">{activeStep.time} · {activeStep.label}</strong>
+        Selected: <strong className="text-[#132218] dark:text-[#ECF5EF]">{activeStep.time} · {activeStep.label}</strong>
       </p>
     </div>
   );

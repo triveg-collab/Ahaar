@@ -20,6 +20,11 @@ import {
   isValidCoordinates,
 } from '../src/lib/location.ts';
 import { dirtyDozenPayloads, legitimatePayloads } from '../firestore.rules.test.ts';
+import {
+  sanitizeOrderPayloadForFirestore,
+  summarizeOrderFieldShapes,
+  validateOrderPayloadForFirestoreRules,
+} from '../src/lib/orderRulesCheck.ts';
 
 test('pricing: delivery fee is ₹50 up to 5 kg and +₹2.50 per extra kg rounded up (no free first order)', () => {
   assert.equal(computeDeliveryCharge(0, SEED_DELIVERY_SETTINGS), 0);
@@ -186,4 +191,106 @@ test('unpinned checkout order payload (no map pin, Maddilapalem) matches Firesto
   assert.ok(snapshot.streetRoad.length >= 3 && snapshot.streetRoad.length <= 300);
   assert.ok(snapshot.fullFormattedAddress.length >= 5 && snapshot.fullFormattedAddress.length <= 600);
 });
+
+test('orderRulesCheck: sanitizes optional empty/null fields and validates pinned & unpinned orders', () => {
+  const pinnedRaw = legitimatePayloads[0].payload as Record<string, unknown>;
+  const pinnedSanitized = sanitizeOrderPayloadForFirestore(pinnedRaw);
+  assert.equal('preferredDeliverySlot' in pinnedSanitized, false);
+  assert.equal('sheetsRowNumber' in pinnedSanitized, false);
+  assert.equal('sheetsSyncedAt' in pinnedSanitized, false);
+  assert.equal('sheetsSyncError' in pinnedSanitized, false);
+  assert.equal(pinnedSanitized.sheetsSyncStatus, 'PENDING');
+  assert.equal(validateOrderPayloadForFirestoreRules('ord_valid_1', pinnedSanitized).ok, true);
+
+  const unpinnedOrder: Record<string, unknown> = {
+    id: 'ord_1798561133073_vf5699qb',
+    orderNumber: 'AHR-261229-A1B2',
+    userId: '0iAVWSOMIkRSw921xhKX9e3qimL2',
+    userEmail: 'triveg3@gmail.com',
+    customerName: 'TRIVEG',
+    mobileNumber: '86957412302',
+    deliveryArea: 'Maddilapalem',
+    fullAddress: 'Maddilapalem Main Road',
+    flatNumber: '12',
+    landmark: '',
+    deliveryInstructions: '',
+    deliveryTiming: 'Tomorrow Evening · 7:00 PM – 9:00 PM',
+    preferredDeliverySlot: '7:00 PM – 9:00 PM',
+    itemCount: 1,
+    itemsSummary: 'Farm Coriander (500 g x1)',
+    totalWeightKg: 0.5,
+    subtotal: 40,
+    deliveryCharge: 50,
+    finalTotal: 90,
+    paymentStatus: 'pending',
+    paymentProvider: 'pay_on_delivery',
+    razorpayOrderId: 'deferred',
+    razorpayPaymentId: 'pending',
+    orderStatus: 'confirmed',
+    deliveryStatus: 'Pending',
+    deliveryAddressSnapshot: {
+      addressId: '',
+      receiverName: 'TRIVEG',
+      receiverMobile: '86957412302',
+      houseFlatNumber: '12',
+      buildingName: '',
+      streetRoad: 'Maddilapalem Main Road',
+      area: 'Maddilapalem',
+      city: 'Visakhapatnam',
+      state: 'Andhra Pradesh',
+      pincode: '530013',
+      landmark: '',
+      deliveryInstructions: '',
+      fullFormattedAddress: '12, Maddilapalem Main Road, Maddilapalem, Visakhapatnam, Andhra Pradesh - 530013',
+      addressType: 'home',
+      latitude: null,
+      longitude: null,
+      googleMapsUrl: '',
+      locationConfirmed: false,
+      locationMismatchWarning: false,
+      snapshotCreatedAt: '2026-12-29T08:00:00.000Z',
+    },
+    deliveryLocation: null,
+    googleMapsUrl: '',
+    n8nStatus: 'not_configured',
+    sheetsSyncStatus: 'PENDING',
+    sheetsSyncedAt: '',
+    sheetsSyncError: '',
+    sheetsSyncAttempts: 0,
+    sheetsRowNumber: null,
+  };
+
+  const sanitizedUnpinned = sanitizeOrderPayloadForFirestore(unpinnedOrder);
+  assert.equal('deliveryLocation' in sanitizedUnpinned, false);
+  assert.equal('googleMapsUrl' in sanitizedUnpinned, false);
+  assert.equal('preferredDeliverySlot' in sanitizedUnpinned, false);
+  assert.equal('deliveryInstructions' in sanitizedUnpinned, false);
+  assert.equal('sheetsRowNumber' in sanitizedUnpinned, false);
+  assert.equal('sheetsSyncedAt' in sanitizedUnpinned, false);
+  assert.equal('sheetsSyncError' in sanitizedUnpinned, false);
+  const snap = sanitizedUnpinned.deliveryAddressSnapshot as Record<string, unknown>;
+  assert.equal('latitude' in snap, false);
+  assert.equal('longitude' in snap, false);
+  assert.equal('googleMapsUrl' in snap, false);
+  assert.equal('addressId' in snap, false);
+  assert.equal('buildingName' in snap, false);
+  assert.equal('landmark' in snap, true);
+
+  const check = validateOrderPayloadForFirestoreRules('ord_1798561133073_vf5699qb', sanitizedUnpinned);
+  assert.equal(check.ok, true, `Unexpected violations: ${JSON.stringify(check.violations)}`);
+
+  // Non-PII diagnostic summary must never leak raw phone/email/address values
+  const summary = JSON.stringify(summarizeOrderFieldShapes(sanitizedUnpinned));
+  assert.equal(summary.includes('86957412302'), false);
+  assert.equal(summary.includes('triveg3@gmail.com'), false);
+  assert.equal(summary.includes('Maddilapalem Main Road'), false);
+
+  // Detects unexpected keys & invalid mobile numbers
+  const bad = { ...sanitizedUnpinned, mobileNumber: '123abc', shadowFlag: true };
+  const badCheck = validateOrderPayloadForFirestoreRules('ord_1798561133073_vf5699qb', bad);
+  assert.equal(badCheck.ok, false);
+  assert.ok(badCheck.violations.some((v) => v.field === 'mobileNumber'));
+  assert.ok(badCheck.violations.some((v) => v.field === 'shadowFlag' && v.rule === 'unexpectedKey'));
+});
+
 

@@ -8,8 +8,6 @@ import { CartPopBar } from './components/CartPopBar.tsx';
 import { CheckoutView } from './components/CheckoutView.tsx';
 import { CustomBasketView } from './components/CustomBasketView.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
-import { ForestAmbientBackground } from './components/ForestAmbientBackground.tsx';
-import { ScreenIdleOverlay, WinterSnowCanvas } from './components/IdlePixelCanvas.tsx';
 import { MobileBottomNav } from './components/MobileBottomNav.tsx';
 import { MyAddressesView } from './components/MyAddressesView.tsx';
 import { MyOrdersView } from './components/MyOrdersView.tsx';
@@ -19,7 +17,6 @@ import { SplashScreen } from './components/SplashScreen.tsx';
 import { StorefrontView } from './components/StorefrontView.tsx';
 import { StoreProvider, useStore } from './context/StoreContext.tsx';
 import { ThemeProvider } from './context/ThemeContext.tsx';
-import { useIdleState } from './hooks/useIdleState.ts';
 import type { Order } from './types/ahar.ts';
 
 function getInitialViewFromUrl(): AppView {
@@ -68,7 +65,7 @@ function BackToTopButton() {
       onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
       aria-label="Scroll back to top"
       title="Back to top"
-      className="hidden md:flex animate-toast-pop fixed bottom-5 left-4 z-30 w-10 h-10 rounded-full bg-[#FFFEFA] dark:bg-[#171E18] border border-[#DDD5C4] dark:border-[#2B362C] text-[#1C241E] dark:text-[#F3EFE6] hover:border-[#1E4631] dark:hover:border-[#74B88B] hover:text-[#1E4631] dark:hover:text-[#74B88B] shadow-md items-center justify-center transition-colors cursor-pointer"
+      className="hidden md:flex animate-toast-pop fixed bottom-5 left-4 z-30 w-10 h-10 rounded-full bg-white dark:bg-[#141E17] border border-[#DAE4DC] dark:border-[#24382A] text-[#132218] dark:text-[#ECF5EF] hover:border-[#134A28] dark:hover:border-[#6BD496] hover:text-[#134A28] dark:hover:text-[#6BD496] shadow-md items-center justify-center transition-colors cursor-pointer"
     >
       <ArrowUp className="w-4 h-4" aria-hidden="true" />
     </button>
@@ -82,13 +79,7 @@ function AhaarAppShell() {
     setConfirmedOrder,
     isAuthModalOpen,
     setIsAuthModalOpen,
-    isCartOpen,
   } = useStore();
-
-  const idleState = useIdleState({
-    timeoutMs: 6500,
-    active: !isAuthModalOpen && !isCartOpen,
-  });
 
   useEffect(() => {
     const onPopState = () => {
@@ -143,20 +134,8 @@ function AhaarAppShell() {
     activeView !== 'checkout' && activeView !== 'confirmation';
 
   return (
-    <div className="relative min-h-screen bg-[#F6F8F5] dark:bg-[#0D140F] text-[#132218] dark:text-[#F1F6F2] flex flex-col transition-colors duration-200">
-      <ForestAmbientBackground />
-      <div className="relative z-10 flex flex-col flex-1 min-h-screen">
-      <Navbar
-        activeView={activeView}
-        onNavigate={handleNavigate}
-        idleMusicEnabled={idleState.musicEnabled}
-        onToggleIdleMusic={idleState.toggleMusicEnabled}
-        snowEnabled={idleState.snowEnabled}
-        onToggleSnow={idleState.toggleSnowEnabled}
-        animationsEnabled={idleState.animationsEnabled}
-        onToggleAnimations={idleState.toggleAnimationsEnabled}
-        onPreviewIdle={idleState.triggerPreview}
-      />
+    <div className="relative min-h-screen bg-[#F6F8F5] dark:bg-[#0D140F] calm:bg-[#071810] text-[#132218] dark:text-[#F1F6F2] calm:text-[#ECF5EF] flex flex-col transition-colors duration-200">
+      <Navbar activeView={activeView} onNavigate={handleNavigate} />
 
       <main className="flex-1">
         {(activeView === 'store' ||
@@ -171,13 +150,6 @@ function AhaarAppShell() {
             onOpenAdmin={() => handleNavigate('admin')}
             onOpenOrders={() => handleNavigate('orders')}
             onOpenBasket={() => handleNavigate('basket')}
-            isIdle={idleState.isIdle}
-            sceneIndex={idleState.sceneIndex}
-            idleFxEnabled={idleState.fxEnabled}
-            idleMusicEnabled={idleState.musicEnabled}
-            onPreviewIdle={idleState.triggerPreview}
-            onDismissIdle={idleState.dismissIdle}
-            onToggleIdleMusic={idleState.toggleMusicEnabled}
           />
         )}
 
@@ -185,6 +157,7 @@ function AhaarAppShell() {
           <CheckoutView
             onBackToShop={() => handleNavigate('fresh')}
             onOrderConfirmed={handleOrderConfirmed}
+            onOpenAddresses={() => handleNavigate('addresses')}
           />
         )}
 
@@ -201,13 +174,6 @@ function AhaarAppShell() {
             onOpenAdmin={() => handleNavigate('admin')}
             onOpenOrders={() => handleNavigate('orders')}
             onOpenBasket={() => handleNavigate('basket')}
-            isIdle={false}
-            sceneIndex={idleState.sceneIndex}
-            idleFxEnabled={idleState.fxEnabled}
-            idleMusicEnabled={idleState.musicEnabled}
-            onPreviewIdle={idleState.triggerPreview}
-            onDismissIdle={idleState.dismissIdle}
-            onToggleIdleMusic={idleState.toggleMusicEnabled}
           />
         )}
 
@@ -235,23 +201,6 @@ function AhaarAppShell() {
       )}
       <BackToTopButton />
 
-      <WinterSnowCanvas
-        enabled={idleState.snowEnabled}
-        intensify={idleState.isIdle}
-      />
-
-      <ScreenIdleOverlay
-        visible={idleState.isIdle}
-        sceneIndex={idleState.sceneIndex}
-        onDismiss={idleState.dismissIdle}
-        onSceneComplete={idleState.advanceScene}
-        musicEnabled={idleState.musicEnabled}
-        onToggleMusic={idleState.toggleMusicEnabled}
-        snowEnabled={idleState.snowEnabled}
-        onToggleSnow={idleState.toggleSnowEnabled}
-        onDisableAnimations={idleState.toggleAnimationsEnabled}
-      />
-
       <CartDrawer onProceedToCheckout={() => handleNavigate('checkout')} />
 
       <AuthModal
@@ -261,7 +210,6 @@ function AhaarAppShell() {
         onViewAddresses={() => handleNavigate('addresses')}
         onOpenAdmin={() => handleNavigate('admin')}
       />
-      </div>
     </div>
   );
 }

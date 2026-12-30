@@ -9,7 +9,7 @@ import {
 
 export type ThemeMode = 'light' | 'calm' | 'dark';
 
-const THEME_STORAGE_KEY = 'ahaar_theme_v3';
+const THEME_STORAGE_KEY = 'ahaar_theme_v4';
 
 interface ThemeContextValue {
   theme: ThemeMode;
@@ -29,7 +29,7 @@ function getInitialTheme(): ThemeMode {
   } catch {
     // ignore storage errors
   }
-  return 'light';
+  return 'calm';
 }
 
 function applyThemeToDom(mode: ThemeMode) {
@@ -49,7 +49,7 @@ function applyThemeToDom(mode: ThemeMode) {
   if (meta) {
     meta.setAttribute(
       'content',
-      mode === 'dark' ? '#0D140F' : mode === 'calm' ? '#05160E' : '#F6F8F5',
+      mode === 'dark' ? '#0D140F' : mode === 'calm' ? '#071810' : '#F6F8F5',
     );
   }
 }
@@ -71,9 +71,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const toggleTheme = useCallback(() => {
-    // Cycle cleanly: Light -> Dark Green -> Dark -> Light
+    // Cycle: Dark Green -> Dark -> Light -> Dark Green
     setThemeState((prev) =>
-      prev === 'light' ? 'calm' : prev === 'calm' ? 'dark' : 'light',
+      prev === 'calm' ? 'dark' : prev === 'dark' ? 'light' : 'calm',
     );
   }, []);
 

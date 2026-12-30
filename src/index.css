@@ -11,26 +11,26 @@
 @layer base {
   :root {
     --ahaar-primary: #134A28;
-    --ahaar-primary-hover: #0D361D;
+    --ahaar-primary-hover: #0E381E;
     --ahaar-secondary: #1E6B3B;
     --ahaar-accent: #1B5E36;
     --ahaar-accent-muted: #4E9A68;
     --ahaar-bg: #F6F8F5;
     --ahaar-card: #FFFFFF;
-    --ahaar-border: #D9E4DA;
+    --ahaar-border: #DAE4DC;
     --ahaar-ink: #132218;
   }
 
   .calm {
-    --ahaar-primary: #1E7442;
-    --ahaar-primary-hover: #175C34;
-    --ahaar-secondary: #7BE3A1;
-    --ahaar-accent: #7BE3A1;
-    --ahaar-accent-muted: #52B878;
-    --ahaar-bg: #05160E;
-    --ahaar-card: rgba(11, 35, 23, 0.8);
-    --ahaar-border: rgba(110, 201, 144, 0.24);
-    --ahaar-ink: #ECF7F0;
+    --ahaar-primary: #1D6F41;
+    --ahaar-primary-hover: #175B35;
+    --ahaar-secondary: #6BD496;
+    --ahaar-accent: #6BD496;
+    --ahaar-accent-muted: #4CB578;
+    --ahaar-bg: #071810;
+    --ahaar-card: #0E2419;
+    --ahaar-border: #1F4431;
+    --ahaar-ink: #ECF5EF;
   }
 
   .dark {
@@ -44,29 +44,25 @@
     --ahaar-ink: #F1F6F2;
   }
 
-  /* Luxury Dark Green Sanctuary: let the living emerald aurora background breathe behind frosted pine cards */
-  .calm body {
-    background-color: #05160E;
-    color: #ECF7F0;
-  }
+  /* Solid, high-contrast Dark Green e-commerce palette */
+  .calm body,
   .calm .dark\:bg-\[\#0D140F\],
   .calm .bg-\[\#F6F8F5\] {
-    background-color: transparent !important;
+    background-color: #071810 !important;
+    color: #ECF5EF;
   }
   .calm header.sticky {
-    background-color: rgba(6, 25, 16, 0.78) !important;
-    backdrop-filter: blur(18px);
-    -webkit-backdrop-filter: blur(18px);
-    border-color: rgba(110, 201, 144, 0.2) !important;
+    background-color: #0A1E14 !important;
+    border-color: #1F4431 !important;
   }
   .calm .dark\:bg-\[\#141E17\],
   .calm .dark\:bg-\[\#171E18\],
   .calm .dark\:bg-\[\#111A14\],
   .calm .dark\:bg-\[\#101913\],
-  .calm .dark\:bg-\[\#101A13\] {
-    background-color: rgba(8, 29, 18, 0.72) !important;
-    backdrop-filter: blur(14px);
-    -webkit-backdrop-filter: blur(14px);
+  .calm .dark\:bg-\[\#101A13\],
+  .calm .dark\:bg-\[\#131914\],
+  .calm .dark\:bg-\[\#0F1410\] {
+    background-color: #0E2419 !important;
   }
   .calm .dark\:bg-\[\#16221A\],
   .calm .dark\:bg-\[\#16271C\],
@@ -74,22 +70,31 @@
   .calm .dark\:bg-\[\#18231D\],
   .calm .dark\:bg-\[\#19261D\],
   .calm .dark\:bg-\[\#1A291F\],
+  .calm .dark\:bg-\[\#1A231C\],
   .calm .dark\:bg-\[\#1B2F22\],
-  .calm .dark\:bg-\[\#1C241E\] {
-    background-color: rgba(14, 46, 29, 0.68) !important;
+  .calm .dark\:bg-\[\#1C241E\],
+  .calm .dark\:bg-\[\#1C2A20\],
+  .calm .dark\:bg-\[\#13221A\] {
+    background-color: #143022 !important;
   }
   .calm .dark\:border-\[\#24382A\],
   .calm .dark\:border-\[\#2B362C\],
   .calm .dark\:border-\[\#2B4E37\],
   .calm .dark\:border-\[\#2C3D34\],
-  .calm .dark\:border-\[\#34463C\] {
-    border-color: rgba(110, 201, 144, 0.22) !important;
+  .calm .dark\:border-\[\#2A4231\],
+  .calm .dark\:border-\[\#34463C\],
+  .calm .dark\:border-\[\#233E2F\] {
+    border-color: #1F4431 !important;
+  }
+  .calm .dark\:divide-\[\#24382A\] > :not(:first-child),
+  .calm .dark\:divide-\[\#2B362C\] > :not(:first-child) {
+    border-color: #1F4431 !important;
   }
   .calm .retail-card-shadow {
-    box-shadow: 0 10px 28px -14px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(155, 238, 188, 0.08);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
   }
   .calm .retail-card-shadow:hover {
-    box-shadow: 0 16px 34px -12px rgba(24, 118, 66, 0.34), inset 0 1px 0 rgba(155, 238, 188, 0.14);
+    box-shadow: 0 8px 20px -12px rgba(0, 0, 0, 0.55);
   }
 
   html {
@@ -109,7 +114,7 @@
   input:focus-visible,
   select:focus-visible,
   textarea:focus-visible {
-    outline: 2px solid #1E4631;
+    outline: 2px solid #134A28;
     outline-offset: 2px;
   }
 
@@ -117,8 +122,13 @@
   .dark a:focus-visible,
   .dark input:focus-visible,
   .dark select:focus-visible,
-  .dark textarea:focus-visible {
-    outline-color: #74B88B;
+  .dark textarea:focus-visible,
+  .calm button:focus-visible,
+  .calm a:focus-visible,
+  .calm input:focus-visible,
+  .calm select:focus-visible,
+  .calm textarea:focus-visible {
+    outline-color: #6BD496;
   }
 
   .tabular-nums {
@@ -150,48 +160,8 @@
   }
 }
 
-@keyframes snowFall {
-  0% {
-    transform: translate3d(0, -16px, 0);
-  }
-  50% {
-    transform: translate3d(var(--snow-drift, 18px), 52vh, 0);
-  }
-  100% {
-    transform: translate3d(0, 105vh, 0);
-  }
-}
-
-.animate-snow-flake {
-  will-change: transform;
-  animation-name: snowFall;
-  animation-timing-function: linear;
-  animation-iteration-count: infinite;
-}
-
+/* ── Subtle, functional UI transitions ── */
 @keyframes fastFadeUp {
-  from {
-    opacity: 0;
-    transform: translate3d(0, 10px, 0);
-  }
-  to {
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
-  }
-}
-
-@keyframes heroSlideContentIn {
-  from {
-    opacity: 0;
-    transform: translate3d(0, 10px, 0);
-  }
-  to {
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
-  }
-}
-
-@keyframes cardPopIn {
   from {
     opacity: 0;
     transform: translate3d(0, 8px, 0);
@@ -202,15 +172,14 @@
   }
 }
 
-@keyframes stepperPop {
-  0% {
-    transform: scale(0.94);
+@keyframes heroSlideContentIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0);
   }
-  55% {
-    transform: scale(1.04);
-  }
-  100% {
-    transform: scale(1);
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
   }
 }
 
@@ -226,11 +195,11 @@
 @keyframes cartBarSlideIn {
   from {
     opacity: 0;
-    transform: translate3d(0, 18px, 0) scale(0.96);
+    transform: translate3d(0, 12px, 0);
   }
   to {
     opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
+    transform: translate3d(0, 0, 0);
   }
 }
 
@@ -238,8 +207,8 @@
   0% {
     transform: scale(1);
   }
-  45% {
-    transform: scale(1.04);
+  50% {
+    transform: scale(1.03);
   }
   100% {
     transform: scale(1);
@@ -249,40 +218,40 @@
 @keyframes toastPopIn {
   from {
     opacity: 0;
-    transform: translate3d(0, 8px, 0) scale(0.97);
+    transform: translate3d(0, 6px, 0);
   }
   to {
     opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
+    transform: translate3d(0, 0, 0);
   }
 }
 
 @keyframes itemHighlightPulse {
-  0% {
-    box-shadow: 0 0 0 0 rgba(27, 107, 69, 0.55);
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(107, 212, 150, 0);
   }
   50% {
-    box-shadow: 0 0 0 8px rgba(27, 107, 69, 0.14);
+    box-shadow: 0 0 0 5px rgba(107, 212, 150, 0.25);
+  }
+}
+
+@keyframes splashLogoEnter {
+  0% {
+    opacity: 0;
+    transform: scale(0.95);
   }
   100% {
-    box-shadow: 0 0 0 0 rgba(27, 107, 69, 0);
+    opacity: 1;
+    transform: scale(1);
   }
 }
 
 .animate-hero-up {
-  animation: fastFadeUp 0.36s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: fastFadeUp 0.25s ease-out both;
 }
 
 .animate-slide-content {
-  animation: heroSlideContentIn 0.34s cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-.animate-card-enter {
-  animation: cardPopIn 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-.animate-stepper-pop {
-  animation: stepperPop 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  animation: heroSlideContentIn 0.28s ease-out both;
 }
 
 .animate-slide-progress {
@@ -291,468 +260,108 @@
 }
 
 .animate-cart-enter {
-  animation: cartBarSlideIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: cartBarSlideIn 0.2s ease-out both;
 }
 
 .animate-cart-bump {
-  animation: cartBump 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+  animation: cartBump 0.2s ease-out;
 }
 
 .animate-toast-pop {
-  animation: toastPopIn 0.2s cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: toastPopIn 0.16s ease-out both;
 }
 
 .animate-item-highlight {
-  animation: itemHighlightPulse 1.1s ease-out 2;
-}
-
-.retail-card-shadow {
-  box-shadow: 0 1px 2px rgba(20, 61, 43, 0.05);
-}
-
-.retail-card-shadow:hover {
-  box-shadow: 0 10px 24px -12px rgba(20, 61, 43, 0.16);
-}
-
-.dark .retail-card-shadow {
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
-}
-
-.dark .retail-card-shadow:hover {
-  box-shadow: 0 12px 26px -12px rgba(0, 0, 0, 0.6);
-}
-
-/* ── Morning Dew & Drifting Leaves Ambient Layer (Zero-Lag GPU) ── */
-@keyframes dewLeafDrift {
-  0% {
-    transform: translate3d(0, -12vh, 0) rotate(var(--leaf-rot-start, -20deg));
-    opacity: 0;
-  }
-  12% {
-    opacity: var(--leaf-opacity, 0.55);
-  }
-  50% {
-    transform: translate3d(var(--leaf-sway, 34px), 48vh, 0) rotate(var(--leaf-rot-mid, 24deg));
-    opacity: var(--leaf-opacity, 0.55);
-  }
-  88% {
-    opacity: var(--leaf-opacity, 0.45);
-  }
-  100% {
-    transform: translate3d(calc(var(--leaf-sway, 34px) * -0.45), 112vh, 0) rotate(var(--leaf-rot-end, -14deg));
-    opacity: 0;
-  }
-}
-
-@keyframes dewRayBreathe {
-  0%, 100% {
-    opacity: 0.22;
-    transform: translate3d(-4%, -2%, 0) rotate(-24deg) scaleX(0.95);
-  }
-  50% {
-    opacity: 0.52;
-    transform: translate3d(4%, 1%, 0) rotate(-21deg) scaleX(1.08);
-  }
-}
-
-@keyframes dewDropletFloat {
-  0%, 100% {
-    transform: translate3d(0, 0, 0) scale(0.85);
-    opacity: 0.18;
-  }
-  50% {
-    transform: translate3d(var(--dew-x, 10px), -22px, 0) scale(1.18);
-    opacity: 0.62;
-  }
-}
-
-.animate-dew-leaf {
-  will-change: transform, opacity;
-  animation-name: dewLeafDrift;
-  animation-timing-function: ease-in-out;
-  animation-iteration-count: infinite;
-}
-
-.animate-dew-ray {
-  will-change: transform, opacity;
-  animation-name: dewRayBreathe;
-  animation-timing-function: ease-in-out;
-  animation-iteration-count: infinite;
-}
-
-.animate-dew-droplet {
-  will-change: transform, opacity;
-  animation-name: dewDropletFloat;
-  animation-timing-function: ease-in-out;
-  animation-iteration-count: infinite;
-}
-
-@keyframes cinemaDriftA {
-  0% {
-    transform: scale(1.03) translate3d(-1.5%, -1%, 0);
-  }
-  50% {
-    transform: scale(1.12) translate3d(1.6%, 1.2%, 0);
-  }
-  100% {
-    transform: scale(1.03) translate3d(-1.5%, -1%, 0);
-  }
-}
-
-@keyframes cinemaDriftB {
-  0% {
-    transform: scale(1.11) translate3d(1.5%, -1%, 0);
-  }
-  50% {
-    transform: scale(1.03) translate3d(-1.4%, 1.3%, 0);
-  }
-  100% {
-    transform: scale(1.11) translate3d(1.5%, -1%, 0);
-  }
-}
-
-@keyframes dewBokehShimmer {
-  0%, 100% {
-    transform: translate3d(0, 0, 0) scale(0.92);
-    opacity: 0.14;
-  }
-  50% {
-    transform: translate3d(var(--bokeh-x, 12px), -18px, 0) scale(1.15);
-    opacity: 0.42;
-  }
-}
-
-.animate-cinema-a {
-  will-change: transform;
-  animation: cinemaDriftA 22s ease-in-out infinite;
-}
-
-.animate-cinema-b {
-  will-change: transform;
-  animation: cinemaDriftB 24s ease-in-out infinite;
-}
-
-.animate-dew-bokeh {
-  will-change: transform, opacity;
-  animation-name: dewBokehShimmer;
-  animation-timing-function: ease-in-out;
-  animation-iteration-count: infinite;
-}
-
-/* ── Enhanced 1.9s Logo Splash Intro Animations ── */
-@keyframes splashLogoEnter {
-  0% {
-    opacity: 0;
-    transform: translate3d(0, 14px, 0) scale(0.84);
-  }
-  38% {
-    opacity: 1;
-    transform: translate3d(0, -3px, 0) scale(1.03);
-  }
-  65% {
-    opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-  100% {
-    opacity: 1;
-    transform: translate3d(0, 0, 0) scale(1.015);
-  }
-}
-
-@keyframes splashHaloPulse {
-  0% {
-    opacity: 0;
-    transform: scale(0.6);
-  }
-  45% {
-    opacity: 0.72;
-    transform: scale(1.06);
-  }
-  100% {
-    opacity: 0.45;
-    transform: scale(1.18);
-  }
-}
-
-@keyframes splashSheenSweep {
-  0%, 18% {
-    transform: translate3d(-140%, 0, 0) skewX(-20deg);
-    opacity: 0;
-  }
-  35% {
-    opacity: 0.8;
-  }
-  62%, 100% {
-    transform: translate3d(240%, 0, 0) skewX(-20deg);
-    opacity: 0;
-  }
+  animation: itemHighlightPulse 0.9s ease-out 2;
 }
 
 .animate-splash-logo {
-  will-change: transform, opacity;
-  animation: splashLogoEnter 1.45s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  animation: splashLogoEnter 0.45s ease-out forwards;
 }
 
-.animate-splash-halo {
-  will-change: transform, opacity;
-  animation: splashHaloPulse 1.8s ease-out forwards;
+.retail-card-shadow {
+  box-shadow: 0 1px 2px rgba(19, 34, 24, 0.05);
 }
 
-.animate-splash-sheen {
-  will-change: transform, opacity;
-  animation: splashSheenSweep 1.75s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+.retail-card-shadow:hover {
+  box-shadow: 0 8px 20px -12px rgba(19, 34, 24, 0.16);
 }
 
-/* ── Premium Living Button Background Sheen ── */
-@keyframes buttonSheenSweep {
-  0%, 58% {
-    transform: translate3d(-160%, 0, 0) skewX(-22deg);
-    opacity: 0;
-  }
-  66% {
-    opacity: 0.75;
-  }
-  84%, 100% {
-    transform: translate3d(260%, 0, 0) skewX(-22deg);
-    opacity: 0;
-  }
+.dark .retail-card-shadow {
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
 }
 
+.dark .retail-card-shadow:hover {
+  box-shadow: 0 8px 20px -12px rgba(0, 0, 0, 0.55);
+}
+
+/* ── Clean, restrained e-commerce buttons (no sheen sweeps, no pulsing glows) ── */
 .btn-ahaar-glow {
-  position: relative;
-  overflow: hidden;
-  background-image: linear-gradient(125deg, #134A28 0%, #1C6939 50%, #134A28 100%);
-  box-shadow: 0 8px 20px -10px rgba(19, 74, 40, 0.55);
-  transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.22s ease, filter 0.22s ease;
-}
-
-.dark .btn-ahaar-glow {
-  background-image: linear-gradient(125deg, #1C5A34 0%, #2B7E4B 50%, #1C5A34 100%);
-  box-shadow: 0 10px 24px -10px rgba(46, 140, 82, 0.45);
-}
-
-.calm .btn-ahaar-glow {
-  background-image: linear-gradient(125deg, #166037 0%, #279457 50%, #166037 100%);
-  box-shadow: 0 10px 26px -10px rgba(72, 206, 128, 0.52);
-}
-
-.btn-ahaar-glow::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  width: 48%;
-  background: linear-gradient(
-    90deg,
-    rgba(255, 255, 255, 0) 0%,
-    rgba(214, 245, 224, 0.34) 50%,
-    rgba(255, 255, 255, 0) 100%
-  );
-  pointer-events: none;
-  animation: buttonSheenSweep 4.1s ease-in-out infinite;
+  background-color: #134A28;
+  color: #FFFFFF;
+  transition: background-color 0.15s ease, transform 0.12s ease;
 }
 
 .btn-ahaar-glow:hover {
-  transform: translate3d(0, -1px, 0);
-  box-shadow: 0 12px 28px -10px rgba(19, 74, 40, 0.65);
-  filter: brightness(1.07);
+  background-color: #0E381E;
 }
 
 .btn-ahaar-glow:active {
-  transform: scale(0.96);
+  transform: scale(0.98);
 }
 
-/* Secondary living sheen for important outlined/tinted buttons */
+.dark .btn-ahaar-glow {
+  background-color: #1F6039;
+}
+
+.dark .btn-ahaar-glow:hover {
+  background-color: #277346;
+}
+
+.calm .btn-ahaar-glow {
+  background-color: #1D6F41;
+}
+
+.calm .btn-ahaar-glow:hover {
+  background-color: #23834D;
+}
+
 .btn-ahaar-soft {
-  position: relative;
-  overflow: hidden;
-  transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.22s ease, background-color 0.2s ease, border-color 0.2s ease;
-}
-
-.btn-ahaar-soft::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  width: 50%;
-  background: linear-gradient(
-    90deg,
-    rgba(110, 201, 144, 0) 0%,
-    rgba(110, 201, 144, 0.24) 50%,
-    rgba(110, 201, 144, 0) 100%
-  );
-  pointer-events: none;
-  animation: buttonSheenSweep 4.8s ease-in-out infinite;
-  animation-delay: 0.9s;
-}
-
-.btn-ahaar-soft:hover {
-  transform: translate3d(0, -1px, 0);
-  box-shadow: 0 8px 18px -10px rgba(19, 74, 40, 0.35);
+  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
 }
 
 .btn-ahaar-soft:active {
-  transform: scale(0.96);
-}
-
-/* ── Exclusive Dark Green Theme Ambient Aurora Animations ── */
-@keyframes calmAuroraDriftA {
-  0%, 100% {
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-  50% {
-    transform: translate3d(10%, 8%, 0) scale(1.12);
-  }
-}
-
-@keyframes calmAuroraDriftB {
-  0%, 100% {
-    transform: translate3d(0, 0, 0) scale(1.06);
-  }
-  50% {
-    transform: translate3d(-11%, -7%, 0) scale(0.94);
-  }
-}
-
-@keyframes calmAuroraDriftC {
-  0%, 100% {
-    transform: translate3d(0, 0, 0) scale(1);
-  }
-  50% {
-    transform: translate3d(8%, -10%, 0) scale(1.1);
-  }
-}
-
-@keyframes calmCanopySweep {
-  0% {
-    transform: translate3d(-35%, -8%, 0);
-    opacity: 0.16;
-  }
-  50% {
-    transform: translate3d(28%, 6%, 0);
-    opacity: 0.36;
-  }
-  100% {
-    transform: translate3d(-35%, -8%, 0);
-    opacity: 0.16;
-  }
-}
-
-@keyframes calmSporeDrift {
-  0%, 100% {
-    transform: translate3d(0, 0, 0) scale(0.8);
-    opacity: 0.16;
-  }
-  50% {
-    transform: translate3d(var(--spore-x, 16px), var(--spore-y, -32px), 0) scale(1.22);
-    opacity: 0.72;
-  }
-}
-
-.animate-calm-aurora-a {
-  will-change: transform;
-  animation: calmAuroraDriftA 18s ease-in-out infinite;
-}
-
-.animate-calm-aurora-b {
-  will-change: transform;
-  animation: calmAuroraDriftB 22s ease-in-out infinite;
-}
-
-.animate-calm-aurora-c {
-  will-change: transform;
-  animation: calmAuroraDriftC 20s ease-in-out infinite;
-}
-
-.animate-calm-canopy-sweep {
-  will-change: transform, opacity;
-  animation: calmCanopySweep 16s ease-in-out infinite;
-}
-
-.animate-calm-spore {
-  will-change: transform, opacity;
-  animation-name: calmSporeDrift;
-  animation-timing-function: ease-in-out;
-  animation-iteration-count: infinite;
-}
-
-/* ── Premium "+ Pick" Button & Dew Ripple Burst ── */
-@keyframes pickPulseGlow {
-  0%, 100% {
-    box-shadow: 0 4px 12px -4px rgba(19, 74, 40, 0.38), 0 0 0 0 rgba(110, 201, 144, 0);
-  }
-  50% {
-    box-shadow: 0 6px 16px -4px rgba(19, 74, 40, 0.52), 0 0 0 3px rgba(110, 201, 144, 0.18);
-  }
-}
-
-@keyframes pickDewRipple {
-  0% {
-    transform: scale(0.86);
-    opacity: 0.78;
-  }
-  100% {
-    transform: scale(1.42);
-    opacity: 0;
-  }
-}
-
-@keyframes pickSparkPop {
-  0% {
-    transform: scale(0.5) rotate(-18deg);
-    opacity: 0;
-  }
-  45% {
-    transform: scale(1.18) rotate(8deg);
-    opacity: 1;
-  }
-  100% {
-    transform: scale(1) rotate(0deg);
-    opacity: 1;
-  }
+  transform: scale(0.98);
 }
 
 .btn-pick-premium {
-  position: relative;
-  overflow: hidden;
-  background-image: linear-gradient(135deg, #114424 0%, #1E6D3C 52%, #134A28 100%);
-  animation: pickPulseGlow 3.2s ease-in-out infinite;
-  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), filter 0.2s ease;
-}
-
-.dark .btn-pick-premium {
-  background-image: linear-gradient(135deg, #1D5E36 0%, #2F8D54 52%, #1F6039 100%);
-}
-
-.btn-pick-premium::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  width: 55%;
-  background: linear-gradient(
-    90deg,
-    rgba(255, 255, 255, 0) 0%,
-    rgba(220, 252, 231, 0.42) 50%,
-    rgba(255, 255, 255, 0) 100%
-  );
-  pointer-events: none;
-  animation: buttonSheenSweep 3.4s ease-in-out infinite;
+  background-color: #134A28;
+  color: #FFFFFF;
+  transition: background-color 0.15s ease, transform 0.12s ease;
 }
 
 .btn-pick-premium:hover {
-  transform: translate3d(0, -1px, 0) scale(1.04);
-  filter: brightness(1.08);
+  background-color: #0E381E;
 }
 
 .btn-pick-premium:active {
-  transform: scale(0.91);
+  transform: scale(0.97);
 }
 
-.animate-pick-ripple {
-  will-change: transform, opacity;
-  animation: pickDewRipple 0.55s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+.dark .btn-pick-premium {
+  background-color: #1F6039;
 }
 
-.animate-pick-check {
-  animation: pickSparkPop 0.32s cubic-bezier(0.16, 1, 0.3, 1) both;
+.dark .btn-pick-premium:hover {
+  background-color: #277346;
+}
+
+.calm .btn-pick-premium {
+  background-color: #1D6F41;
+}
+
+.calm .btn-pick-premium:hover {
+  background-color: #23834D;
 }
 
 @media (prefers-reduced-motion: reduce) {

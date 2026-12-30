@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Sprout } from 'lucide-react';
 
 interface ProductImageProps {
@@ -12,15 +12,20 @@ export function ProductImage({ src, alt, title, className = '' }: ProductImagePr
   const [hasError, setHasError] = useState(false);
   const [loaded, setLoaded] = useState(false);
 
+  useEffect(() => {
+    setHasError(false);
+    setLoaded(false);
+  }, [src]);
+
   if (!src || hasError) {
     return (
       <div
-        className={`w-full h-full bg-gradient-to-br from-[#F2F5F0] to-[#E5ECE2] dark:from-[#1B241D] dark:to-[#131914] flex flex-col items-center justify-center p-4 text-center ${className}`}
+        className={`w-full h-full bg-gradient-to-br from-[#F2F5F0] to-[#E5ECE2] dark:from-[#16271C] dark:to-[#0F1C14] flex flex-col items-center justify-center p-4 text-center ${className}`}
         role="img"
         aria-label={alt}
       >
-        <Sprout className="w-8 h-8 text-[#1B6E3A]/60 dark:text-[#74B88B]/60 mb-2" aria-hidden="true" />
-        <span className="text-xs font-medium text-[#4A5D50] dark:text-[#9BA49A] line-clamp-1">{title}</span>
+        <Sprout className="w-8 h-8 text-[#134A28]/55 dark:text-[#6BD496]/55 mb-2" aria-hidden="true" />
+        <span className="text-xs font-medium text-[#4B6152] dark:text-[#99BBA6] line-clamp-1">{title}</span>
       </div>
     );
   }
@@ -34,7 +39,7 @@ export function ProductImage({ src, alt, title, className = '' }: ProductImagePr
       loading="eager"
       onLoad={() => setLoaded(true)}
       onError={() => setHasError(true)}
-      className={`w-full h-full object-cover transition-opacity duration-300 ${
+      className={`w-full h-full object-cover transition-opacity duration-200 ${
         loaded ? 'opacity-100' : 'opacity-0'
       } ${className}`}
     />

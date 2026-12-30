@@ -419,7 +419,7 @@ export function CustomBasketView({ onBackToShop }: CustomBasketViewProps) {
       </div>
 
       {notice && (
-        <div className="p-3.5 bg-[#ECE6D8] dark:bg-[#19261D] border border-[#BBF7D0] dark:border-[#1E5631] rounded-xl text-xs sm:text-sm text-[#166534] dark:text-[#86EFAC] flex items-center gap-2">
+        <div className="p-3.5 bg-[#E8F2EA] dark:bg-[#19261D] border border-[#BBF7D0] dark:border-[#1E5631] rounded-xl text-xs sm:text-sm text-[#166534] dark:text-[#86EFAC] flex items-center gap-2">
           <CheckCircle2 className="w-4 h-4 text-[#1E4631] dark:text-[#74B88B] shrink-0" />
           <span>{notice}</span>
         </div>
@@ -641,7 +641,7 @@ export function CustomBasketView({ onBackToShop }: CustomBasketViewProps) {
                           onClick={() => setSelection(prod.id, sel.unit, String(preset))}
                           className={`px-2 py-1 rounded-md text-[11px] font-semibold border cursor-pointer tabular-nums ${
                             selected
-                              ? 'bg-[#ECE6D8] dark:bg-[#19261D] border-[#1E4631] dark:border-[#74B88B] text-[#1E4631] dark:text-[#74B88B]'
+                              ? 'bg-[#E8F2EA] dark:bg-[#19261D] border-[#1E4631] dark:border-[#74B88B] text-[#1E4631] dark:text-[#74B88B]'
                               : 'bg-[#F9FAFB] dark:bg-[#18231D] border-[#E5E7EB] dark:border-[#2B362C] text-[#4B5563] dark:text-[#D1D5DB]'
                           }`}
                         >

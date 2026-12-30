@@ -45,9 +45,9 @@ export function OrderConfirmationView({
 
   return (
     <div className="max-w-3xl mx-auto px-4 sm:px-6 py-8 sm:py-12 pb-24">
-      <div className="bg-white dark:bg-[#171E18] border border-[#DDD5C4] dark:border-[#2B362C] rounded-2xl p-6 sm:p-10 space-y-8 retail-card-shadow">
+      <div className="bg-white dark:bg-[#141E17] border border-[#DAE4DC] dark:border-[#24382A] rounded-2xl p-6 sm:p-10 space-y-8 retail-card-shadow">
         {/* Header Confirmation */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-[#DDD5C4] dark:border-[#2B362C]">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-[#DAE4DC] dark:border-[#24382A]">
           <div className="flex items-start gap-3.5">
             <CheckCircle2 className="w-8 h-8 text-[#2B5C3F] dark:text-[#74B88B] shrink-0 mt-0.5" />
             <div>
@@ -306,14 +306,14 @@ export function OrderConfirmationView({
           <button
             type="button"
             onClick={onContinueShopping}
-            className="btn-ahaar-glow px-6 h-11 text-white text-sm font-semibold rounded-xl cursor-pointer"
+            className="btn-ahaar-glow px-6 h-11 text-white text-sm font-semibold rounded-lg cursor-pointer"
           >
             Continue Shopping
           </button>
           <button
             type="button"
             onClick={onViewOrders}
-            className="btn-ahaar-soft px-6 h-11 bg-white dark:bg-[#1C241E] border border-[#D8D2C5] dark:border-[#6EC990]/30 text-[#1C241E] dark:text-[#F1F5F2] text-sm font-semibold rounded-xl hover:border-[#2B5C3F] dark:hover:border-[#74B88B] cursor-pointer"
+            className="btn-ahaar-soft px-6 h-11 bg-white dark:bg-[#1A291F] border border-[#DAE4DC] dark:border-[#6BD496]/30 text-[#132218] dark:text-[#ECF5EF] text-sm font-semibold rounded-lg hover:border-[#134A28] dark:hover:border-[#6BD496] cursor-pointer"
           >
             View My Orders
           </button>
@@ -321,7 +321,7 @@ export function OrderConfirmationView({
             href={`https://wa.me/?text=${whatsappReceiptText}`}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-2 px-5 h-11 bg-[#ECE6D8] dark:bg-[#19261D] border border-[#BBF7D0] dark:border-[#1E5631] text-[#1E4631] dark:text-[#74B88B] text-sm font-semibold rounded-xl hover:bg-[#DCFCE7] dark:hover:bg-[#1B4229] transition-colors"
+            className="inline-flex items-center gap-2 px-5 h-11 bg-[#E8F2EA] dark:bg-[#172E1F] border border-[#C5DBC8] dark:border-[#2B4E37] text-[#134A28] dark:text-[#6BD496] text-sm font-semibold rounded-lg hover:bg-[#DAE9DD] dark:hover:bg-[#1B3A26] transition-colors"
           >
             <Share2 className="w-4 h-4" aria-hidden="true" />
             <span>Save to WhatsApp</span>

@@ -72,7 +72,7 @@ export function CartPopBar() {
           type="button"
           onClick={() => setIsCartOpen(true)}
           aria-label={`View bag with ${cartCount} items totaling ${formatINR(cartSubtotal)}`}
-          className={`btn-ahaar-glow group pointer-events-auto w-full text-white rounded-full pl-3.5 pr-5 py-2.5 border border-white/10 flex items-center justify-between gap-3 cursor-pointer ${
+          className={`btn-ahaar-glow group pointer-events-auto w-full text-white rounded-xl pl-3.5 pr-5 py-2.5 border border-[#6BD496]/30 shadow-lg flex items-center justify-between gap-3 cursor-pointer ${
             bumping ? 'animate-cart-bump' : ''
           }`}
         >
