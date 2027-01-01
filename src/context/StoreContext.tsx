@@ -22,14 +22,20 @@ import {
   connectGoogleWorkspace,
   formatFirebaseAuthError,
   getWorkspaceAccessToken,
+  isFirestoreOfflineError,
   logOut,
   safeParseJson,
   signInWithGoogle,
   testFirestoreConnection,
 } from '../lib/firebase.ts';
 import {
+  addWishlistItem,
   loadStorefrontCatalog,
+  markNotificationRead,
+  removeWishlistItem,
   seedFirestoreCatalogIfEmpty,
+  subscribeUserNotifications,
+  subscribeUserWishlist,
 } from '../lib/firestoreStore.ts';
 import {
   computeDeliveryCharge,
@@ -37,13 +43,18 @@ import {
   normalizeDeliverySlot,
 } from '../lib/pricing.ts';
 import type {
+  AppNotification,
+  AuthSessionProfile,
   CartItem,
   Category,
   DeliveryArea,
+  DeliveryPartner,
   DeliverySettings,
   IntegrationCapabilities,
   Order,
   Product,
+  UserRole,
+  WishlistItem,
 } from '../types/ahar.ts';
 
 const CART_STORAGE_KEY = 'ahaar_cart_v1';
@@ -54,10 +65,22 @@ interface StoreContextValue {
   authReady: boolean;
   signingIn: boolean;
   isAdmin: boolean;
+  role: UserRole;
+  roleResolved: boolean;
+  isDeliveryPartner: boolean;
+  deliveryPartnerProfile: DeliveryPartner | null;
   adminOtpVerified: boolean;
   adminOtpToken: string | null;
   emailOtpConfigured: boolean;
   emailMode: 'resend' | 'smtp' | 'n8n' | 'gmail_oauth';
+  wishlistItems: WishlistItem[];
+  wishlistIds: Set<string>;
+  toggleWishlist: (product: Product) => Promise<void>;
+  notifications: AppNotification[];
+  notificationsLoading: boolean;
+  unreadNotificationCount: number;
+  markNotificationAsRead: (notificationId: string) => Promise<void>;
+  markAllNotificationsAsRead: () => Promise<void>;
   authError: string | null;
   isAuthModalOpen: boolean;
   setIsAuthModalOpen: (open: boolean) => void;
@@ -134,12 +157,19 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [authReady, setAuthReady] = useState(false);
   const [signingIn, setSigningIn] = useState(false);
   const [isAdmin, setIsAdmin] = useState(false);
+  const [role, setRole] = useState<UserRole>('CUSTOMER');
+  const [roleResolved, setRoleResolved] = useState(false);
+  const [isDeliveryPartner, setIsDeliveryPartner] = useState(false);
+  const [deliveryPartnerProfile, setDeliveryPartnerProfile] = useState<DeliveryPartner | null>(null);
   const [adminOtpVerified, setAdminOtpVerified] = useState(false);
   const [adminOtpToken, setAdminOtpToken] = useState<string | null>(null);
   const adminOtpTokenRef = useRef<string | null>(null);
   const otpChallengeTokenRef = useRef<string | null>(null);
   const [emailOtpConfigured, setEmailOtpConfigured] = useState(false);
   const [emailMode, setEmailMode] = useState<'resend' | 'smtp' | 'n8n' | 'gmail_oauth'>('gmail_oauth');
+  const [wishlistItems, setWishlistItems] = useState<WishlistItem[]>([]);
+  const [notifications, setNotifications] = useState<AppNotification[]>([]);
+  const [notificationsLoading, setNotificationsLoading] = useState(false);
   const [authError, setAuthError] = useState<string | null>(null);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
 
@@ -200,8 +230,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         }),
       );
     } catch (err) {
-      console.error('Failed to load Firestore catalog:', err);
-      setCatalogError('Showing cached catalog while connecting to store database.');
+      if (isFirestoreOfflineError(err)) {
+        console.warn('Firestore temporarily unreachable; keeping cached storefront catalog.');
+      } else {
+        console.error('Failed to load Firestore catalog:', err);
+        setCatalogError('Showing cached catalog while connecting to store database.');
+      }
     } finally {
       setLoadingCatalog(false);
     }
@@ -216,29 +250,47 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (tokenToUse) {
           headers['X-Admin-OTP-Token'] = tokenToUse;
         }
-        const res = await authFetch('/api/admin/status', { headers });
+        const res = await authFetch('/api/auth/me', { headers });
         if (!res.ok) {
           setIsAdmin(false);
+          setIsDeliveryPartner(false);
+          setDeliveryPartnerProfile(null);
+          setRole('CUSTOMER');
           setAdminOtpVerified(false);
+          setRoleResolved(true);
           return false;
         }
-        const { data } = await safeParseJson<{
-          isAdmin?: boolean;
-          otpVerified?: boolean;
-          emailDeliveryConfigured?: boolean;
-          emailMode?: 'resend' | 'smtp' | 'n8n' | 'gmail_oauth';
-        }>(res);
-        const adminOk = Boolean(data?.isAdmin);
+        const { data } = await safeParseJson<
+          AuthSessionProfile & {
+            emailDeliveryConfigured?: boolean;
+            emailMode?: 'resend' | 'smtp' | 'n8n' | 'gmail_oauth';
+          }
+        >(res);
+        const resolvedRole: UserRole =
+          data?.role === 'ADMIN' || data?.role === 'DELIVERY_PARTNER'
+            ? data.role
+            : 'CUSTOMER';
+        const adminOk = resolvedRole === 'ADMIN' || Boolean(data?.isAdmin);
+        const partnerOk =
+          resolvedRole === 'DELIVERY_PARTNER' || Boolean(data?.isDeliveryPartner);
+        setRole(resolvedRole);
         setIsAdmin(adminOk);
+        setIsDeliveryPartner(partnerOk);
+        setDeliveryPartnerProfile(data?.deliveryPartner || null);
         setAdminOtpVerified(Boolean(data?.otpVerified));
         setEmailOtpConfigured(Boolean(data?.emailDeliveryConfigured));
         if (data?.emailMode) {
           setEmailMode(data.emailMode);
         }
+        setRoleResolved(true);
         return adminOk;
       } catch {
         setIsAdmin(false);
+        setIsDeliveryPartner(false);
+        setDeliveryPartnerProfile(null);
+        setRole('CUSTOMER');
         setAdminOtpVerified(false);
+        setRoleResolved(true);
         return false;
       }
     },
@@ -265,6 +317,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setUser(nextUser);
       setAuthReady(true);
       if (nextUser) {
+        setRoleResolved(false);
         const adminOk = await checkServerAdminStatus();
         if (adminOk) {
           try {
@@ -277,14 +330,53 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           }
         }
       } else {
+        setRole('CUSTOMER');
         setIsAdmin(false);
+        setIsDeliveryPartner(false);
+        setDeliveryPartnerProfile(null);
         setAdminOtpVerified(false);
+        setRoleResolved(true);
+        setWishlistItems([]);
+        setNotifications([]);
         adminOtpTokenRef.current = null;
         setAdminOtpToken(null);
       }
     });
     return unsub;
   }, [checkServerAdminStatus, refreshCatalog]);
+
+  useEffect(() => {
+    if (!user) {
+      setWishlistItems([]);
+      return;
+    }
+    const unsub = subscribeUserWishlist(
+      user.uid,
+      (items) => setWishlistItems(items),
+      () => {},
+    );
+    return unsub;
+  }, [user]);
+
+  useEffect(() => {
+    if (!user || !roleResolved) {
+      setNotifications([]);
+      setNotificationsLoading(false);
+      return;
+    }
+    setNotificationsLoading(true);
+    const unsub = subscribeUserNotifications(
+      { uid: user.uid, email: user.email, isAdmin },
+      (rows) => {
+        setNotifications(rows);
+        setNotificationsLoading(false);
+      },
+      () => {
+        setNotificationsLoading(false);
+      },
+    );
+    return unsub;
+  }, [user, roleResolved, isAdmin]);
 
   useEffect(() => {
     try {
@@ -509,8 +601,47 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setAdminOtpToken(null);
     setAdminOtpVerified(false);
     setIsAdmin(false);
+    setIsDeliveryPartner(false);
+    setDeliveryPartnerProfile(null);
+    setRole('CUSTOMER');
+    setWishlistItems([]);
+    setNotifications([]);
     await logOut();
   }, []);
+
+  const wishlistIds = useMemo(
+    () => new Set(wishlistItems.map((item) => item.productId || item.id)),
+    [wishlistItems],
+  );
+
+  const toggleWishlist = useCallback(
+    async (product: Product) => {
+      if (!user) {
+        setIsAuthModalOpen(true);
+        return;
+      }
+      if (wishlistIds.has(product.id)) {
+        await removeWishlistItem(user.uid, product.id);
+      } else {
+        await addWishlistItem(user.uid, product);
+      }
+    },
+    [user, wishlistIds],
+  );
+
+  const unreadNotificationCount = useMemo(
+    () => notifications.filter((n) => !n.isRead).length,
+    [notifications],
+  );
+
+  const markNotificationAsRead = useCallback(async (notificationId: string) => {
+    await markNotificationRead(notificationId);
+  }, []);
+
+  const markAllNotificationsAsRead = useCallback(async () => {
+    const unread = notifications.filter((n) => !n.isRead);
+    await Promise.allSettled(unread.map((n) => markNotificationRead(n.id)));
+  }, [notifications]);
 
   const totals = useMemo(() => {
     const cartCount = cart.reduce((acc, item) => acc + item.units, 0);
@@ -541,10 +672,22 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     authReady,
     signingIn,
     isAdmin,
+    role,
+    roleResolved,
+    isDeliveryPartner,
+    deliveryPartnerProfile,
     adminOtpVerified,
     adminOtpToken,
     emailOtpConfigured,
     emailMode,
+    wishlistItems,
+    wishlistIds,
+    toggleWishlist,
+    notifications,
+    notificationsLoading,
+    unreadNotificationCount,
+    markNotificationAsRead,
+    markAllNotificationsAsRead,
     authError,
     isAuthModalOpen,
     setIsAuthModalOpen,

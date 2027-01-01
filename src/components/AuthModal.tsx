@@ -18,6 +18,8 @@ interface AuthModalProps {
   onClose: () => void;
   onViewOrders: () => void;
   onViewAddresses?: () => void;
+  onOpenAccount?: () => void;
+  onOpenDelivery?: () => void;
   onOpenAdmin: () => void;
 }
 
@@ -129,9 +131,11 @@ export function AuthModal({
   onClose,
   onViewOrders,
   onViewAddresses,
+  onOpenAccount,
+  onOpenDelivery,
   onOpenAdmin,
 }: AuthModalProps) {
-  const { user, isAdmin, authError, signingIn, signIn, signOutUser } = useStore();
+  const { user, isAdmin, isDeliveryPartner, authError, signingIn, signIn, signOutUser } = useStore();
   const [localSigningIn, setLocalSigningIn] = useState(false);
 
   useEffect(() => {
@@ -219,6 +223,19 @@ export function AuthModal({
               </div>
 
               <div className="space-y-2">
+                {onOpenAccount && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenAccount();
+                    }}
+                    className="w-full py-2.5 px-4 bg-[#134A28] dark:bg-[#1D6F41] hover:bg-[#0E381E] text-sm font-semibold text-white rounded-lg text-left transition-colors cursor-pointer"
+                  >
+                    Open My Account Dashboard
+                  </button>
+                )}
+
                 <button
                   type="button"
                   onClick={() => {
@@ -243,6 +260,19 @@ export function AuthModal({
                   </button>
                 )}
 
+                {isDeliveryPartner && onOpenDelivery && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onOpenDelivery();
+                    }}
+                    className="w-full py-2.5 px-4 bg-[#E8F2EA] dark:bg-[#162C1E] border border-[#1E4631]/30 hover:border-[#1E4631] text-sm font-semibold text-[#134A28] dark:text-[#6BD496] rounded-lg text-left transition-colors cursor-pointer"
+                  >
+                    Open Delivery Partner Portal
+                  </button>
+                )}
+
                 {isAdmin && (
                   <button
                     type="button"
@@ -252,7 +282,7 @@ export function AuthModal({
                     }}
                     className="w-full py-2.5 px-4 bg-[#E8F2EA] dark:bg-[#162C1E] border border-[#1E4631]/30 hover:border-[#1E4631] text-sm font-semibold text-[#134A28] dark:text-[#6BD496] rounded-lg text-left transition-colors cursor-pointer"
                   >
-                    Open Admin Panel
+                    Open Admin Console
                   </button>
                 )}
 

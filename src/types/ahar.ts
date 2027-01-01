@@ -1,3 +1,5 @@
+export type UserRole = 'CUSTOMER' | 'ADMIN' | 'DELIVERY_PARTNER';
+
 export type OrderStatus =
   | 'confirmed'
   | 'packing'
@@ -44,9 +46,12 @@ export interface Product {
 
 export type DeliveryStatus =
   | 'Pending'
+  | 'Assigned'
   | 'Accepted'
+  | 'Picked Up'
   | 'Out for Delivery'
   | 'Delivered'
+  | 'Failed Delivery'
   | 'Cancelled';
 
 export type AddressType = 'home' | 'office' | 'other';
@@ -186,6 +191,15 @@ export interface Order {
   razorpayPaymentId: string;
   orderStatus: OrderStatus;
   deliveryStatus?: DeliveryStatus;
+  assignedPartnerId?: string;
+  assignedPartnerUid?: string;
+  assignedPartnerEmail?: string;
+  assignedPartnerName?: string;
+  assignedPartnerActive?: boolean;
+  deliveryDate?: string;
+  deliveryNote?: string;
+  failedReason?: string;
+  deliveredAt?: string;
   deliveryAddressSnapshot?: OrderAddressSnapshot;
   deliveryLocation?: DeliveryLocation | null;
   googleMapsUrl?: string;
@@ -280,3 +294,82 @@ export interface SavedCustomBasket {
   createdAt?: unknown;
   updatedAt?: unknown;
 }
+
+export interface DeliveryPartner {
+  id: string;
+  uid?: string;
+  email: string;
+  name: string;
+  phone: string;
+  vehicleType?: string;
+  vehicleNumber?: string;
+  assignedArea?: string;
+  isActive: boolean;
+  lastLoginAt?: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface WishlistItem {
+  id: string;
+  userId: string;
+  productId: string;
+  productName: string;
+  teluguName?: string;
+  imageUrl?: string;
+  pricePerKg: number;
+  createdAt?: unknown;
+}
+
+export type NotificationCategory =
+  | 'order'
+  | 'delivery'
+  | 'payment'
+  | 'inventory'
+  | 'support'
+  | 'system';
+
+export interface AppNotification {
+  id: string;
+  recipientUid?: string;
+  recipientEmail?: string;
+  recipientRole: UserRole;
+  title: string;
+  message: string;
+  category: NotificationCategory;
+  relatedOrderId?: string;
+  isRead: boolean;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export type SupportTicketStatus = 'open' | 'in_progress' | 'resolved';
+
+export interface SupportTicket {
+  id: string;
+  userId: string;
+  userEmail: string;
+  customerName: string;
+  mobileNumber?: string;
+  orderNumber?: string;
+  subject: string;
+  message: string;
+  status: SupportTicketStatus;
+  adminReply?: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface AuthSessionProfile {
+  uid: string;
+  email: string;
+  displayName?: string;
+  role: UserRole;
+  isAdmin: boolean;
+  isDeliveryPartner: boolean;
+  otpVerified: boolean;
+  emailDeliveryConfigured?: boolean;
+  emailMode?: 'resend' | 'smtp' | 'n8n' | 'gmail_oauth';
+  deliveryPartner?: DeliveryPartner | null;
+}
+

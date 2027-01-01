@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ChevronDown, Minus, Plus, UtensilsCrossed } from 'lucide-react';
+import { ChevronDown, Heart, Minus, Plus, UtensilsCrossed } from 'lucide-react';
 import { useStore } from '../context/StoreContext.tsx';
 import { computeUnitPrice, formatINR, parseWeightGrams } from '../lib/pricing.ts';
 import type { Product } from '../types/ahar.ts';
@@ -12,7 +12,8 @@ interface ProductCardProps {
 }
 
 export function ProductCard({ product, highlighted = false, onOpenRecipe }: ProductCardProps) {
-  const { cart, addToCart, updateCartUnits } = useStore();
+  const { cart, addToCart, updateCartUnits, wishlistIds, toggleWishlist } = useStore();
+  const isSaved = wishlistIds.has(product.id);
   const options = product.quantityOptions?.length
     ? product.quantityOptions
     : ['250 g', '500 g', '1 kg'];
@@ -61,6 +62,20 @@ export function ProductCard({ product, highlighted = false, onOpenRecipe }: Prod
             isOutOfStock ? 'grayscale-[35%] brightness-[0.82]' : 'group-hover:scale-[1.03]'
           }`}
         />
+        <button
+          type="button"
+          onClick={() => void toggleWishlist(product)}
+          aria-label={isSaved ? `Remove ${product.name} from wishlist` : `Save ${product.name} to wishlist`}
+          aria-pressed={isSaved}
+          title={isSaved ? 'Saved in wishlist' : 'Save to wishlist'}
+          className={`absolute top-2.5 left-2.5 w-8 h-8 rounded-full flex items-center justify-center transition-colors cursor-pointer border ${
+            isSaved
+              ? 'bg-[#B42318] border-[#B42318] text-white'
+              : 'bg-white/90 dark:bg-[#0D140F]/85 border-[#DAE4DC] dark:border-[#24382A] text-[#4B6152] dark:text-[#ECF5EF] hover:text-[#B42318] dark:hover:text-[#F97066]'
+          }`}
+        >
+          <Heart className={`w-4 h-4 ${isSaved ? 'fill-current' : ''}`} aria-hidden="true" />
+        </button>
         {isOutOfStock && (
           <div className="absolute top-2.5 right-2.5">
             <span className="px-2 py-0.5 bg-[#0D140F]/85 text-white text-[10.5px] font-semibold rounded-md">

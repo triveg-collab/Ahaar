@@ -24,6 +24,7 @@ import {
 } from '../data/seedCatalog.ts';
 import type {
   AddressType,
+  AppNotification,
   Category,
   CartItem,
   CheckoutFormInput,
@@ -31,9 +32,11 @@ import type {
   CustomBasketItem,
   DeliveryArea,
   DeliveryLocation,
+  DeliveryPartner,
   DeliverySettings,
   DeliveryStatus,
   GoogleSheetsConfig,
+  NotificationCategory,
   Order,
   OrderAddressSnapshot,
   OrderItem,
@@ -42,9 +45,20 @@ import type {
   Product,
   SavedCustomBasket,
   SheetsSyncStatus,
+  SupportTicket,
+  SupportTicketStatus,
   UserProfile,
+  UserRole,
+  WishlistItem,
 } from '../types/ahar.ts';
-import { db, handleFirestoreError, OperationType } from './firebase.ts';
+import {
+  db,
+  FIREBASE_API_KEY,
+  FIRESTORE_REST_BASE_URL,
+  handleFirestoreError,
+  isFirestoreOfflineError,
+  OperationType,
+} from './firebase.ts';
 import {
   buildGoogleMapsUrl,
   checkAddressGpsConsistency,
@@ -70,60 +84,77 @@ import {
   validateOrderPayloadForFirestoreRules,
 } from './orderRulesCheck.ts';
 
-export async function loadStorefrontCatalog(): Promise<{
+type FirestoreRestValue =
+  | { stringValue: string }
+  | { integerValue: string }
+  | { doubleValue: number }
+  | { booleanValue: boolean }
+  | { nullValue: null }
+  | { timestampValue: string }
+  | { arrayValue: { values?: FirestoreRestValue[] } }
+  | { mapValue: { fields?: Record<string, FirestoreRestValue> } };
+
+interface FirestoreRestDocument {
+  name?: string;
+  fields?: Record<string, FirestoreRestValue>;
+}
+
+function decodeFirestoreValue(value: FirestoreRestValue | undefined): unknown {
+  if (!value) return undefined;
+  if ('stringValue' in value) return value.stringValue;
+  if ('integerValue' in value) return Number(value.integerValue);
+  if ('doubleValue' in value) return value.doubleValue;
+  if ('booleanValue' in value) return value.booleanValue;
+  if ('nullValue' in value) return null;
+  if ('timestampValue' in value) return value.timestampValue;
+  if ('arrayValue' in value) {
+    return (value.arrayValue.values || []).map((v) => decodeFirestoreValue(v));
+  }
+  if ('mapValue' in value) {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value.mapValue.fields || {})) {
+      out[k] = decodeFirestoreValue(v);
+    }
+    return out;
+  }
+  return undefined;
+}
+
+function decodeFirestoreDoc<T extends { id?: string }>(docData: FirestoreRestDocument): T {
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(docData.fields || {})) {
+    out[k] = decodeFirestoreValue(v);
+  }
+  const idFromName = docData.name ? docData.name.split('/').pop() : undefined;
+  if (!out.id && idFromName) {
+    out.id = idFromName;
+  }
+  return out as T;
+}
+
+function normalizeProductDoc(raw: Product): Product {
+  return {
+    ...raw,
+    imageUrl: resolveFreshProductImage(raw.id, raw.imageUrl),
+    originPlace:
+      raw.originPlace ||
+      PRODUCT_ORIGIN_BY_ID[raw.id] ||
+      'Visakhapatnam Regional Farms',
+  };
+}
+
+function buildStorefrontCatalogResult(
+  categories: Category[],
+  products: Product[],
+  deliveryAreas: DeliveryArea[],
+  settings: DeliverySettings | null,
+): {
   categories: Category[];
   products: Product[];
   deliveryAreas: DeliveryArea[];
   settings: DeliverySettings;
   isSeededInDb: boolean;
-}> {
-  let categories: Category[] = [];
-  let products: Product[] = [];
-  let deliveryAreas: DeliveryArea[] = [];
-  let settings: DeliverySettings | null = null;
-
-  try {
-    const catSnap = await getDocs(
-      query(collection(db, 'categories'), orderBy('sortOrder', 'asc'), limit(50)),
-    );
-    categories = catSnap.docs.map((d) => ({ ...(d.data() as Category), id: d.id }));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, 'categories');
-  }
-
-  try {
-    const prodSnap = await getDocs(query(collection(db, 'products'), limit(100)));
-    products = prodSnap.docs.map((d) => {
-      const data = { ...(d.data() as Product), id: d.id };
-      return {
-        ...data,
-        imageUrl: resolveFreshProductImage(data.id, data.imageUrl),
-        originPlace:
-          data.originPlace ||
-          PRODUCT_ORIGIN_BY_ID[data.id] ||
-          'Visakhapatnam Regional Farms',
-      };
-    });
-  } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, 'products');
-  }
-
-  try {
-    const areaSnap = await getDocs(query(collection(db, 'deliveryAreas'), limit(50)));
-    deliveryAreas = areaSnap.docs.map((d) => ({ ...(d.data() as DeliveryArea), id: d.id }));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, 'deliveryAreas');
-  }
-
-  try {
-    const setSnap = await getDoc(doc(db, 'settings', 'delivery'));
-    if (setSnap.exists()) {
-      settings = setSnap.data() as DeliverySettings;
-    }
-  } catch (error) {
-    handleFirestoreError(error, OperationType.GET, 'settings/delivery');
-  }
-
+} {
   const isSeededInDb = products.length > 0 && deliveryAreas.length > 0;
 
   const isLegacySeedSettings =
@@ -150,6 +181,122 @@ export async function loadStorefrontCatalog(): Promise<{
     settings: resolvedSettings,
     isSeededInDb,
   };
+}
+
+async function fetchCollectionViaRest<T extends { id?: string }>(
+  collectionName: string,
+  pageSize: number,
+): Promise<T[]> {
+  const url = `${FIRESTORE_REST_BASE_URL}/${collectionName}?pageSize=${pageSize}&key=${encodeURIComponent(FIREBASE_API_KEY)}`;
+  const res = await fetch(url);
+  if (!res.ok) {
+    throw new Error(`Firestore REST ${collectionName} failed: ${res.status}`);
+  }
+  const json = (await res.json()) as { documents?: FirestoreRestDocument[] };
+  return (json.documents || []).map((d) => decodeFirestoreDoc<T>(d));
+}
+
+async function fetchSettingsViaRest(): Promise<DeliverySettings | null> {
+  const url = `${FIRESTORE_REST_BASE_URL}/settings/delivery?key=${encodeURIComponent(FIREBASE_API_KEY)}`;
+  const res = await fetch(url);
+  if (res.status === 404) return null;
+  if (!res.ok) {
+    throw new Error(`Firestore REST settings/delivery failed: ${res.status}`);
+  }
+  const json = (await res.json()) as FirestoreRestDocument;
+  return decodeFirestoreDoc<DeliverySettings & { id?: string }>(json);
+}
+
+async function loadStorefrontCatalogViaRest(): Promise<{
+  categories: Category[];
+  products: Product[];
+  deliveryAreas: DeliveryArea[];
+  settings: DeliverySettings;
+  isSeededInDb: boolean;
+}> {
+  const [catRes, prodRes, areaRes, setRes] = await Promise.allSettled([
+    fetchCollectionViaRest<Category>('categories', 50),
+    fetchCollectionViaRest<Product>('products', 100),
+    fetchCollectionViaRest<DeliveryArea>('deliveryAreas', 50),
+    fetchSettingsViaRest(),
+  ]);
+
+  const categories =
+    catRes.status === 'fulfilled'
+      ? [...catRes.value].sort((a, b) => (Number(a.sortOrder) || 0) - (Number(b.sortOrder) || 0))
+      : [];
+  const products =
+    prodRes.status === 'fulfilled'
+      ? prodRes.value.map((p) => normalizeProductDoc(p))
+      : [];
+  const deliveryAreas = areaRes.status === 'fulfilled' ? areaRes.value : [];
+  const settings = setRes.status === 'fulfilled' ? setRes.value : null;
+
+  return buildStorefrontCatalogResult(categories, products, deliveryAreas, settings);
+}
+
+export async function loadStorefrontCatalog(): Promise<{
+  categories: Category[];
+  products: Product[];
+  deliveryAreas: DeliveryArea[];
+  settings: DeliverySettings;
+  isSeededInDb: boolean;
+}> {
+  const [catRes, prodRes, areaRes, setRes] = await Promise.allSettled([
+    getDocs(query(collection(db, 'categories'), orderBy('sortOrder', 'asc'), limit(50))),
+    getDocs(query(collection(db, 'products'), limit(100))),
+    getDocs(query(collection(db, 'deliveryAreas'), limit(50))),
+    getDoc(doc(db, 'settings', 'delivery')),
+  ]);
+
+  const checks: Array<{
+    result: PromiseSettledResult<unknown>;
+    op: OperationType;
+    path: string;
+  }> = [
+    { result: catRes, op: OperationType.LIST, path: 'categories' },
+    { result: prodRes, op: OperationType.LIST, path: 'products' },
+    { result: areaRes, op: OperationType.LIST, path: 'deliveryAreas' },
+    { result: setRes, op: OperationType.GET, path: 'settings/delivery' },
+  ];
+
+  let sawOffline = false;
+  for (const check of checks) {
+    if (check.result.status === 'rejected') {
+      if (isFirestoreOfflineError(check.result.reason)) {
+        sawOffline = true;
+      } else {
+        handleFirestoreError(check.result.reason, check.op, check.path);
+      }
+    }
+  }
+
+  const categories: Category[] =
+    catRes.status === 'fulfilled'
+      ? catRes.value.docs.map((d) => ({ ...(d.data() as Category), id: d.id }))
+      : [];
+  const products: Product[] =
+    prodRes.status === 'fulfilled'
+      ? prodRes.value.docs.map((d) => normalizeProductDoc({ ...(d.data() as Product), id: d.id }))
+      : [];
+  const deliveryAreas: DeliveryArea[] =
+    areaRes.status === 'fulfilled'
+      ? areaRes.value.docs.map((d) => ({ ...(d.data() as DeliveryArea), id: d.id }))
+      : [];
+  const settings: DeliverySettings | null =
+    setRes.status === 'fulfilled' && setRes.value.exists()
+      ? (setRes.value.data() as DeliverySettings)
+      : null;
+
+  if (sawOffline || (products.length === 0 && !settings)) {
+    try {
+      return await loadStorefrontCatalogViaRest();
+    } catch {
+      // Fall back to whatever partial cached results exist or seeded defaults
+    }
+  }
+
+  return buildStorefrontCatalogResult(categories, products, deliveryAreas, settings);
 }
 
 export async function seedFirestoreCatalogIfEmpty(): Promise<boolean> {
@@ -1308,3 +1455,391 @@ export async function placeVerifiedDirectOrder(params: {
     items: verifiedItems,
   };
 }
+
+// --- Customer Directory (Admin) ---
+
+export async function fetchAllUsersAdmin(): Promise<UserProfile[]> {
+  try {
+    const snap = await getDocs(query(collection(db, 'users'), limit(200)));
+    return snap.docs.map((d) => ({ uid: d.id, ...d.data() } as UserProfile));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, 'users');
+  }
+}
+
+// --- Customer Wishlist Helpers ---
+export function subscribeUserWishlist(
+  uid: string,
+  onData: (items: WishlistItem[]) => void,
+  onError?: (err: unknown) => void,
+): () => void {
+  const q = query(collection(db, 'users', uid, 'wishlist'), limit(100));
+  return onSnapshot(
+    q,
+    (snap) => {
+      onData(snap.docs.map((d) => ({ id: d.id, ...d.data() } as WishlistItem)));
+    },
+    (err) => onError?.(err),
+  );
+}
+
+export async function addWishlistItem(uid: string, product: Product): Promise<void> {
+  try {
+    await setDoc(doc(db, 'users', uid, 'wishlist', product.id), {
+      id: product.id,
+      userId: uid,
+      productId: product.id,
+      productName: product.name.slice(0, 100),
+      teluguName: (product.teluguName || '').slice(0, 100),
+      imageUrl: (product.imageUrl || '').slice(0, 350000),
+      pricePerKg: Math.max(0, Number(product.pricePerKg || 0)),
+      createdAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, `users/${uid}/wishlist/${product.id}`);
+  }
+}
+
+export async function removeWishlistItem(uid: string, productId: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'users', uid, 'wishlist', productId));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `users/${uid}/wishlist/${productId}`);
+  }
+}
+
+// --- Quick Admin Stock Update ---
+export async function updateProductStockAdmin(
+  productId: string,
+  stockKg: number,
+  isAvailable: boolean,
+): Promise<void> {
+  try {
+    await updateDoc(doc(db, 'products', productId), {
+      stockKg: Math.max(0, Math.min(100000, Number(stockKg) || 0)),
+      isAvailable: Boolean(isAvailable),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `products/${productId}`);
+  }
+}
+
+// --- Delivery Partner Management (Admin) ---
+export async function fetchDeliveryPartnersAdmin(): Promise<DeliveryPartner[]> {
+  try {
+    const snap = await getDocs(query(collection(db, 'deliveryPartners'), limit(100)));
+    return snap.docs.map((d) => ({ id: d.id, ...d.data() } as DeliveryPartner));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, 'deliveryPartners');
+  }
+}
+
+export async function saveDeliveryPartnerAdmin(
+  input: Omit<DeliveryPartner, 'id' | 'createdAt' | 'updatedAt'> & { id?: string },
+): Promise<string> {
+  const id =
+    input.id && /^[a-zA-Z0-9_-]{1,128}$/.test(input.id)
+      ? input.id
+      : `dp_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  const ref = doc(db, 'deliveryPartners', id);
+  const existing = await getDoc(ref);
+  const payload = {
+    email: String(input.email || '').trim().toLowerCase().slice(0, 160),
+    name: String(input.name || '').trim().slice(0, 120),
+    phone: String(input.phone || '').trim().slice(0, 15),
+    vehicleType: String(input.vehicleType || 'Two-Wheeler').trim().slice(0, 40),
+    vehicleNumber: String(input.vehicleNumber || '').trim().slice(0, 30),
+    assignedArea: String(input.assignedArea || '').trim().slice(0, 100),
+    isActive: Boolean(input.isActive),
+    updatedAt: serverTimestamp(),
+  };
+  try {
+    if (existing.exists()) {
+      await updateDoc(ref, payload);
+    } else {
+      await setDoc(ref, {
+        id,
+        ...payload,
+        uid: '',
+        createdAt: serverTimestamp(),
+      });
+    }
+    return id;
+  } catch (err) {
+    handleFirestoreError(
+      err,
+      existing.exists() ? OperationType.UPDATE : OperationType.CREATE,
+      `deliveryPartners/${id}`,
+    );
+  }
+}
+
+export async function toggleDeliveryPartnerActiveAdmin(
+  partner: DeliveryPartner,
+  isActive: boolean,
+): Promise<void> {
+  try {
+    await updateDoc(doc(db, 'deliveryPartners', partner.id), {
+      isActive,
+      updatedAt: serverTimestamp(),
+    });
+    // Keep assigned orders synced so list queries revoke access immediately when deactivated
+    const q = query(
+      collection(db, 'orders'),
+      where('assignedPartnerEmail', '==', partner.email.toLowerCase()),
+      limit(100),
+    );
+    const snap = await getDocs(q);
+    if (!snap.empty) {
+      const batch = writeBatch(db);
+      for (const orderDoc of snap.docs) {
+        batch.update(orderDoc.ref, {
+          assignedPartnerActive: isActive,
+          updatedAt: serverTimestamp(),
+        });
+      }
+      await batch.commit();
+    }
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `deliveryPartners/${partner.id}`);
+  }
+}
+
+export async function deleteDeliveryPartnerAdmin(partnerId: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, 'deliveryPartners', partnerId));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `deliveryPartners/${partnerId}`);
+  }
+}
+
+export async function assignOrderToPartnerAdmin(
+  orderId: string,
+  partner: DeliveryPartner,
+  deliveryDate: string,
+): Promise<void> {
+  try {
+    await updateDoc(doc(db, 'orders', orderId), {
+      assignedPartnerId: partner.id,
+      assignedPartnerUid: partner.uid || '',
+      assignedPartnerEmail: partner.email.trim().toLowerCase(),
+      assignedPartnerName: partner.name.trim().slice(0, 120),
+      assignedPartnerActive: partner.isActive,
+      deliveryDate: deliveryDate.trim().slice(0, 20),
+      deliveryStatus: 'Assigned',
+      orderStatus: 'confirmed',
+      updatedAt: serverTimestamp(),
+    });
+    await createAppNotification({
+      recipientUid: partner.uid || '',
+      recipientEmail: partner.email.trim().toLowerCase(),
+      recipientRole: 'DELIVERY_PARTNER',
+      title: 'New delivery assigned',
+      message: `Order ${orderId} has been assigned to you${deliveryDate ? ` for ${deliveryDate}` : ''}.`,
+      category: 'delivery',
+      relatedOrderId: orderId,
+    }).catch(() => {});
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `orders/${orderId}`);
+  }
+}
+
+export function subscribePartnerOrders(
+  partnerEmail: string,
+  onData: (orders: Order[]) => void,
+  onError?: (err: unknown) => void,
+): () => void {
+  const email = partnerEmail.trim().toLowerCase();
+  const q = query(
+    collection(db, 'orders'),
+    where('assignedPartnerEmail', '==', email),
+    where('assignedPartnerActive', '==', true),
+    limit(150),
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const rows = snap.docs
+        .map((d) => ({ id: d.id, ...d.data() } as Order))
+        .sort((a, b) => getOrderTimestampMs(b) - getOrderTimestampMs(a));
+      onData(rows);
+    },
+    (err) => onError?.(err),
+  );
+}
+
+// --- Notifications Helpers ---
+export async function createAppNotification(input: {
+  recipientUid?: string;
+  recipientEmail?: string;
+  recipientRole: UserRole;
+  title: string;
+  message: string;
+  category: NotificationCategory;
+  relatedOrderId?: string;
+}): Promise<string> {
+  const id = `ntf_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  try {
+    await setDoc(doc(db, 'notifications', id), {
+      id,
+      ...(input.recipientUid ? { recipientUid: input.recipientUid } : {}),
+      ...(input.recipientEmail ? { recipientEmail: input.recipientEmail.trim().toLowerCase() } : {}),
+      recipientRole: input.recipientRole,
+      title: input.title.trim().slice(0, 120),
+      message: input.message.trim().slice(0, 400),
+      category: input.category,
+      ...(input.relatedOrderId ? { relatedOrderId: input.relatedOrderId } : {}),
+      isRead: false,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return id;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, `notifications/${id}`);
+  }
+}
+
+export function subscribeUserNotifications(
+  params: { uid: string; email?: string | null; isAdmin?: boolean },
+  onData: (rows: AppNotification[]) => void,
+  onError?: (err: unknown) => void,
+): () => void {
+  const q = params.isAdmin
+    ? query(collection(db, 'notifications'), limit(100))
+    : params.email
+      ? query(
+          collection(db, 'notifications'),
+          where('recipientEmail', '==', params.email.trim().toLowerCase()),
+          limit(100),
+        )
+      : query(
+          collection(db, 'notifications'),
+          where('recipientUid', '==', params.uid),
+          limit(100),
+        );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const rows = snap.docs
+        .map((d) => ({ id: d.id, ...d.data() } as AppNotification))
+        .sort((a, b) => {
+          const toMs = (v: unknown) => {
+            if (!v) return 0;
+            if (typeof v === 'string') return Date.parse(v) || 0;
+            if (typeof v === 'object' && v !== null && 'toMillis' in v) {
+              return (v as { toMillis: () => number }).toMillis();
+            }
+            return 0;
+          };
+          return toMs(b.createdAt) - toMs(a.createdAt);
+        });
+      onData(rows);
+    },
+    (err) => onError?.(err),
+  );
+}
+
+export async function markNotificationRead(notificationId: string): Promise<void> {
+  try {
+    await updateDoc(doc(db, 'notifications', notificationId), {
+      isRead: true,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `notifications/${notificationId}`);
+  }
+}
+
+// --- Support Tickets Helpers ---
+export function subscribeCustomerSupportTickets(
+  uid: string,
+  onData: (tickets: SupportTicket[]) => void,
+  onError?: (err: unknown) => void,
+): () => void {
+  const q = query(
+    collection(db, 'supportTickets'),
+    where('userId', '==', uid),
+    limit(100),
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      onData(snap.docs.map((d) => ({ id: d.id, ...d.data() } as SupportTicket)));
+    },
+    (err) => onError?.(err),
+  );
+}
+
+export async function fetchAllSupportTicketsAdmin(): Promise<SupportTicket[]> {
+  try {
+    const snap = await getDocs(query(collection(db, 'supportTickets'), limit(200)));
+    return snap.docs.map((d) => ({ id: d.id, ...d.data() } as SupportTicket));
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, 'supportTickets');
+  }
+}
+
+export async function createSupportTicket(input: {
+  userId: string;
+  userEmail: string;
+  customerName: string;
+  mobileNumber?: string;
+  orderNumber?: string;
+  subject: string;
+  message: string;
+}): Promise<string> {
+  const id = `tkt_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  try {
+    await setDoc(doc(db, 'supportTickets', id), {
+      id,
+      userId: input.userId,
+      userEmail: input.userEmail.trim().toLowerCase().slice(0, 160),
+      customerName: input.customerName.trim().slice(0, 120),
+      ...(input.mobileNumber ? { mobileNumber: input.mobileNumber.trim().slice(0, 15) } : {}),
+      ...(input.orderNumber ? { orderNumber: input.orderNumber.trim().slice(0, 40) } : {}),
+      subject: input.subject.trim().slice(0, 120),
+      message: input.message.trim().slice(0, 1000),
+      status: 'open',
+      adminReply: '',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    await createAppNotification({
+      recipientRole: 'ADMIN',
+      title: `New support ticket: ${input.subject.trim().slice(0, 60)}`,
+      message: `${input.customerName} submitted a support request${input.orderNumber ? ` for ${input.orderNumber}` : ''}.`,
+      category: 'support',
+    }).catch(() => {});
+    return id;
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, `supportTickets/${id}`);
+  }
+}
+
+export async function updateSupportTicketAdmin(
+  ticket: SupportTicket,
+  status: SupportTicketStatus,
+  adminReply: string,
+): Promise<void> {
+  try {
+    await updateDoc(doc(db, 'supportTickets', ticket.id), {
+      status,
+      adminReply: adminReply.trim().slice(0, 1000),
+      updatedAt: serverTimestamp(),
+    });
+    await createAppNotification({
+      recipientUid: ticket.userId,
+      recipientEmail: ticket.userEmail,
+      recipientRole: 'CUSTOMER',
+      title: `Support update: ${ticket.subject.slice(0, 60)}`,
+      message: adminReply.trim()
+        ? adminReply.trim().slice(0, 380)
+        : `Your support ticket status is now "${status.replace('_', ' ')}".`,
+      category: 'support',
+    }).catch(() => {});
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `supportTickets/${ticket.id}`);
+  }
+}
+

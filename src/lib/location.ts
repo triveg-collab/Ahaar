@@ -213,6 +213,29 @@ export function buildGoogleMapsUrl(
   return `https://www.google.com/maps/search/?api=1&query=${roundCoord(lat as number)},${roundCoord(lng as number)}`;
 }
 
+/**
+ * Generates a free Google Maps turn-by-turn directions URL (requires no API key).
+ * Uses exact GPS coordinates when valid, otherwise falls back to the formatted address string.
+ */
+export function buildGoogleMapsNavigationUrl(params: {
+  latitude?: number | null;
+  longitude?: number | null;
+  formattedAddress?: string;
+  googleMapsUrl?: string;
+}): string {
+  if (isValidCoordinates(params.latitude, params.longitude)) {
+    return `https://www.google.com/maps/dir/?api=1&destination=${roundCoord(params.latitude as number)},${roundCoord(params.longitude as number)}&travelmode=driving`;
+  }
+  const cleanAddr = String(params.formattedAddress || '').trim();
+  if (cleanAddr.length >= 4) {
+    return `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(cleanAddr)}&travelmode=driving`;
+  }
+  if (params.googleMapsUrl && isSafeGoogleMapsUrl(params.googleMapsUrl)) {
+    return params.googleMapsUrl;
+  }
+  return '';
+}
+
 export function isSafeGoogleMapsUrl(url: string | undefined): boolean {
   if (!url) return false;
   try {
@@ -676,13 +699,17 @@ export function orderStatusToDeliveryStatus(status: OrderStatus): DeliveryStatus
 export function deliveryStatusToOrderStatus(status: DeliveryStatus): OrderStatus {
   switch (status) {
     case 'Pending':
+    case 'Assigned':
       return 'confirmed';
     case 'Accepted':
+    case 'Picked Up':
       return 'packing';
     case 'Out for Delivery':
       return 'out_for_delivery';
     case 'Delivered':
       return 'delivered';
+    case 'Failed Delivery':
+      return 'packing';
     case 'Cancelled':
       return 'cancelled';
     default:

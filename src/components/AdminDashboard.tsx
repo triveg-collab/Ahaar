@@ -1,24 +1,36 @@
 import { useEffect, useState } from 'react';
 import {
-  AlertCircle,
-  AlertTriangle,
+  BarChart3,
+  Bell,
+  Boxes,
   Check,
   CheckCircle2,
   Copy,
+  CreditCard,
   Edit3,
   ExternalLink,
   FileSpreadsheet,
+  FolderTree,
+  HeadphonesIcon,
   KeyRound,
+  LayoutDashboard,
   Lock,
   Mail,
   MapPin,
+  Package,
   Plus,
   RefreshCw,
   Send,
+  Settings,
   ShieldCheck,
+  ShoppingBag,
   Trash2,
+  Truck,
   Unlink,
   Upload,
+  Users,
+  AlertCircle,
+  AlertTriangle,
 } from 'lucide-react';
 import { STUDIO_IMAGE_OPTIONS } from '../data/seedCatalog.ts';
 import { useStore } from '../context/StoreContext.tsx';
@@ -35,12 +47,16 @@ import {
   WorkspaceAuthExpiredError,
 } from '../lib/googleWorkspaceSheets.ts';
 import {
+  assignOrderToPartnerAdmin,
   deleteAdminGoogleSheetsConfig,
   deleteCategoryDoc,
   deleteDeliveryAreaDoc,
   deleteProductDoc,
   fetchAdminGoogleSheetsConfig,
   fetchAllOrdersAdmin,
+  fetchAllSupportTicketsAdmin,
+  fetchAllUsersAdmin,
+  fetchDeliveryPartnersAdmin,
   fetchOrderLineItems,
   saveAdminGoogleSheetsConfig,
   saveCategoryDoc,
@@ -63,6 +79,7 @@ import { formatINR } from '../lib/pricing.ts';
 import type {
   Category,
   DeliveryArea,
+  DeliveryPartner,
   DeliverySettings,
   DeliveryStatus,
   GoogleSheetsConfig,
@@ -72,11 +89,38 @@ import type {
   PaymentStatus,
   Product,
   SheetsSyncStatus,
+  SupportTicket,
+  UserProfile,
 } from '../types/ahar.ts';
+import { AdminAnalyticsSection } from './admin/AdminAnalyticsSection.tsx';
+import {
+  AdminCustomersSection,
+  AdminPaymentsSection,
+} from './admin/AdminCustomersPaymentsSection.tsx';
+import { AdminDeliveryPartnersSection } from './admin/AdminDeliveryPartnersSection.tsx';
+import { AdminInventorySection } from './admin/AdminInventorySection.tsx';
+import { AdminOverviewSection } from './admin/AdminOverviewSection.tsx';
+import { AdminSupportSection } from './admin/AdminSupportSection.tsx';
 import { AuthErrorAlert, GoogleMark } from './AuthModal.tsx';
+import { DashboardLayout, type DashboardNavItem } from './dashboard/DashboardLayout.tsx';
+import { NotificationsPanel } from './dashboard/NotificationsPanel.tsx';
 import { ProductImage } from './ProductImage.tsx';
 
-type AdminTab = 'products' | 'categories' | 'orders' | 'delivery' | 'areas' | 'settings';
+type AdminTab =
+  | 'overview'
+  | 'analytics'
+  | 'products'
+  | 'categories'
+  | 'inventory'
+  | 'orders'
+  | 'customers'
+  | 'payments'
+  | 'partners'
+  | 'delivery'
+  | 'areas'
+  | 'settings'
+  | 'support'
+  | 'notifications';
 
 const PRESET_QUANTITIES = ['250 g', '500 g', '750 g', '1 kg', '2 kg', '5 kg'];
 
@@ -183,7 +227,7 @@ function InlineErrorAlert({ message }: { message: string | null }) {
   );
 }
 
-export function AdminDashboard() {
+export function AdminDashboard({ onBackToStore }: { onBackToStore?: () => void } = {}) {
   const {
     user,
     isAdmin,
@@ -204,6 +248,11 @@ export function AdminDashboard() {
     settings,
     isSeededInDb,
     integrations,
+    notifications,
+    notificationsLoading,
+    unreadNotificationCount,
+    markNotificationAsRead,
+    markAllNotificationsAsRead,
     refreshCatalog,
   } = useStore();
 
@@ -213,14 +262,18 @@ export function AdminDashboard() {
   const [otpError, setOtpError] = useState<string | null>(null);
   const [otpBusy, setOtpBusy] = useState(false);
 
-  const [activeTab, setActiveTab] = useState<AdminTab>('products');
+  const [activeTab, setActiveTab] = useState<AdminTab>('overview');
   const [statusNotice, setStatusNotice] = useState<string | null>(null);
   const [errorNotice, setErrorNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  // Orders state
+  // Orders & directory state
   const [orders, setOrders] = useState<Order[]>([]);
   const [loadingOrders, setLoadingOrders] = useState(false);
+  const [usersList, setUsersList] = useState<UserProfile[]>([]);
+  const [partners, setPartners] = useState<DeliveryPartner[]>([]);
+  const [supportTickets, setSupportTickets] = useState<SupportTicket[]>([]);
+  const [assigningOrderId, setAssigningOrderId] = useState<string | null>(null);
   const [orderItemsMap, setOrderItemsMap] = useState<Record<string, OrderItem[]>>({});
   const [deliveryStatusFilter, setDeliveryStatusFilter] = useState<'All' | DeliveryStatus>('All');
   const [groupByArea, setGroupByArea] = useState(false);
@@ -297,15 +350,45 @@ export function AdminDashboard() {
     }
   };
 
+  const loadDirectoryData = async () => {
+    if (!isAdmin) return;
+    const [uRes, pRes, tRes] = await Promise.allSettled([
+      fetchAllUsersAdmin(),
+      fetchDeliveryPartnersAdmin(),
+      fetchAllSupportTicketsAdmin(),
+    ]);
+    if (uRes.status === 'fulfilled') setUsersList(uRes.value);
+    if (pRes.status === 'fulfilled') setPartners(pRes.value);
+    if (tRes.status === 'fulfilled') setSupportTickets(tRes.value);
+  };
+
   useEffect(() => {
     if (isAdmin && adminOtpVerified) {
-      loadSheetsConfig();
+      void loadSheetsConfig();
+      void loadOrders();
+      void loadDirectoryData();
     }
   }, [isAdmin, adminOtpVerified]);
 
   useEffect(() => {
-    if (isAdmin && adminOtpVerified && (activeTab === 'orders' || activeTab === 'delivery')) {
-      loadOrders();
+    if (
+      isAdmin &&
+      adminOtpVerified &&
+      (activeTab === 'orders' ||
+        activeTab === 'delivery' ||
+        activeTab === 'overview' ||
+        activeTab === 'analytics' ||
+        activeTab === 'payments' ||
+        activeTab === 'customers')
+    ) {
+      void loadOrders();
+    }
+    if (
+      isAdmin &&
+      adminOtpVerified &&
+      (activeTab === 'customers' || activeTab === 'partners' || activeTab === 'support' || activeTab === 'overview')
+    ) {
+      void loadDirectoryData();
     }
   }, [isAdmin, adminOtpVerified, activeTab]);
 
@@ -766,10 +849,51 @@ export function AdminDashboard() {
     }
   };
 
+  const handleAssignPartner = async (orderId: string, partnerId: string) => {
+    const partner = partners.find((p) => p.id === partnerId);
+    if (!partner) return;
+    setAssigningOrderId(orderId);
+    setErrorNotice(null);
+    try {
+      const tomorrow = new Date(Date.now() + 86400000);
+      const isoDate = `${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, '0')}-${String(tomorrow.getDate()).padStart(2, '0')}`;
+      await assignOrderToPartnerAdmin(orderId, partner, isoDate);
+      setOrders((prev) =>
+        prev.map((o) =>
+          o.id === orderId
+            ? {
+                ...o,
+                assignedPartnerId: partner.id,
+                assignedPartnerUid: partner.uid || '',
+                assignedPartnerEmail: partner.email.toLowerCase(),
+                assignedPartnerName: partner.name,
+                assignedPartnerActive: partner.isActive,
+                deliveryDate: isoDate,
+                deliveryStatus: 'Assigned',
+                orderStatus: 'confirmed',
+              }
+            : o,
+        ),
+      );
+      flashSuccess(`Order assigned to ${partner.name}.`);
+    } catch (err) {
+      setErrorNotice(formatFriendlyError(err, 'Failed to assign delivery partner.'));
+    } finally {
+      setAssigningOrderId(null);
+    }
+  };
+
   const handlePaymentStatusChange = async (
     orderId: string,
     nextPaymentStatus: PaymentStatus,
   ) => {
+    const current = orders.find((o) => o.id === orderId);
+    if (nextPaymentStatus === 'paid' && current?.paymentStatus !== 'paid') {
+      setErrorNotice(
+        'Payment status can only become Paid after verified payment gateway confirmation.',
+      );
+      return;
+    }
     setErrorNotice(null);
     try {
       await updateOrderStatusAdmin(orderId, { paymentStatus: nextPaymentStatus });
@@ -1275,20 +1399,65 @@ export function AdminDashboard() {
     }
   };
 
-  return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10 pb-24 space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6 border-b border-[#E5E7EB] dark:border-[#2B362C]">
-        <div>
-          <p className="text-xs font-semibold text-[#1E4631] dark:text-[#74B88B] mb-1">
-            AHAAR Store Operations · {user.email}
-          </p>
-          <h1 className={`text-2xl sm:text-3xl ${ADMIN_HEADING}`}>
-            Admin Management Panel
-          </h1>
-        </div>
+  const lowStockCount = products.filter((p) => p.isAvailable && Number(p.stockKg || 0) <= 5).length;
+  const openTicketsCount = supportTickets.filter((t) => t.status !== 'resolved').length;
+  const activePartners = partners.filter((p) => p.isActive);
 
-        <div className="flex flex-wrap items-center gap-2.5">
+  const navItems: DashboardNavItem[] = [
+    { id: 'overview', label: 'Overview', icon: <LayoutDashboard className="w-4 h-4" />, group: 'Overview' },
+    { id: 'analytics', label: 'Sales Reports', icon: <BarChart3 className="w-4 h-4" />, group: 'Overview' },
+    { id: 'products', label: 'Products', icon: <ShoppingBag className="w-4 h-4" />, badge: products.length, group: 'Catalog' },
+    { id: 'categories', label: 'Categories', icon: <FolderTree className="w-4 h-4" />, badge: categories.length, group: 'Catalog' },
+    { id: 'inventory', label: 'Inventory', icon: <Boxes className="w-4 h-4" />, badge: lowStockCount || undefined, group: 'Catalog' },
+    { id: 'orders', label: 'Orders', icon: <Package className="w-4 h-4" />, badge: orders.length || undefined, group: 'Operations' },
+    { id: 'customers', label: 'Customers', icon: <Users className="w-4 h-4" />, group: 'Operations' },
+    { id: 'payments', label: 'Payments', icon: <CreditCard className="w-4 h-4" />, group: 'Operations' },
+    { id: 'partners', label: 'Delivery Partners', icon: <Truck className="w-4 h-4" />, badge: activePartners.length || undefined, group: 'Operations' },
+    { id: 'delivery', label: 'Delivery Dispatch', icon: <MapPin className="w-4 h-4" />, group: 'Operations' },
+    { id: 'areas', label: 'Areas & Slots', icon: <MapPin className="w-4 h-4" />, badge: deliveryAreas.length, group: 'Operations' },
+    { id: 'settings', label: 'Business Settings', icon: <Settings className="w-4 h-4" />, group: 'Business' },
+    { id: 'support', label: 'Support Inbox', icon: <HeadphonesIcon className="w-4 h-4" />, badge: openTicketsCount || undefined, group: 'Business' },
+    { id: 'notifications', label: 'Notifications', icon: <Bell className="w-4 h-4" />, badge: unreadNotificationCount || undefined, group: 'Business' },
+  ];
+
+  const pageMeta: Record<AdminTab, { title: string; subtitle: string }> = {
+    overview: { title: 'Business Overview', subtitle: 'Live KPIs, order activity, and low-stock alerts for AHAAR Visakhapatnam.' },
+    analytics: { title: 'Sales Reports & Analytics', subtitle: 'Revenue, area demand, and evening slot performance.' },
+    products: { title: 'Product Management', subtitle: 'Add, edit, price, and organize your fresh vegetable catalog.' },
+    categories: { title: 'Category Management', subtitle: 'Control storefront categories and display ordering.' },
+    inventory: { title: 'Inventory & Stock Alerts', subtitle: 'Update stock levels quickly and monitor low-stock items.' },
+    orders: { title: 'Order Management', subtitle: 'Assign delivery partners, track fulfillment, and sync Google Sheets.' },
+    customers: { title: 'Customer Directory', subtitle: 'View customers and aggregated order history.' },
+    payments: { title: 'Online Payments', subtitle: 'Gateway-verified payment ledger with manual Paid overrides blocked.' },
+    partners: { title: 'Delivery Partner Management', subtitle: 'Authorize Google accounts and manage delivery staff access.' },
+    delivery: { title: 'Delivery Dispatch', subtitle: 'Group orders by area, assign partners, and monitor delivery status.' },
+    areas: { title: 'Delivery Areas & Zones', subtitle: 'Manage approved Visakhapatnam localities and pincodes.' },
+    settings: { title: 'Business Settings & Slots', subtitle: 'Configure delivery fees, evening time slots, and support contacts.' },
+    support: { title: 'Customer Support', subtitle: 'Reply to customer tickets and resolve delivery requests.' },
+    notifications: { title: 'Notifications', subtitle: 'System alerts, support inquiries, and operational updates.' },
+  };
+
+  return (
+    <DashboardLayout
+      portalLabel="Admin Console"
+      roleLabel="Store Administrator"
+      userName={user.displayName || 'AHAAR Admin'}
+      userEmail={user.email || ''}
+      userPhotoUrl={user.photoURL}
+      navItems={navItems}
+      activeTab={activeTab}
+      onSelectTab={(id) => {
+        setErrorNotice(null);
+        setActiveTab(id as AdminTab);
+      }}
+      pageTitle={pageMeta[activeTab].title}
+      pageSubtitle={pageMeta[activeTab].subtitle}
+      unreadCount={unreadNotificationCount}
+      onOpenNotifications={() => setActiveTab('notifications')}
+      onGoToStore={onBackToStore}
+      onSignOut={() => void signOutUser()}
+      headerActions={
+        <div className="flex items-center gap-2">
           {!isSeededInDb && (
             <button
               type="button"
@@ -1306,21 +1475,23 @@ export function AdminDashboard() {
                   setBusy(false);
                 }
               }}
-              className={ADMIN_BTN_PRIMARY}
+              className={`${ADMIN_BTN_PRIMARY} h-10 text-xs whitespace-nowrap`}
             >
               <RefreshCw className="w-3.5 h-3.5" />
-              <span>Sync Seed Data to Database</span>
+              <span className="hidden sm:inline">Sync Seed Data</span>
             </button>
           )}
-          <button type="button" onClick={lockAdminSession} className={ADMIN_BTN_SECONDARY}>
+          <button
+            type="button"
+            onClick={lockAdminSession}
+            className="h-10 px-3 rounded-lg border border-[#DAE4DC] dark:border-[#24382A] bg-white dark:bg-[#141E17] text-xs font-semibold text-[#132218] dark:text-[#ECF5EF] cursor-pointer whitespace-nowrap"
+          >
             Lock Admin
           </button>
-          <button type="button" onClick={signOutUser} className={ADMIN_BTN_SECONDARY}>
-            Sign Out
-          </button>
         </div>
-      </div>
-
+      }
+    >
+      <div className="space-y-6 pb-16">
       {/* Notices */}
       {statusNotice && (
         <div className="p-3.5 bg-[#E8F2EA] dark:bg-[#19261D] border border-[#BBF7D0] dark:border-[#1E5631] rounded-xl text-sm text-[#166534] dark:text-[#86EFAC] flex items-center gap-2">
@@ -1330,35 +1501,51 @@ export function AdminDashboard() {
       )}
       <InlineErrorAlert message={errorNotice} />
 
-      {/* Navigation Tabs */}
-      <div className="flex flex-wrap gap-2">
-        {(
-          [
-            ['products', `Products (${products.length})`],
-            ['categories', `Categories (${categories.length})`],
-            ['orders', 'Orders & Customers'],
-            ['delivery', 'Delivery Management'],
-            ['areas', `Delivery Areas (${deliveryAreas.length})`],
-            ['settings', 'Delivery Charges & Settings'],
-          ] as [AdminTab, string][]
-        ).map(([tabKey, label]) => (
-          <button
-            key={tabKey}
-            type="button"
-            onClick={() => {
-              setErrorNotice(null);
-              setActiveTab(tabKey);
-            }}
-            className={`px-4 py-2.5 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-              activeTab === tabKey
-                ? 'bg-[#1E4631] text-white border-[#1E4631]'
-                : 'bg-white dark:bg-[#171E18] text-[#4B5563] dark:text-[#D1D5DB] border-[#E5E7EB] dark:border-[#2B362C] hover:border-[#1E4631] dark:hover:border-[#74B88B] hover:text-[#111827] dark:hover:text-white'
-            }`}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
+      {activeTab === 'overview' && (
+        <AdminOverviewSection
+          orders={orders}
+          products={products}
+          partners={partners}
+          tickets={supportTickets}
+          onNavigateTab={(tab) => setActiveTab(tab as AdminTab)}
+        />
+      )}
+
+      {activeTab === 'analytics' && <AdminAnalyticsSection orders={orders} />}
+
+      {activeTab === 'inventory' && (
+        <AdminInventorySection products={products} onRefreshCatalog={refreshCatalog} />
+      )}
+
+      {activeTab === 'customers' && (
+        <AdminCustomersSection users={usersList} orders={orders} />
+      )}
+
+      {activeTab === 'payments' && (
+        <AdminPaymentsSection orders={orders} integrations={integrations} />
+      )}
+
+      {activeTab === 'partners' && (
+        <AdminDeliveryPartnersSection
+          partners={partners}
+          orders={orders}
+          areas={deliveryAreas}
+          onReload={loadDirectoryData}
+        />
+      )}
+
+      {activeTab === 'support' && (
+        <AdminSupportSection tickets={supportTickets} onReload={loadDirectoryData} />
+      )}
+
+      {activeTab === 'notifications' && (
+        <NotificationsPanel
+          notifications={notifications}
+          loading={notificationsLoading}
+          onMarkRead={(id) => void markNotificationAsRead(id)}
+          onMarkAllRead={() => void markAllNotificationsAsRead()}
+        />
+      )}
 
       {/* TAB 1: PRODUCTS */}
       {activeTab === 'products' && (
@@ -2036,21 +2223,47 @@ export function AdminDashboard() {
                       </select>
 
                       <select
-                        aria-label={`Payment status for ${ord.orderNumber}`}
-                        value={ord.paymentStatus}
-                        onChange={(e) =>
-                          handlePaymentStatusChange(
-                            ord.id,
-                            e.target.value as PaymentStatus,
-                          )
-                        }
+                        aria-label={`Assign delivery partner for ${ord.orderNumber}`}
+                        disabled={assigningOrderId === ord.id}
+                        value={ord.assignedPartnerId || ''}
+                        onChange={(e) => {
+                          if (e.target.value) {
+                            void handleAssignPartner(ord.id, e.target.value);
+                          }
+                        }}
                         className={ADMIN_SELECT}
                       >
-                        <option value="pending">Pay: Pending</option>
-                        <option value="paid">Pay: Paid</option>
-                        <option value="failed">Pay: Failed</option>
-                        <option value="refunded">Pay: Refunded</option>
+                        <option value="">
+                          {ord.assignedPartnerName ? `Partner: ${ord.assignedPartnerName}` : 'Assign Partner'}
+                        </option>
+                        {activePartners.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.name} ({p.assignedArea || 'Vizag'})
+                          </option>
+                        ))}
                       </select>
+
+                      {ord.paymentStatus === 'paid' ? (
+                        <span className="px-3 py-2 text-xs font-semibold rounded-lg bg-[#E8F5EC] dark:bg-[#132B1D] text-[#134A28] dark:text-[#6BD496]">
+                          Paid (Verified)
+                        </span>
+                      ) : (
+                        <select
+                          aria-label={`Payment status for ${ord.orderNumber}`}
+                          value={ord.paymentStatus}
+                          onChange={(e) =>
+                            handlePaymentStatusChange(
+                              ord.id,
+                              e.target.value as PaymentStatus,
+                            )
+                          }
+                          className={ADMIN_SELECT}
+                        >
+                          <option value="pending">Pay: Pending</option>
+                          <option value="failed">Pay: Failed</option>
+                          <option value="refunded">Pay: Refunded</option>
+                        </select>
+                      )}
 
                       <button
                         type="button"
@@ -2208,18 +2421,44 @@ export function AdminDashboard() {
                   </select>
 
                   <select
-                    aria-label={`Payment status for ${ord.orderNumber}`}
-                    value={ord.paymentStatus}
-                    onChange={(e) =>
-                      handlePaymentStatusChange(ord.id, e.target.value as PaymentStatus)
-                    }
+                    aria-label={`Assign delivery partner for ${ord.orderNumber}`}
+                    disabled={assigningOrderId === ord.id}
+                    value={ord.assignedPartnerId || ''}
+                    onChange={(e) => {
+                      if (e.target.value) {
+                        void handleAssignPartner(ord.id, e.target.value);
+                      }
+                    }}
                     className={ADMIN_SELECT}
                   >
-                    <option value="pending">Pay: Pending</option>
-                    <option value="paid">Pay: Paid</option>
-                    <option value="failed">Pay: Failed</option>
-                    <option value="refunded">Pay: Refunded</option>
+                    <option value="">
+                      {ord.assignedPartnerName ? `Partner: ${ord.assignedPartnerName}` : 'Assign Partner'}
+                    </option>
+                    {activePartners.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                      </option>
+                    ))}
                   </select>
+
+                  {ord.paymentStatus === 'paid' ? (
+                    <span className="px-3 py-2 text-xs font-semibold rounded-lg bg-[#E8F5EC] dark:bg-[#132B1D] text-[#134A28] dark:text-[#6BD496]">
+                      Paid (Verified)
+                    </span>
+                  ) : (
+                    <select
+                      aria-label={`Payment status for ${ord.orderNumber}`}
+                      value={ord.paymentStatus}
+                      onChange={(e) =>
+                        handlePaymentStatusChange(ord.id, e.target.value as PaymentStatus)
+                      }
+                      className={ADMIN_SELECT}
+                    >
+                      <option value="pending">Pay: Pending</option>
+                      <option value="failed">Pay: Failed</option>
+                      <option value="refunded">Pay: Refunded</option>
+                    </select>
+                  )}
 
                   <button
                     type="button"
@@ -2843,6 +3082,7 @@ export function AdminDashboard() {
           </div>
         </div>
       )}
-    </div>
+      </div>
+    </DashboardLayout>
   );
 }

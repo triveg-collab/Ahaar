@@ -125,7 +125,16 @@
         "razorpayOrderId": { "type": "string", "maxLength": 100 },
         "razorpayPaymentId": { "type": "string", "maxLength": 100 },
         "orderStatus": { "type": "string", "enum": ["confirmed", "packing", "out_for_delivery", "delivered", "cancelled"] },
-        "deliveryStatus": { "type": "string", "enum": ["Pending", "Accepted", "Out for Delivery", "Delivered", "Cancelled"] },
+        "deliveryStatus": { "type": "string", "enum": ["Pending", "Assigned", "Accepted", "Picked Up", "Out for Delivery", "Delivered", "Failed Delivery", "Cancelled"] },
+        "assignedPartnerId": { "type": "string", "maxLength": 128 },
+        "assignedPartnerUid": { "type": "string", "maxLength": 128 },
+        "assignedPartnerEmail": { "type": "string", "maxLength": 160 },
+        "assignedPartnerName": { "type": "string", "maxLength": 120 },
+        "assignedPartnerActive": { "type": "boolean" },
+        "deliveryDate": { "type": "string", "maxLength": 20 },
+        "deliveryNote": { "type": "string", "maxLength": 300 },
+        "failedReason": { "type": "string", "maxLength": 240 },
+        "deliveredAt": { "type": "string", "maxLength": 40 },
         "deliveryAddressSnapshot": { "type": "object", "description": "Immutable delivery address snapshot copied at order placement" },
         "deliveryLocation": { "type": "object", "description": "Confirmed latitude, longitude, source, and confirmation state" },
         "googleMapsUrl": { "type": "string", "maxLength": 300 },
@@ -296,6 +305,81 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["spreadsheetId", "spreadsheetUrl", "tabName", "title", "connectedByEmail", "updatedAt"]
+    },
+    "DeliveryPartner": {
+      "title": "DeliveryPartner",
+      "description": "Admin-managed delivery staff account matched by verified Google email.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "maxLength": 128 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "name": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "phone": { "type": "string", "minLength": 10, "maxLength": 15 },
+        "vehicleType": { "type": "string", "maxLength": 40 },
+        "vehicleNumber": { "type": "string", "maxLength": 30 },
+        "assignedArea": { "type": "string", "maxLength": 100 },
+        "isActive": { "type": "boolean" },
+        "lastLoginAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "email", "name", "phone", "isActive", "createdAt", "updatedAt"]
+    },
+    "WishlistItem": {
+      "title": "WishlistItem",
+      "description": "Customer favourite product saved under their user account.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "productId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "productName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "teluguName": { "type": "string", "maxLength": 100 },
+        "imageUrl": { "type": "string", "maxLength": 350000 },
+        "pricePerKg": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "productId", "productName", "pricePerKg", "createdAt"]
+    },
+    "AppNotification": {
+      "title": "AppNotification",
+      "description": "Role-scoped operational and order update notifications.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "recipientUid": { "type": "string", "maxLength": 128 },
+        "recipientEmail": { "type": "string", "maxLength": 160 },
+        "recipientRole": { "type": "string", "enum": ["CUSTOMER", "ADMIN", "DELIVERY_PARTNER"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 400 },
+        "category": { "type": "string", "enum": ["order", "delivery", "payment", "inventory", "support", "system"] },
+        "relatedOrderId": { "type": "string", "maxLength": 128 },
+        "isRead": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "recipientRole", "title", "message", "category", "isRead", "createdAt", "updatedAt"]
+    },
+    "SupportTicket": {
+      "title": "SupportTicket",
+      "description": "Customer support inquiry managed by admins.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "userEmail": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "customerName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "mobileNumber": { "type": "string", "maxLength": 15 },
+        "orderNumber": { "type": "string", "maxLength": 40 },
+        "subject": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "message": { "type": "string", "minLength": 5, "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["open", "in_progress", "resolved"] },
+        "adminReply": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "userEmail", "customerName", "subject", "message", "status", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -342,6 +426,22 @@
     "/adminConfig/{configId}": {
       "schema": { "$ref": "#/entities/AdminGoogleSheetsConfig" },
       "description": "Strictly admin-only integration configuration (doc id: googleSheets)."
+    },
+    "/deliveryPartners/{partnerId}": {
+      "schema": { "$ref": "#/entities/DeliveryPartner" },
+      "description": "Admin-managed delivery partners matched by verified Google email."
+    },
+    "/users/{userId}/wishlist/{productId}": {
+      "schema": { "$ref": "#/entities/WishlistItem" },
+      "description": "Customer wishlist items isolated strictly by owner UID."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/AppNotification" },
+      "description": "Role-scoped notifications for customers, delivery partners, and admins."
+    },
+    "/supportTickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/SupportTicket" },
+      "description": "Customer support inquiries readable by owner and admins."
     }
   }
 }

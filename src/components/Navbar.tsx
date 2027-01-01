@@ -25,7 +25,10 @@ export type AppView =
   | 'orders'
   | 'addresses'
   | 'basket'
-  | 'admin';
+  | 'account'
+  | 'delivery'
+  | 'admin'
+  | 'unauthorized';
 
 interface NavbarProps {
   activeView: AppView;
@@ -33,7 +36,7 @@ interface NavbarProps {
 }
 
 export function Navbar({ activeView, onNavigate }: NavbarProps) {
-  const { user, setIsAuthModalOpen, isAdmin, signOutUser } = useStore();
+  const { user, setIsAuthModalOpen, isAdmin, isDeliveryPartner, signOutUser } = useStore();
   const { theme, isDark, isCalm, setTheme, toggleTheme } = useTheme();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
@@ -118,6 +121,11 @@ export function Navbar({ activeView, onNavigate }: NavbarProps) {
           <button type="button" onClick={() => handleNav('orders')} className={navItemClass(activeView === 'orders')}>
             Orders
           </button>
+          {isDeliveryPartner && (
+            <button type="button" onClick={() => handleNav('delivery')} className={navItemClass(activeView === 'delivery')}>
+              Delivery
+            </button>
+          )}
           {showAdminNav && (
             <button type="button" onClick={() => handleNav('admin')} className={navItemClass(activeView === 'admin')}>
               Admin
@@ -192,6 +200,9 @@ export function Navbar({ activeView, onNavigate }: NavbarProps) {
                   </div>
 
                   <div className="py-1">
+                    <button type="button" onClick={() => handleNav('account')} className="w-full text-left px-4 py-2.5 text-xs font-semibold text-[#132218] dark:text-[#ECF5EF] hover:bg-[#F3F7F4] dark:hover:bg-[#1A291F] cursor-pointer">
+                      My Account Dashboard
+                    </button>
                     <button type="button" onClick={() => handleNav('orders')} className="w-full text-left px-4 py-2.5 text-xs font-medium text-[#132218] dark:text-[#ECF5EF] hover:bg-[#F3F7F4] dark:hover:bg-[#1A291F] cursor-pointer">
                       My Orders
                     </button>
@@ -201,6 +212,11 @@ export function Navbar({ activeView, onNavigate }: NavbarProps) {
                     <button type="button" onClick={() => handleNav('basket')} className="w-full text-left px-4 py-2.5 text-xs font-medium text-[#132218] dark:text-[#ECF5EF] hover:bg-[#F3F7F4] dark:hover:bg-[#1A291F] cursor-pointer">
                       My Kitchen List
                     </button>
+                    {isDeliveryPartner && (
+                      <button type="button" onClick={() => handleNav('delivery')} className="w-full text-left px-4 py-2.5 text-xs font-semibold text-[#134A28] dark:text-[#6BD496] hover:bg-[#F3F7F4] dark:hover:bg-[#1A291F] cursor-pointer">
+                        Delivery Portal
+                      </button>
+                    )}
                     {showAdminNav && (
                       <button type="button" onClick={() => handleNav('admin')} className="w-full text-left px-4 py-2.5 text-xs font-semibold text-[#134A28] dark:text-[#6BD496] hover:bg-[#F3F7F4] dark:hover:bg-[#1A291F] cursor-pointer">
                         Admin Console
@@ -270,9 +286,19 @@ export function Navbar({ activeView, onNavigate }: NavbarProps) {
             <button type="button" onClick={() => handleNav('store', 'delivery')} className="w-full text-left px-3 py-3 text-sm font-medium text-[#132218] dark:text-[#ECF5EF] rounded-lg hover:bg-[#F3F7F4] dark:hover:bg-[#1A291F]">
               Vizag Delivery Areas
             </button>
+            {user && (
+              <button type="button" onClick={() => handleNav('account')} className="w-full text-left px-3 py-3 text-sm font-semibold text-[#132218] dark:text-[#ECF5EF] rounded-lg hover:bg-[#F3F7F4] dark:hover:bg-[#1A291F]">
+                My Account Dashboard
+              </button>
+            )}
             <button type="button" onClick={() => handleNav('addresses')} className="w-full text-left px-3 py-3 text-sm font-medium text-[#132218] dark:text-[#ECF5EF] rounded-lg hover:bg-[#F3F7F4] dark:hover:bg-[#1A291F]">
               Saved Addresses
             </button>
+            {isDeliveryPartner && (
+              <button type="button" onClick={() => handleNav('delivery')} className="w-full text-left px-3 py-3 text-sm font-semibold text-[#134A28] dark:text-[#6BD496] rounded-lg hover:bg-[#F3F7F4] dark:hover:bg-[#1A291F]">
+                Delivery Portal
+              </button>
+            )}
             {showAdminNav && (
               <button type="button" onClick={() => handleNav('admin')} className="w-full text-left px-3 py-3 text-sm font-semibold text-[#134A28] dark:text-[#6BD496] rounded-lg hover:bg-[#F3F7F4] dark:hover:bg-[#1A291F]">
                 Admin Console

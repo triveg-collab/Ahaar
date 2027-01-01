@@ -38,6 +38,19 @@ service cloud.firestore {
       );
     }
 
+    function isActiveAssignedPartner(orderData) {
+      return isVerifiedUser()
+        && orderData.keys().hasAny(['assignedPartnerId', 'assignedPartnerEmail', 'assignedPartnerActive'])
+        && orderData.assignedPartnerActive == true
+        && orderData.assignedPartnerId is string
+        && isValidId(orderData.assignedPartnerId)
+        && orderData.assignedPartnerEmail is string
+        && orderData.assignedPartnerEmail == request.auth.token.email.lower()
+        && exists(/databases/$(database)/documents/deliveryPartners/$(orderData.assignedPartnerId))
+        && get(/databases/$(database)/documents/deliveryPartners/$(orderData.assignedPartnerId)).data.isActive == true
+        && get(/databases/$(database)/documents/deliveryPartners/$(orderData.assignedPartnerId)).data.email == request.auth.token.email.lower();
+    }
+
     function isValidLatLng(lat, lng) {
       return lat is number && lat >= -90 && lat <= 90
         && lng is number && lng >= -180 && lng <= 180;
@@ -200,7 +213,10 @@ service cloud.firestore {
           'deliveryInstructions', 'deliveryTiming', 'preferredDeliverySlot', 'itemCount', 'itemsSummary',
           'totalWeightKg', 'subtotal', 'deliveryCharge', 'finalTotal',
           'paymentStatus', 'paymentProvider', 'razorpayOrderId', 'razorpayPaymentId',
-          'orderStatus', 'deliveryStatus', 'deliveryAddressSnapshot',
+          'orderStatus', 'deliveryStatus',
+          'assignedPartnerId', 'assignedPartnerUid', 'assignedPartnerEmail', 'assignedPartnerName', 'assignedPartnerActive',
+          'deliveryDate', 'deliveryNote', 'failedReason', 'deliveredAt',
+          'deliveryAddressSnapshot',
           'deliveryLocation', 'googleMapsUrl', 'n8nStatus',
           'sheetsSyncStatus', 'sheetsSyncedAt', 'sheetsSyncError',
           'sheetsSyncAttempts', 'sheetsRowNumber',
@@ -231,7 +247,16 @@ service cloud.firestore {
         && data.razorpayOrderId is string && data.razorpayOrderId.size() >= 1 && data.razorpayOrderId.size() <= 100
         && data.razorpayPaymentId is string && data.razorpayPaymentId.size() >= 1 && data.razorpayPaymentId.size() <= 100
         && data.orderStatus in ['confirmed', 'packing', 'out_for_delivery', 'delivered', 'cancelled']
-        && (!data.keys().hasAny(['deliveryStatus']) || data.deliveryStatus in ['Pending', 'Accepted', 'Out for Delivery', 'Delivered', 'Cancelled'])
+        && (!data.keys().hasAny(['deliveryStatus']) || data.deliveryStatus in ['Pending', 'Assigned', 'Accepted', 'Picked Up', 'Out for Delivery', 'Delivered', 'Failed Delivery', 'Cancelled'])
+        && (!data.keys().hasAny(['assignedPartnerId']) || (data.assignedPartnerId is string && data.assignedPartnerId.size() <= 128))
+        && (!data.keys().hasAny(['assignedPartnerUid']) || (data.assignedPartnerUid is string && data.assignedPartnerUid.size() <= 128))
+        && (!data.keys().hasAny(['assignedPartnerEmail']) || (data.assignedPartnerEmail is string && data.assignedPartnerEmail.size() <= 160))
+        && (!data.keys().hasAny(['assignedPartnerName']) || (data.assignedPartnerName is string && data.assignedPartnerName.size() <= 120))
+        && (!data.keys().hasAny(['assignedPartnerActive']) || data.assignedPartnerActive is bool)
+        && (!data.keys().hasAny(['deliveryDate']) || (data.deliveryDate is string && data.deliveryDate.size() <= 20))
+        && (!data.keys().hasAny(['deliveryNote']) || (data.deliveryNote is string && data.deliveryNote.size() <= 300))
+        && (!data.keys().hasAny(['failedReason']) || (data.failedReason is string && data.failedReason.size() <= 240))
+        && (!data.keys().hasAny(['deliveredAt']) || (data.deliveredAt is string && data.deliveredAt.size() <= 40))
         && (!data.keys().hasAny(['deliveryAddressSnapshot']) || isValidAddressSnapshot(data.deliveryAddressSnapshot))
         && (!data.keys().hasAny(['deliveryLocation']) || isValidDeliveryLocation(data.deliveryLocation))
         && (!data.keys().hasAny(['googleMapsUrl']) || isSafeMapsUrl(data.googleMapsUrl))
@@ -426,42 +451,78 @@ service cloud.firestore {
     }
 
     match /orders/{orderId} {
-      allow get: if isSignedIn() && isValidId(orderId) && (existing().userId == request.auth.uid || isAdmin());
-      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow get: if isSignedIn() && isValidId(orderId) && (
+        existing().userId == request.auth.uid
+        || isAdmin()
+        || isActiveAssignedPartner(existing())
+      );
+      allow list: if isSignedIn() && (
+        resource.data.userId == request.auth.uid
+        || isAdmin()
+        || (
+          isVerifiedUser()
+          && resource.data.assignedPartnerActive == true
+          && resource.data.assignedPartnerEmail == request.auth.token.email.lower()
+        )
+      );
       allow create: if isVerifiedUser()
         && isValidId(orderId)
         && isValidOrder(incoming(), orderId)
         && incoming().userId == request.auth.uid
+        && (!incoming().keys().hasAny(['assignedPartnerId']) || incoming().assignedPartnerId == '')
+        && (!incoming().keys().hasAny(['assignedPartnerActive']) || incoming().assignedPartnerActive == false)
         && (!incoming().keys().hasAny(['sheetsSyncStatus']) || incoming().sheetsSyncStatus == 'PENDING')
         && (!incoming().keys().hasAny(['sheetsRowNumber']) || incoming().sheetsRowNumber == null)
         && (!incoming().keys().hasAny(['sheetsSyncedAt']) || incoming().sheetsSyncedAt == '')
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
       // Order snapshots, coordinates, and receiver details are strictly IMMUTABLE after creation.
-      // Only verified admins can update fulfillment/payment/webhook/Sheets-sync statuses.
-      allow update: if isAdmin()
+      // Admins CANNOT manually promote an unpaid order to paymentStatus == 'paid'.
+      // Active assigned delivery partners can ONLY update fulfillment fields on their assigned orders.
+      allow update: if isSignedIn()
         && isValidId(orderId)
         && isValidOrder(incoming(), orderId)
         && incoming().userId == existing().userId
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
         && (
-          incoming().diff(existing()).affectedKeys().hasOnly(['orderStatus', 'updatedAt']) ||
-          incoming().diff(existing()).affectedKeys().hasOnly(['orderStatus', 'deliveryStatus', 'updatedAt']) ||
-          incoming().diff(existing()).affectedKeys().hasOnly(['deliveryStatus', 'updatedAt']) ||
-          incoming().diff(existing()).affectedKeys().hasOnly(['paymentStatus', 'updatedAt']) ||
-          incoming().diff(existing()).affectedKeys().hasOnly(['n8nStatus', 'updatedAt']) ||
-          incoming().diff(existing()).affectedKeys().hasOnly(['sheetsSyncStatus', 'sheetsSyncedAt', 'sheetsSyncError', 'sheetsSyncAttempts', 'sheetsRowNumber', 'updatedAt']) ||
-          incoming().diff(existing()).affectedKeys().hasOnly(['orderStatus', 'deliveryStatus', 'paymentStatus', 'n8nStatus', 'updatedAt'])
+          (isAdmin() && (
+            incoming().paymentStatus == existing().paymentStatus || incoming().paymentStatus != 'paid'
+          ) && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['orderStatus', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['orderStatus', 'deliveryStatus', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['deliveryStatus', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['paymentStatus', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['n8nStatus', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['sheetsSyncStatus', 'sheetsSyncedAt', 'sheetsSyncError', 'sheetsSyncAttempts', 'sheetsRowNumber', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'assignedPartnerId', 'assignedPartnerUid', 'assignedPartnerEmail', 'assignedPartnerName',
+              'assignedPartnerActive', 'deliveryDate', 'deliveryStatus', 'orderStatus', 'updatedAt'
+            ]) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['assignedPartnerActive', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['orderStatus', 'deliveryStatus', 'paymentStatus', 'n8nStatus', 'updatedAt'])
+          ))
+          ||
+          (isActiveAssignedPartner(existing())
+            && incoming().paymentStatus == existing().paymentStatus
+            && incoming().deliveryStatus in ['Assigned', 'Accepted', 'Picked Up', 'Out for Delivery', 'Delivered', 'Failed Delivery']
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'deliveryStatus', 'orderStatus', 'deliveryNote', 'failedReason', 'deliveredAt', 'updatedAt'
+            ])
+          )
         );
       allow delete: if false;
 
       match /items/{itemId} {
         allow get: if isSignedIn() && isValidId(orderId) && isValidId(itemId) && (
-          get(/databases/$(database)/documents/orders/$(orderId)).data.userId == request.auth.uid || isAdmin()
+          get(/databases/$(database)/documents/orders/$(orderId)).data.userId == request.auth.uid
+          || isAdmin()
+          || isActiveAssignedPartner(get(/databases/$(database)/documents/orders/$(orderId)).data)
         );
         allow list: if isSignedIn() && isValidId(orderId) && (
-          get(/databases/$(database)/documents/orders/$(orderId)).data.userId == request.auth.uid || isAdmin()
+          get(/databases/$(database)/documents/orders/$(orderId)).data.userId == request.auth.uid
+          || isAdmin()
+          || isActiveAssignedPartner(get(/databases/$(database)/documents/orders/$(orderId)).data)
         );
         allow create: if isVerifiedUser()
           && isValidId(orderId)
@@ -559,6 +620,24 @@ service cloud.firestore {
           && isValidId(basketId)
           && isOwner(userId);
       }
+
+      // Customer Wishlist / Favourite Products (strictly owner-isolated)
+      match /wishlist/{productId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(productId) && isOwner(userId);
+        allow list: if isSignedIn() && isValidId(userId) && isOwner(userId);
+        allow create: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(productId)
+          && isOwner(userId)
+          && isValidWishlistItem(incoming(), userId, productId)
+          && incoming().userId == request.auth.uid
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(productId)
+          && isOwner(userId);
+      }
     }
 
     match /admins/{adminUid} {
@@ -592,6 +671,192 @@ service cloud.firestore {
         && isValidAdminGoogleSheetsConfig(incoming())
         && incoming().updatedAt == request.time;
       allow delete: if isAdmin() && configId == 'googleSheets';
+    }
+
+    function isValidWishlistItem(data, userId, productId) {
+      return data.keys().hasAll(['id', 'userId', 'productId', 'productName', 'pricePerKg', 'createdAt'])
+        && data.keys().hasOnly(['id', 'userId', 'productId', 'productName', 'teluguName', 'imageUrl', 'pricePerKg', 'createdAt'])
+        && data.id == productId
+        && data.productId == productId
+        && isValidId(data.id)
+        && data.userId == userId
+        && data.productName is string && data.productName.size() >= 1 && data.productName.size() <= 100
+        && (!data.keys().hasAny(['teluguName']) || (data.teluguName is string && data.teluguName.size() <= 100))
+        && (!data.keys().hasAny(['imageUrl']) || (data.imageUrl is string && data.imageUrl.size() <= 350000))
+        && data.pricePerKg is number && data.pricePerKg >= 0 && data.pricePerKg <= 100000
+        && data.createdAt is timestamp;
+    }
+
+    function isValidDeliveryPartner(data, partnerId) {
+      return data.keys().hasAll(['id', 'email', 'name', 'phone', 'isActive', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'uid', 'email', 'name', 'phone', 'vehicleType',
+          'vehicleNumber', 'assignedArea', 'isActive', 'lastLoginAt',
+          'createdAt', 'updatedAt'
+        ])
+        && data.id == partnerId
+        && isValidId(data.id)
+        && (!data.keys().hasAny(['uid']) || (data.uid is string && data.uid.size() <= 128))
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.name is string && data.name.size() >= 2 && data.name.size() <= 120
+        && data.phone is string && data.phone.size() >= 10 && data.phone.size() <= 15 && data.phone.matches('^[0-9+\\-\\s]{10,15}$')
+        && (!data.keys().hasAny(['vehicleType']) || (data.vehicleType is string && data.vehicleType.size() <= 40))
+        && (!data.keys().hasAny(['vehicleNumber']) || (data.vehicleNumber is string && data.vehicleNumber.size() <= 30))
+        && (!data.keys().hasAny(['assignedArea']) || (data.assignedArea is string && data.assignedArea.size() <= 100))
+        && data.isActive is bool
+        && (!data.keys().hasAny(['lastLoginAt']) || (data.lastLoginAt is string && data.lastLoginAt.size() <= 40))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /deliveryPartners/{partnerId} {
+      allow get: if isSignedIn() && isValidId(partnerId) && (
+        isAdmin()
+        || (isVerifiedUser() && existing().email == request.auth.token.email.lower())
+      );
+      allow list: if isSignedIn() && (
+        isAdmin()
+        || (isVerifiedUser() && resource.data.email == request.auth.token.email.lower())
+      );
+      allow create: if isAdmin()
+        && isValidId(partnerId)
+        && isValidDeliveryPartner(incoming(), partnerId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(partnerId)
+        && isValidDeliveryPartner(incoming(), partnerId)
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'uid', 'email', 'name', 'phone', 'vehicleType', 'vehicleNumber',
+            'assignedArea', 'isActive', 'lastLoginAt', 'updatedAt'
+          ]))
+          ||
+          (isVerifiedUser()
+            && existing().isActive == true
+            && existing().email == request.auth.token.email.lower()
+            && incoming().email == existing().email
+            && incoming().uid == request.auth.uid
+            && (!existing().keys().hasAny(['uid']) || existing().uid == '' || existing().uid == request.auth.uid)
+            && incoming().diff(existing()).affectedKeys().hasOnly(['uid', 'lastLoginAt', 'updatedAt'])
+          )
+        );
+      allow delete: if isAdmin() && isValidId(partnerId);
+    }
+
+    function isValidAppNotification(data, notifId) {
+      return data.keys().hasAll(['id', 'recipientRole', 'title', 'message', 'category', 'isRead', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'recipientUid', 'recipientEmail', 'recipientRole',
+          'title', 'message', 'category', 'relatedOrderId', 'isRead',
+          'createdAt', 'updatedAt'
+        ])
+        && data.id == notifId
+        && isValidId(data.id)
+        && (!data.keys().hasAny(['recipientUid']) || (data.recipientUid is string && data.recipientUid.size() <= 128))
+        && (!data.keys().hasAny(['recipientEmail']) || (data.recipientEmail is string && data.recipientEmail.size() <= 160))
+        && data.recipientRole in ['CUSTOMER', 'ADMIN', 'DELIVERY_PARTNER']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 400
+        && data.category in ['order', 'delivery', 'payment', 'inventory', 'support', 'system']
+        && (!data.keys().hasAny(['relatedOrderId']) || (data.relatedOrderId is string && data.relatedOrderId.size() <= 128))
+        && data.isRead is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /notifications/{notificationId} {
+      allow get: if isSignedIn() && isValidId(notificationId) && (
+        isAdmin()
+        || (isVerifiedUser() && (
+          existing().recipientUid == request.auth.uid
+          || existing().recipientEmail == request.auth.token.email.lower()
+        ))
+      );
+      allow list: if isSignedIn() && (
+        isAdmin()
+        || (isVerifiedUser() && (
+          resource.data.recipientUid == request.auth.uid
+          || resource.data.recipientEmail == request.auth.token.email.lower()
+        ))
+      );
+      allow create: if isVerifiedUser()
+        && isValidId(notificationId)
+        && isValidAppNotification(incoming(), notificationId)
+        && incoming().isRead == false
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (incoming().category == 'support' && incoming().recipientRole == 'ADMIN')
+          || (incoming().category == 'delivery' && incoming().keys().hasAny(['relatedOrderId']) && isValidId(incoming().relatedOrderId)
+            && exists(/databases/$(database)/documents/orders/$(incoming().relatedOrderId))
+            && isActiveAssignedPartner(get(/databases/$(database)/documents/orders/$(incoming().relatedOrderId)).data))
+        );
+      allow update: if isSignedIn()
+        && isValidId(notificationId)
+        && isValidAppNotification(incoming(), notificationId)
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['isRead', 'updatedAt'])
+        && (
+          isAdmin()
+          || (isVerifiedUser() && (
+            existing().recipientUid == request.auth.uid
+            || existing().recipientEmail == request.auth.token.email.lower()
+          ))
+        );
+      allow delete: if isAdmin() && isValidId(notificationId);
+    }
+
+    function isValidSupportTicket(data, ticketId) {
+      return data.keys().hasAll(['id', 'userId', 'userEmail', 'customerName', 'subject', 'message', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'id', 'userId', 'userEmail', 'customerName', 'mobileNumber',
+          'orderNumber', 'subject', 'message', 'status', 'adminReply',
+          'createdAt', 'updatedAt'
+        ])
+        && data.id == ticketId
+        && isValidId(data.id)
+        && isValidId(data.userId)
+        && data.userEmail is string && data.userEmail.size() >= 3 && data.userEmail.size() <= 160
+        && data.customerName is string && data.customerName.size() >= 2 && data.customerName.size() <= 120
+        && (!data.keys().hasAny(['mobileNumber']) || (data.mobileNumber is string && data.mobileNumber.size() <= 15))
+        && (!data.keys().hasAny(['orderNumber']) || (data.orderNumber is string && data.orderNumber.size() <= 40))
+        && data.subject is string && data.subject.size() >= 3 && data.subject.size() <= 120
+        && data.message is string && data.message.size() >= 5 && data.message.size() <= 1000
+        && data.status in ['open', 'in_progress', 'resolved']
+        && (!data.keys().hasAny(['adminReply']) || (data.adminReply is string && data.adminReply.size() <= 1000))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    match /supportTickets/{ticketId} {
+      allow get: if isSignedIn() && isValidId(ticketId) && (
+        isAdmin() || existing().userId == request.auth.uid
+      );
+      allow list: if isSignedIn() && (
+        isAdmin() || resource.data.userId == request.auth.uid
+      );
+      allow create: if isVerifiedUser()
+        && isValidId(ticketId)
+        && isValidSupportTicket(incoming(), ticketId)
+        && incoming().userId == request.auth.uid
+        && incoming().status == 'open'
+        && (!incoming().keys().hasAny(['adminReply']) || incoming().adminReply == '')
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isAdmin()
+        && isValidId(ticketId)
+        && isValidSupportTicket(incoming(), ticketId)
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'adminReply', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(ticketId);
     }
   }
 }

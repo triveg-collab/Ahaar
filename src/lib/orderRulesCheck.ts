@@ -66,6 +66,15 @@ const ALLOWED_ORDER_KEYS = new Set<string>([
   'sheetsSyncError',
   'sheetsSyncAttempts',
   'sheetsRowNumber',
+  'assignedPartnerId',
+  'assignedPartnerUid',
+  'assignedPartnerEmail',
+  'assignedPartnerName',
+  'assignedPartnerActive',
+  'deliveryDate',
+  'deliveryNote',
+  'failedReason',
+  'deliveredAt',
 ]);
 
 const REQUIRED_SNAPSHOT_KEYS = [
@@ -106,9 +115,12 @@ const ALLOWED_ORDER_STATUS = new Set([
 ]);
 const ALLOWED_DELIVERY_STATUS = new Set([
   'Pending',
+  'Assigned',
   'Accepted',
+  'Picked Up',
   'Out for Delivery',
   'Delivered',
+  'Failed Delivery',
   'Cancelled',
 ]);
 const ALLOWED_N8N_STATUS = new Set(['sent', 'not_configured', 'failed']);

@@ -11,14 +11,52 @@ import {
   signOut,
   type User,
 } from 'firebase/auth';
-import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
+import {
+  doc,
+  getDocFromServer,
+  getFirestore,
+  initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
+  type Firestore,
+} from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 
 const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
-const FIRESTORE_DATABASE_ID =
+export const FIRESTORE_DATABASE_ID =
   (firebaseConfig as { firestoreDatabaseId?: string }).firestoreDatabaseId ||
   'ai-studio-390b5798-2fdb-4f67-8017-c88b4866c3b1';
-export const db = getFirestore(app, FIRESTORE_DATABASE_ID);
+export const FIREBASE_API_KEY = firebaseConfig.apiKey;
+export const FIRESTORE_REST_BASE_URL = `https://firestore.googleapis.com/v1/projects/${firebaseConfig.projectId}/databases/${FIRESTORE_DATABASE_ID}/documents`;
+
+function initFirestoreClient(): Firestore {
+  try {
+    return initializeFirestore(
+      app,
+      {
+        experimentalAutoDetectLongPolling: true,
+        localCache: persistentLocalCache({
+          tabManager: persistentMultipleTabManager(),
+        }),
+      },
+      FIRESTORE_DATABASE_ID,
+    );
+  } catch {
+    try {
+      return initializeFirestore(
+        app,
+        {
+          experimentalAutoDetectLongPolling: true,
+        },
+        FIRESTORE_DATABASE_ID,
+      );
+    } catch {
+      return getFirestore(app, FIRESTORE_DATABASE_ID);
+    }
+  }
+}
+
+export const db = initFirestoreClient();
 export const auth = getAuth(app);
 
 export const googleAuthProvider = new GoogleAuthProvider();
@@ -206,11 +244,43 @@ export function formatFriendlyFirestoreError(err: unknown): string {
   return detail.length > 260 ? 'Unable to complete this request right now. Please try again.' : detail;
 }
 
+export function isFirestoreOfflineError(error: unknown): boolean {
+  const code =
+    typeof error === 'object' && error !== null && 'code' in error
+      ? String((error as { code?: unknown }).code).toLowerCase()
+      : '';
+  if (code === 'unavailable' || code === 'deadline-exceeded') {
+    return true;
+  }
+  const msg = (error instanceof Error ? error.message : String(error || '')).toLowerCase();
+  return (
+    msg.includes('the client is offline') ||
+    msg.includes('could not reach cloud firestore') ||
+    msg.includes("backend didn't respond") ||
+    msg.includes('failed to get document because the client is offline') ||
+    msg.includes('network-request-failed') ||
+    msg.includes('unavailable')
+  );
+}
+
 export async function testFirestoreConnection(): Promise<void> {
   try {
     await getDocFromServer(doc(db, 'test', 'connection'));
   } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
+    if (isFirestoreOfflineError(error)) {
+      try {
+        const probe = await fetch(
+          `${FIRESTORE_REST_BASE_URL}/settings/delivery?key=${encodeURIComponent(FIREBASE_API_KEY)}`,
+        );
+        if (probe.ok || probe.status === 404 || probe.status === 403) {
+          console.warn(
+            'Firestore streaming channel timed out; HTTPS REST connection is active.',
+          );
+          return;
+        }
+      } catch {
+        // Fall through to configuration error if HTTPS REST is also unreachable
+      }
       console.error('Please check your Firebase configuration.');
     }
   }

@@ -6,7 +6,10 @@ import { AuthModal } from './components/AuthModal.tsx';
 import { CartDrawer } from './components/CartDrawer.tsx';
 import { CartPopBar } from './components/CartPopBar.tsx';
 import { CheckoutView } from './components/CheckoutView.tsx';
+import { CustomerDashboard } from './components/customer/CustomerDashboard.tsx';
 import { CustomBasketView } from './components/CustomBasketView.tsx';
+import { AccessGuard, UnauthorizedView } from './components/dashboard/AccessGuard.tsx';
+import { DeliveryPartnerDashboard } from './components/delivery/DeliveryPartnerDashboard.tsx';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import { MobileBottomNav } from './components/MobileBottomNav.tsx';
 import { MyAddressesView } from './components/MyAddressesView.tsx';
@@ -17,7 +20,7 @@ import { SplashScreen } from './components/SplashScreen.tsx';
 import { StorefrontView } from './components/StorefrontView.tsx';
 import { StoreProvider, useStore } from './context/StoreContext.tsx';
 import { ThemeProvider } from './context/ThemeContext.tsx';
-import type { Order } from './types/ahar.ts';
+import type { Order, UserRole } from './types/ahar.ts';
 
 function getInitialViewFromUrl(): AppView {
   if (typeof window === 'undefined') return 'store';
@@ -34,6 +37,15 @@ function getInitialViewFromUrl(): AppView {
   }
   if (path === '/admin' || path === '/admin/' || hash === '#admin') {
     return 'admin';
+  }
+  if (path === '/account' || path === '/account/' || hash === '#account') {
+    return 'account';
+  }
+  if (path === '/delivery' || path === '/delivery/' || hash === '#delivery') {
+    return 'delivery';
+  }
+  if (path === '/unauthorized' || path === '/unauthorized/' || hash === '#unauthorized') {
+    return 'unauthorized';
   }
   if (path === '/orders' || path === '/orders/' || hash === '#orders') {
     return 'orders';
@@ -75,10 +87,13 @@ function BackToTopButton() {
 function AhaarAppShell() {
   const [activeView, setActiveView] = useState<AppView>(getInitialViewFromUrl);
   const {
+    user,
+    role,
     confirmedOrder,
     setConfirmedOrder,
     isAuthModalOpen,
     setIsAuthModalOpen,
+    signOutUser,
   } = useStore();
 
   useEffect(() => {
@@ -100,13 +115,19 @@ function AhaarAppShell() {
             ? '/recipes'
             : view === 'admin'
               ? '/admin'
-              : view === 'orders'
-                ? '/orders'
-                : view === 'addresses'
-                  ? '/addresses'
-                  : view === 'basket'
-                    ? '/basket'
-                    : '/';
+              : view === 'account'
+                ? '/account'
+                : view === 'delivery'
+                  ? '/delivery'
+                  : view === 'unauthorized'
+                    ? '/unauthorized'
+                    : view === 'orders'
+                      ? '/orders'
+                      : view === 'addresses'
+                        ? '/addresses'
+                        : view === 'basket'
+                          ? '/basket'
+                          : '/';
     if (window.location.pathname !== targetPath) {
       window.history.pushState({}, '', targetPath);
     }
@@ -130,12 +151,23 @@ function AhaarAppShell() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const handleGoToRoleHome = (nextRole: UserRole) => {
+    if (nextRole === 'ADMIN') handleNavigate('admin');
+    else if (nextRole === 'DELIVERY_PARTNER') handleNavigate('delivery');
+    else handleNavigate('account');
+  };
+
+  const isStandaloneDashboard =
+    activeView === 'account' || activeView === 'admin' || activeView === 'delivery';
+
   const showFloatingCartBar =
-    activeView !== 'checkout' && activeView !== 'confirmation';
+    !isStandaloneDashboard && activeView !== 'checkout' && activeView !== 'confirmation';
 
   return (
     <div className="relative min-h-screen bg-[#F6F8F5] dark:bg-[#0D140F] calm:bg-[#071810] text-[#132218] dark:text-[#F1F6F2] calm:text-[#ECF5EF] flex flex-col transition-colors duration-200">
-      <Navbar activeView={activeView} onNavigate={handleNavigate} />
+      {!isStandaloneDashboard && (
+        <Navbar activeView={activeView} onNavigate={handleNavigate} />
+      )}
 
       <main className="flex-1">
         {(activeView === 'store' ||
@@ -192,14 +224,59 @@ function AhaarAppShell() {
           <CustomBasketView onBackToShop={() => handleNavigate('store', 'catalog')} />
         )}
 
-        {activeView === 'admin' && <AdminDashboard />}
+        {activeView === 'account' && (
+          <AccessGuard
+            allowedRoles={['CUSTOMER', 'ADMIN']}
+            portalTitle="My Account Dashboard"
+            onGoHome={() => handleNavigate('store')}
+            onGoToRoleHome={handleGoToRoleHome}
+          >
+            <CustomerDashboard
+              onBackToStore={() => handleNavigate('store')}
+              onGoToCheckout={() => handleNavigate('checkout')}
+            />
+          </AccessGuard>
+        )}
+
+        {activeView === 'delivery' && (
+          <AccessGuard
+            allowedRoles={['DELIVERY_PARTNER']}
+            portalTitle="Delivery Partner Portal"
+            onGoHome={() => handleNavigate('store')}
+            onGoToRoleHome={handleGoToRoleHome}
+          >
+            <DeliveryPartnerDashboard onBackToStore={() => handleNavigate('store')} />
+          </AccessGuard>
+        )}
+
+        {activeView === 'admin' && (
+          <AccessGuard
+            allowedRoles={['ADMIN']}
+            portalTitle="Admin Console"
+            onGoHome={() => handleNavigate('store')}
+            onGoToRoleHome={handleGoToRoleHome}
+          >
+            <AdminDashboard onBackToStore={() => handleNavigate('store')} />
+          </AccessGuard>
+        )}
+
+        {activeView === 'unauthorized' && (
+          <UnauthorizedView
+            portalTitle="that portal"
+            currentRole={role}
+            email={user?.email || ''}
+            onGoHome={() => handleNavigate('store')}
+            onGoToRoleHome={handleGoToRoleHome}
+            onSignOut={() => void signOutUser()}
+          />
+        )}
       </main>
 
       {showFloatingCartBar && <CartPopBar />}
       {showFloatingCartBar && (
         <MobileBottomNav activeView={activeView} onNavigate={handleNavigate} />
       )}
-      <BackToTopButton />
+      {!isStandaloneDashboard && <BackToTopButton />}
 
       <CartDrawer onProceedToCheckout={() => handleNavigate('checkout')} />
 
@@ -208,6 +285,8 @@ function AhaarAppShell() {
         onClose={() => setIsAuthModalOpen(false)}
         onViewOrders={() => handleNavigate('orders')}
         onViewAddresses={() => handleNavigate('addresses')}
+        onOpenAccount={() => handleNavigate('account')}
+        onOpenDelivery={() => handleNavigate('delivery')}
         onOpenAdmin={() => handleNavigate('admin')}
       />
     </div>

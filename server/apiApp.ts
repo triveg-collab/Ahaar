@@ -65,16 +65,19 @@ function loadFirebaseAppletConfig(): FirebaseAppletConfig {
     path.resolve(process.cwd(), 'firebase-applet-config.json'),
     path.resolve(process.cwd(), '../firebase-applet-config.json'),
   ];
+  const fallbackDbId =
+    process.env.FIREBASE_DATABASE_ID?.trim() ||
+    'ai-studio-390b5798-2fdb-4f67-8017-c88b4866c3b1';
   for (const filePath of candidates) {
     try {
       if (fs.existsSync(filePath)) {
         const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8')) as Partial<FirebaseAppletConfig>;
-        if (parsed.projectId && parsed.firestoreDatabaseId) {
+        if (parsed.projectId) {
           return {
             projectId: parsed.projectId,
             appId: parsed.appId || '',
             apiKey: parsed.apiKey || '',
-            firestoreDatabaseId: parsed.firestoreDatabaseId,
+            firestoreDatabaseId: parsed.firestoreDatabaseId || fallbackDbId,
           };
         }
       }
@@ -86,9 +89,7 @@ function loadFirebaseAppletConfig(): FirebaseAppletConfig {
     projectId: process.env.FIREBASE_PROJECT_ID?.trim() || 'gen-lang-client-0401270426',
     appId: process.env.FIREBASE_APP_ID?.trim() || '',
     apiKey: process.env.FIREBASE_API_KEY?.trim() || '',
-    firestoreDatabaseId:
-      process.env.FIREBASE_DATABASE_ID?.trim() ||
-      'ai-studio-390b5798-2fdb-4f67-8017-c88b4866c3b1',
+    firestoreDatabaseId: fallbackDbId,
   };
 }
 
@@ -97,10 +98,8 @@ const firebaseConfig = loadFirebaseAppletConfig();
 const PRIVATE_ADMIN_EMAIL = 'triveg3@gmail.com';
 const SESSION_SECRET =
   process.env.AHAAR_SESSION_SECRET?.trim() ||
-  crypto
-    .createHmac('sha256', firebaseConfig.appId || firebaseConfig.projectId)
-    .update(process.env.RAZORPAY_KEY_SECRET?.trim() || firebaseConfig.apiKey || firebaseConfig.projectId)
-    .digest('hex');
+  process.env.RAZORPAY_KEY_SECRET?.trim() ||
+  crypto.randomBytes(32).toString('hex');
 
 let cachedAdminAuth: Auth | null = null;
 function getAdminAuth(): Auth {
@@ -373,6 +372,111 @@ async function fetchFirestoreDocument<T>(
   } catch {
     return null;
   }
+}
+
+async function queryFirestoreWhere<T>(
+  collectionName: string,
+  filters: { field: string; value: string | boolean }[],
+  bearerToken: string,
+  limitCount = 100,
+): Promise<T[]> {
+  try {
+    const fieldFilters = filters.map((f) => ({
+      fieldFilter: {
+        field: { fieldPath: f.field },
+        op: 'EQUAL',
+        value:
+          typeof f.value === 'boolean'
+            ? { booleanValue: f.value }
+            : { stringValue: f.value },
+      },
+    }));
+    const where =
+      fieldFilters.length === 1
+        ? fieldFilters[0]
+        : { compositeFilter: { op: 'AND', filters: fieldFilters } };
+    const res = await fetch(`${FIRESTORE_BASE_URL}:runQuery`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${bearerToken}`,
+      },
+      body: JSON.stringify({
+        structuredQuery: {
+          from: [{ collectionId: collectionName }],
+          where,
+          limit: limitCount,
+        },
+      }),
+    });
+    if (!res.ok) {
+      return [];
+    }
+    const rawText = await res.text();
+    const parsed = JSON.parse(rawText);
+    if (!Array.isArray(parsed)) return [];
+    const results: T[] = [];
+    for (const row of parsed as { document?: { name: string; fields?: Record<string, FirestoreValue> } }[]) {
+      if (!row?.document?.name) continue;
+      const id = row.document.name.split('/').pop() || '';
+      const item: Record<string, unknown> = { id };
+      for (const [k, v] of Object.entries(row.document.fields || {})) {
+        item[k] = fromFirestoreValue(v);
+      }
+      results.push(item as T);
+    }
+    return results;
+  } catch {
+    return [];
+  }
+}
+
+async function commitFirestorePatch(
+  bearerToken: string,
+  docPath: string,
+  fields: Record<string, unknown>,
+  updateMaskFields: string[],
+  setCreatedAt = false,
+): Promise<{ ok: boolean; status: number; errorText: string }> {
+  const docBase = `projects/${firebaseConfig.projectId}/databases/${firebaseConfig.firestoreDatabaseId}/documents`;
+  const convertedFields: Record<string, FirestoreValue> = {};
+  for (const [k, v] of Object.entries(fields)) {
+    if (v !== undefined) {
+      convertedFields[k] = toFirestoreValue(v);
+    }
+  }
+  const updateTransforms: { fieldPath: string; setToServerValue: string }[] = [
+    { fieldPath: 'updatedAt', setToServerValue: 'REQUEST_TIME' },
+  ];
+  if (setCreatedAt) {
+    updateTransforms.push({ fieldPath: 'createdAt', setToServerValue: 'REQUEST_TIME' });
+  }
+  const writeObj: Record<string, unknown> = {
+    update: {
+      name: `${docBase}/${docPath}`,
+      fields: convertedFields,
+    },
+    updateTransforms,
+  };
+  if (updateMaskFields.length > 0) {
+    writeObj.updateMask = { fieldPaths: updateMaskFields };
+  } else {
+    writeObj.currentDocument = { exists: false };
+  }
+
+  const res = await fetch(`${FIRESTORE_BASE_URL}:commit`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${bearerToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ writes: [writeObj] }),
+  });
+  if (!res.ok) {
+    const errorText = (await res.text().catch(() => '')).slice(0, 300);
+    return { ok: false, status: res.status, errorText };
+  }
+  return { ok: true, status: res.status, errorText: '' };
 }
 
 class OrderAlreadyExistsError extends Error {
@@ -1250,6 +1354,342 @@ export function createApiApp(): express.Express {
       res.status(502).json({ error: 'Could not look up street address right now.' });
     }
   });
+
+  // Canonical zero-IAM role resolution (never trusts frontend-supplied role)
+  app.get('/api/auth/me', requireAuth, async (req: AuthRequest, res: Response) => {
+    const uid = req.user!.uid;
+    const email = String(req.user!.email || '').trim().toLowerCase();
+    const displayName = String(req.user!.name || '').trim();
+    const emailMode = getServerEmailMode();
+    const emailDeliveryConfigured = emailMode !== 'gmail_oauth';
+
+    const otpHeader = req.headers['x-admin-otp-token'];
+    const otpToken = Array.isArray(otpHeader) ? otpHeader[0] : otpHeader;
+
+    if (isCallerAdmin(req)) {
+      const otpVerified = verifyAdminOtpSessionToken(otpToken, uid);
+      res.json({
+        uid,
+        email,
+        displayName,
+        role: 'ADMIN',
+        isAdmin: true,
+        isDeliveryPartner: false,
+        otpVerified,
+        emailDeliveryConfigured,
+        emailMode,
+        deliveryPartner: null,
+      });
+      return;
+    }
+
+    const partners = await queryFirestoreWhere<Record<string, unknown>>(
+      'deliveryPartners',
+      [
+        { field: 'email', value: email },
+        { field: 'isActive', value: true },
+      ],
+      req.idToken!,
+      5,
+    );
+    const matched = partners.find(
+      (p) => String(p.email || '').trim().toLowerCase() === email && p.isActive === true,
+    );
+
+    if (matched && typeof matched.id === 'string') {
+      const nowIso = new Date().toISOString();
+      if (!matched.uid || String(matched.uid).trim() === '' || matched.uid === uid) {
+        await commitFirestorePatch(
+          req.idToken!,
+          `deliveryPartners/${matched.id}`,
+          { uid, lastLoginAt: nowIso },
+          ['uid', 'lastLoginAt'],
+        ).catch(() => {});
+      }
+      res.json({
+        uid,
+        email,
+        displayName,
+        role: 'DELIVERY_PARTNER',
+        isAdmin: false,
+        isDeliveryPartner: true,
+        otpVerified: false,
+        emailDeliveryConfigured,
+        emailMode,
+        deliveryPartner: {
+          ...matched,
+          uid,
+          lastLoginAt: nowIso,
+        },
+      });
+      return;
+    }
+
+    res.json({
+      uid,
+      email,
+      displayName,
+      role: 'CUSTOMER',
+      isAdmin: false,
+      isDeliveryPartner: false,
+      otpVerified: false,
+      emailDeliveryConfigured,
+      emailMode,
+      deliveryPartner: null,
+    });
+  });
+
+  // Delivery Partner: strictly scoped list of their own active assigned orders
+  app.get('/api/delivery/orders', requireAuth, async (req: AuthRequest, res: Response) => {
+    const email = String(req.user!.email || '').trim().toLowerCase();
+    const partners = await queryFirestoreWhere<Record<string, unknown>>(
+      'deliveryPartners',
+      [
+        { field: 'email', value: email },
+        { field: 'isActive', value: true },
+      ],
+      req.idToken!,
+      5,
+    );
+    const partner = partners.find(
+      (p) => String(p.email || '').trim().toLowerCase() === email && p.isActive === true,
+    );
+    if (!partner) {
+      res.status(403).json({ error: 'Active delivery partner access required.' });
+      return;
+    }
+
+    const orders = await queryFirestoreWhere<Record<string, unknown>>(
+      'orders',
+      [
+        { field: 'assignedPartnerEmail', value: email },
+        { field: 'assignedPartnerActive', value: true },
+      ],
+      req.idToken!,
+      150,
+    );
+
+    const sanitized = orders
+      .map((order) => ({
+        id: order.id,
+        orderNumber: order.orderNumber,
+        customerName: order.customerName,
+        mobileNumber: order.mobileNumber,
+        deliveryArea: order.deliveryArea,
+        fullAddress: order.fullAddress,
+        flatNumber: order.flatNumber,
+        landmark: order.landmark,
+        deliveryInstructions: order.deliveryInstructions || '',
+        deliveryTiming: order.deliveryTiming,
+        deliveryDate: order.deliveryDate || '',
+        itemCount: order.itemCount,
+        itemsSummary: order.itemsSummary,
+        totalWeightKg: order.totalWeightKg,
+        finalTotal: order.finalTotal,
+        paymentStatus: order.paymentStatus,
+        orderStatus: order.orderStatus,
+        deliveryStatus: order.deliveryStatus || 'Assigned',
+        deliveryAddressSnapshot: order.deliveryAddressSnapshot,
+        deliveryLocation: order.deliveryLocation,
+        googleMapsUrl: order.googleMapsUrl || '',
+        deliveryNote: order.deliveryNote || '',
+        failedReason: order.failedReason || '',
+        deliveredAt: order.deliveredAt || '',
+        createdAt: order.createdAt,
+        updatedAt: order.updatedAt,
+      }))
+      .sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+
+    res.json({ orders: sanitized, partnerId: partner.id });
+  });
+
+  // Delivery Partner: update fulfillment status strictly on an assigned order
+  app.post(
+    '/api/delivery/orders/:orderId/status',
+    requireAuth,
+    async (req: AuthRequest, res: Response) => {
+      const orderId = String(req.params.orderId || '').trim();
+      if (!/^[a-zA-Z0-9_-]{1,128}$/.test(orderId)) {
+        res.status(400).json({ error: 'Invalid order ID.' });
+        return;
+      }
+      const email = String(req.user!.email || '').trim().toLowerCase();
+      const body = (req.body || {}) as {
+        deliveryStatus?: string;
+        deliveryNote?: string;
+        failedReason?: string;
+      };
+      const allowedStatuses = new Set([
+        'Assigned',
+        'Accepted',
+        'Picked Up',
+        'Out for Delivery',
+        'Delivered',
+        'Failed Delivery',
+      ]);
+      const nextStatus = String(body.deliveryStatus || '').trim();
+      if (!allowedStatuses.has(nextStatus)) {
+        res.status(400).json({ error: 'Unsupported delivery status transition.' });
+        return;
+      }
+      const failedReason = String(body.failedReason || '').trim().slice(0, 240);
+      if (nextStatus === 'Failed Delivery' && failedReason.length < 3) {
+        res.status(400).json({ error: 'Please provide a brief reason for failed delivery.' });
+        return;
+      }
+
+      const existingOrder = await fetchFirestoreDocument<Record<string, unknown>>(
+        `orders/${orderId}`,
+        req.idToken!,
+      );
+      if (!existingOrder) {
+        res.status(404).json({ error: 'Assigned order not found or access denied.' });
+        return;
+      }
+      if (
+        String(existingOrder.assignedPartnerEmail || '').trim().toLowerCase() !== email ||
+        existingOrder.assignedPartnerActive !== true
+      ) {
+        res.status(403).json({ error: 'You are not assigned to this order.' });
+        return;
+      }
+
+      const orderStatusMap: Record<string, string> = {
+        Assigned: 'confirmed',
+        Accepted: 'packing',
+        'Picked Up': 'packing',
+        'Out for Delivery': 'out_for_delivery',
+        Delivered: 'delivered',
+        'Failed Delivery': 'packing',
+      };
+      const patchFields: Record<string, unknown> = {
+        deliveryStatus: nextStatus,
+        orderStatus: orderStatusMap[nextStatus] || 'packing',
+        deliveryNote: String(body.deliveryNote || existingOrder.deliveryNote || '').trim().slice(0, 300),
+      };
+      const mask = ['deliveryStatus', 'orderStatus', 'deliveryNote'];
+      if (nextStatus === 'Delivered') {
+        patchFields.deliveredAt = new Date().toISOString();
+        patchFields.failedReason = '';
+        mask.push('deliveredAt', 'failedReason');
+      } else if (nextStatus === 'Failed Delivery') {
+        patchFields.failedReason = failedReason;
+        mask.push('failedReason');
+      }
+
+      const result = await commitFirestorePatch(
+        req.idToken!,
+        `orders/${orderId}`,
+        patchFields,
+        mask,
+      );
+      if (!result.ok) {
+        res.status(result.status === 403 ? 403 : 500).json({
+          error: 'Could not update delivery status. Ensure your partner account is active and rules are published.',
+        });
+        return;
+      }
+
+      // Best-effort customer notification
+      if (existingOrder.userId) {
+        const notifId = `ntf_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
+        await commitFirestorePatch(
+          req.idToken!,
+          `notifications/${notifId}`,
+          {
+            id: notifId,
+            recipientUid: String(existingOrder.userId),
+            recipientEmail: String(existingOrder.userEmail || '').toLowerCase(),
+            recipientRole: 'CUSTOMER',
+            title: `Order ${existingOrder.orderNumber || orderId}: ${nextStatus}`,
+            message:
+              nextStatus === 'Failed Delivery'
+                ? `Delivery attempt could not be completed (${failedReason}). Our team will follow up.`
+                : `Your AHAAR delivery status is now "${nextStatus}".`,
+            category: 'delivery',
+            relatedOrderId: orderId,
+            isRead: false,
+          },
+          [],
+          true,
+        ).catch(() => {});
+      }
+
+      res.json({ ok: true, orderId, ...patchFields });
+    },
+  );
+
+  // Admin: assign an order to an active delivery partner
+  app.post(
+    '/api/admin/orders/:orderId/assign',
+    requireAuth,
+    async (req: AuthRequest, res: Response) => {
+      if (!isCallerAdmin(req)) {
+        res.status(403).json({ error: 'Admin access required.' });
+        return;
+      }
+      const orderId = String(req.params.orderId || '').trim();
+      const body = (req.body || {}) as { partnerId?: string; deliveryDate?: string };
+      const partnerId = String(body.partnerId || '').trim();
+      if (!/^[a-zA-Z0-9_-]{1,128}$/.test(orderId) || !/^[a-zA-Z0-9_-]{1,128}$/.test(partnerId)) {
+        res.status(400).json({ error: 'Valid orderId and partnerId are required.' });
+        return;
+      }
+
+      const partner = await fetchFirestoreDocument<Record<string, unknown>>(
+        `deliveryPartners/${partnerId}`,
+        req.idToken!,
+      );
+      if (!partner || partner.isActive !== true) {
+        res.status(404).json({ error: 'Active delivery partner not found.' });
+        return;
+      }
+      const deliveryDate = String(body.deliveryDate || '').trim().slice(0, 20);
+      const patchFields: Record<string, unknown> = {
+        assignedPartnerId: partnerId,
+        assignedPartnerUid: String(partner.uid || ''),
+        assignedPartnerEmail: String(partner.email || '').trim().toLowerCase(),
+        assignedPartnerName: String(partner.name || '').trim().slice(0, 120),
+        assignedPartnerActive: true,
+        deliveryStatus: 'Assigned',
+        orderStatus: 'confirmed',
+        deliveryDate,
+      };
+      const result = await commitFirestorePatch(
+        req.idToken!,
+        `orders/${orderId}`,
+        patchFields,
+        Object.keys(patchFields),
+      );
+      if (!result.ok) {
+        res.status(result.status === 403 ? 403 : 500).json({
+          error: 'Could not assign order. Ensure latest firestore.rules are published.',
+        });
+        return;
+      }
+
+      const notifId = `ntf_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
+      await commitFirestorePatch(
+        req.idToken!,
+        `notifications/${notifId}`,
+        {
+          id: notifId,
+          recipientUid: String(partner.uid || ''),
+          recipientEmail: String(partner.email || '').trim().toLowerCase(),
+          recipientRole: 'DELIVERY_PARTNER',
+          title: 'New delivery assigned',
+          message: `Order ${orderId} has been assigned to you${deliveryDate ? ` for ${deliveryDate}` : ''}.`,
+          category: 'delivery',
+          relatedOrderId: orderId,
+          isRead: false,
+        },
+        [],
+        true,
+      ).catch(() => {});
+
+      res.json({ ok: true, orderId, ...patchFields });
+    },
+  );
 
   // Private admin status check (never exposes admin email to non-admins)
   app.get('/api/admin/status', requireAuth, (req: AuthRequest, res: Response) => {
